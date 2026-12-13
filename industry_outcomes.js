@@ -438,7 +438,7 @@
             <h5>Definitions, as published with this build</h5>
             <ul class="oc-def-list">${defs}</ul>
             <h5>Sponsors</h5>
-            <p>${sa.method ? `Names follow the ${esc(sa.method)} where a lead sponsor has been reviewed (${(ls.attributed || 0).toLocaleString()} trials); otherwise the registered name is shown as registered (${(ls.unreviewed || 0).toLocaleString()} trials).` : 'Sponsor names as registered.'}${sa.n_differs_from_industry_recode != null ? ` For ${sa.n_differs_from_industry_recode.toLocaleString()} trials the name differs from the Participant demographics view's company grouping, which this pane does not change.` : ''}</p>
+            <p>${sa.method ? `Names follow the ${esc(sa.method)} where a lead sponsor has been reviewed (${(ls.attributed || 0).toLocaleString()} trials); otherwise the registered name is shown as registered (${(ls.unreviewed || 0).toLocaleString()} trials).` : 'Sponsor names as registered.'}${sa.n_differs_from_industry_recode != null ? ` For ${sa.n_differs_from_industry_recode.toLocaleString()} trials the name differs from the Participant demographics view's company grouping, which this pane does not change.` : ''}${sa.individual_sponsors ? ' A lead sponsor that reads as an individual person is shown by category: “Individual sponsor” once a person has checked the name, “Name not shown (may be a person)” until then.' : ''}</p>
             <h5>Link to the participant-demographics data</h5>
             <p>${m.demographics_linked ? `${m.demographics_linked.numerator.toLocaleString()} of ${N.toLocaleString()} trials appear in the participant-demographics dataset` : 'The link was not computed for this build'}${dl.n_in_industry_demographics_cohort != null ? `, ${dl.n_in_industry_demographics_cohort.toLocaleString()} of them in its Industry cohort` : ''}${dl.site_snapshot_date ? `, as of that dataset's ${esc(fmtDate(dl.site_snapshot_date))} data` : ''}. The two views have different cohorts and dates.</p>
             <h5>This build</h5>
@@ -487,13 +487,19 @@
 
     // structure: the results-structure family (loadStructure), or nothing; without it every row
     // reads "Not yet processed" for subgroup results.
+    // The engine publishes a lead sponsor that reads as an individual person by category
+    // (sponsors/individual_sponsors.py there); such a name is not "as registered".
+    function sponsorHidden(state) {
+        return state === 'reviewed_person' || state === 'unreviewed_candidate';
+    }
+
     function listHTML(rows, run, shown, structure) {
         const body = rows.slice(0, shown).map(r => `
             <tr data-row="${esc(r.nct_id)}">
                 <td data-label="Trial"><button type="button" class="oc-open" data-nct="${esc(r.nct_id)}" aria-expanded="false" aria-controls="oc-detail">${esc(r.nct_id)}<span class="oc-open-hint" aria-hidden="true">Evidence</span><span class="oc-vh"> — show the evidence</span></button>
                     <div class="oc-title">${esc(r.title)}</div>
                     <div class="oc-sub">${esc([r.area, r.area_secondary].filter(Boolean).join(' · '))}${r.in_audit ? ' <span class="oc-tag">Development collection</span>' : ''}</div></td>
-                <td data-label="Sponsor">${esc(r.sponsor)}${r.sponsor_state !== 'attributed' ? '<div class="oc-sub">as registered; not yet curated</div>' : ''}</td>
+                <td data-label="Sponsor">${esc(r.sponsor)}${r.sponsor_state !== 'attributed' && !sponsorHidden(r.sponsor_individual_state) ? '<div class="oc-sub">as registered; not yet curated</div>' : ''}</td>
                 <td data-label="Primary outcome">${r.primary_objective ? esc(r.primary_objective) : '<span class="oc-none">None registered</span>'}${r.n_primary_outcomes > 1 ? `<div class="oc-sub">and ${r.n_primary_outcomes - 1} more primary outcome${r.n_primary_outcomes > 2 ? 's' : ''}</div>` : ''}</td>
                 <td data-label="Results"><span class="oc-state"><span class="oc-swatch ${resultsClass(r)}" aria-hidden="true"></span>${esc(resultsLabel(r, run.cutoff))}</span></td>
                 <td data-label="Subgroup results">${subgroupCell(subgroupStates(structure, r.nct_id))}</td>
@@ -614,7 +620,7 @@
         <div class="oc-detail-head">
             <div>
                 <p class="oc-detail-title">${esc(f.brief_title)}</p>
-                <p class="oc-sub">${esc(rec.sponsor.display)}${rec.sponsor.review_state !== 'attributed' ? ' (as registered; not yet curated)' : ''} · ${esc([rec.area.primary, rec.area.secondary].filter(Boolean).join(' · '))}${f.overall_status ? ` · ${esc(words(f.overall_status))}` : ''}${enrol ? ` · ${esc(enrol)}` : ''} · <a href="${esc(rec.registry_url)}" target="_blank" rel="noopener">ClinicalTrials.gov record</a></p>
+                <p class="oc-sub">${esc(rec.sponsor.display)}${rec.sponsor.review_state !== 'attributed' && !sponsorHidden(rec.sponsor.individual_sponsor_state) ? ' (as registered; not yet curated)' : ''} · ${esc([rec.area.primary, rec.area.secondary].filter(Boolean).join(' · '))}${f.overall_status ? ` · ${esc(words(f.overall_status))}` : ''}${enrol ? ` · ${esc(enrol)}` : ''} · <a href="${esc(rec.registry_url)}" target="_blank" rel="noopener">ClinicalTrials.gov record</a></p>
             </div>
             <button type="button" class="oc-close">Close<span class="oc-vh"> the evidence for ${esc(rec.nct_id)}</span></button>
         </div>
@@ -1524,7 +1530,7 @@
 
     root.IndustryOutcomes = {
         open, openRecord, dataProblem, shardProblem, filterRows, visibleRows, showsMachine, resultsLabel, fmtDate,
-        overviewHTML, availabilityHTML, reviewHTML, headHTML, methodsHTML, filtersHTML, listHTML, recordHTML,
+        overviewHTML, availabilityHTML, reviewHTML, headHTML, methodsHTML, filtersHTML, listHTML, recordHTML, sponsorHidden,
         TRIAL_STATES, STATE_LABELS, REASONS, reportedResultsHTML,
         structureProblem, loadStructure, subgroupStates, subgroupCell, structureSummaryHTML, structureMethodsHTML,
         structureDetailHTML, SUBGROUP_LABELS, SUBGROUP_STATES, RS_DIMENSIONS,

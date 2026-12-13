@@ -422,3 +422,36 @@ test('the trial browser comes before review progress, and a failed load offers r
   assert.match(el.innerHTML, /class="oc-retry"/);
   assert.doesNotMatch(el.innerHTML.replace(/<[^>]*>/g, '').replace(/HTTP 503/, ''), /\d/, 'a failed load shows a number');
 });
+
+test('a lead sponsor published by category is not called "as registered"', () => {
+  // The engine publishes a lead sponsor that reads as an individual person by category
+  // (sponsor_individual_state); the fixture's unreviewed row stands in for one. Names are invented.
+  const f = family('evidence_only');
+  const row = clone(f.index.rows.find((r) => r.nct_id === 'NCT99000002'));
+  assert.equal(row.sponsor_state, 'unreviewed');
+  assert.match(O.listHTML([row], f.run, 100), /as registered; not yet curated/);
+  for (const [state, label] of [['unreviewed_candidate', 'Name not shown (may be a person)'],
+                                ['reviewed_person', 'Individual sponsor']]) {
+    const hidden = { ...row, sponsor: label, sponsor_individual_state: state };
+    const html = O.listHTML([hidden], f.run, 100);
+    assert.match(html, new RegExp(label.replace(/[()]/g, '\\$&')));
+    assert.doesNotMatch(html, /as registered/, state);
+    const rec = clone(f.shards['records/r02.json'].records.NCT99000002);
+    rec.sponsor = { ...rec.sponsor, display: label, lead_literal: label, individual_sponsor_state: state };
+    assert.doesNotMatch(O.recordHTML(rec, f.run, false), /as registered/, state);
+  }
+  for (const state of ['reviewed_organization', 'not_screened', undefined]) {
+    assert.equal(O.sponsorHidden(state), false, String(state));
+  }
+});
+
+test('Methods explains the person-sponsor categories only when the build records them', () => {
+  const f = family('evidence_only');
+  const sentence = /reads as an individual person is shown by category/;
+  const run = clone(f.run);
+  delete run.sponsor_attribution.individual_sponsors;
+  assert.doesNotMatch(O.methodsHTML(run, f.summary), sentence);
+  run.sponsor_attribution.individual_sponsors = { lead_trials_by_state: { reviewed_person: 0 } };
+  assert.match(O.methodsHTML(run, f.summary), sentence);
+  assert.match(read('index.html'), /reads as an individual person is listed by category, not by name/);
+});
