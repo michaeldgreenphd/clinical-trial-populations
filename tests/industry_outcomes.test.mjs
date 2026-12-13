@@ -448,6 +448,14 @@ test('a lead sponsor published by category is not called "as registered"', () =>
 test('Methods explains the person-sponsor categories only when the build records them', () => {
   const f = family('evidence_only');
   const sentence = /reads as an individual person is shown by category/;
+  // The engine's own fixture (copied after civicsample-engine #140) records the rule and a state on
+  // every trial-list row; none of its invented sponsors is hidden.
+  assert.ok(f.run.sponsor_attribution.individual_sponsors, 'fixture predates the person-sponsor rule');
+  assert.match(O.methodsHTML(f.run, f.summary), sentence);
+  for (const r of f.index.rows) {
+    assert.ok(r.sponsor_individual_state, r.nct_id);
+    assert.equal(O.sponsorHidden(r.sponsor_individual_state), false, r.nct_id);
+  }
   const run = clone(f.run);
   delete run.sponsor_attribution.individual_sponsors;
   assert.doesNotMatch(O.methodsHTML(run, f.summary), sentence);
