@@ -1,10 +1,10 @@
 {
-  "extracted_at": "2026-12-13T21:13:32.549047+00:00",
-  "pipeline_commit": "f482c7bd8541b4810f942d558926135d83dca15d",
-  "snapshot_date": "2026-12-13",
+  "extracted_at": "2026-12-20T11:54:21.075310+00:00",
+  "pipeline_commit": "39954c857441e37eea7ae90a3077aaa315e086c8",
+  "snapshot_date": "2026-12-20",
   "total_parts": 8,
-  "studies": 81375,
+  "studies": 81495,
   "gzip_bytes": {
-    "inline": 158878120
+    "inline": 159164209
   }
 }

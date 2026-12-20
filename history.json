@@ -9,9 +9,10 @@
     "2026-10-25",
     "2026-11-08",
     "2026-11-22",
-    "2026-12-13"
+    "2026-12-13",
+    "2026-12-20"
   ],
-  "latest": "2026-12-13",
+  "latest": "2026-12-20",
   "archives": {
     "2026-02-22": {
       "kind": "aggregate"
@@ -31,6 +32,10 @@
       "detail": "archive_records.json.gz"
     },
     "2026-08-02": {
+      "kind": "aggregate",
+      "detail": "archive_records.json.gz"
+    },
+    "2026-10-25": {
       "kind": "aggregate",
       "detail": "archive_records.json.gz"
     }

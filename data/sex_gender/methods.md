@@ -1,6 +1,6 @@
 # Sex and gender: methods
 
-Parser rules version `parsers.R@2026-08-17 / outcomes@2026-09-10 / units@2026-09-14` (module 1.1.0); snapshot 2026-12-13; generated 2026-12-13T21:28:10.769759+00:00.
+Parser rules version `parsers.R@2026-08-17 / outcomes@2026-09-10 / units@2026-09-14` (module 1.1.0); snapshot 2026-12-20; generated 2026-12-20T12:09:39.806080+00:00.
 
 ## Where the sex and gender numbers come from
 
@@ -12,7 +12,7 @@ Every trial with posted results is in exactly one state. Reported: at least one 
 
 ## How many trials have no sex or gender table
 
-On the 2026-12-13 pull, 0 studies with posted results carried no sex- or gender-titled baseline measure. This is a measured property of that pull, re-measured every week, not a rule of the registry.
+On the 2026-12-20 pull, 0 studies with posted results carried no sex- or gender-titled baseline measure. This is a measured property of that pull, re-measured every week, not a rule of the registry.
 
 ## What counts as reporting gender
 
@@ -56,5 +56,5 @@ Beside the parser's five states, each trial now carries a versioned analysis blo
 
 ## Version
 
-Parser rules version: parsers.R@2026-08-17 / outcomes@2026-09-10 / units@2026-09-14. Parser module version: 1.1.0. Current snapshot reporting states: reported 80,580, explicit_unknown_only 67, uninformative 728, not_reported 0, parse_error 0.
+Parser rules version: parsers.R@2026-08-17 / outcomes@2026-09-10 / units@2026-09-14. Parser module version: 1.1.0. Current snapshot reporting states: reported 80,700, explicit_unknown_only 67, uninformative 728, not_reported 0, parse_error 0.
 
