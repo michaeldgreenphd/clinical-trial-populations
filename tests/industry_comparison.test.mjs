@@ -115,9 +115,9 @@ test('an estimate the file leaves out is named, not drawn', () => {
     const delta = table(C.sponsorTable(d, { first: BLACK, role: 'any' })).find((r) => r[0] === 'Delta');
     assert.equal(delta[4], 'too few trials to adjust');
     assert.match(text(C.sponsorTablePhone(d, { first: BLACK, role: 'any' })), /900 trials\. Too few to adjust/);
-    // A sponsor the second measure's list lacks, as an older run could.
+    // A sponsor the second measure's list lacks: missing figures, never a count of zero trials.
     const gone = file((m) => { m.female.any.sponsors.shift(); });
-    assert.deepEqual(table(C.sponsorTable(gone, { first: BLACK, second: 'female', role: 'any' }))[1].slice(5), ['0', 'too few trials to compare']);
+    assert.deepEqual(table(C.sponsorTable(gone, { first: BLACK, second: 'female', role: 'any' }))[1].slice(5), ['not in this file']);
 });
 
 test('the phone table carries the same figures as the wide one', () => {
@@ -206,6 +206,7 @@ test('a block the view could not read is a problem that says where', () => {
         'no sponsors': (m) => { m.female.any.sponsors = []; },
         'a sponsor the list of companies lacks': (m) => { m.female.any.sponsors[0].sponsor = 'Omega'; },
         'a difference without its interval': (m) => { delete m.female.any.sponsors[0].lo; },
+        'no count of the trials left out': (m) => { delete m.female.any.sponsors[0].n_unmatched; },
         'a status the page has no words for': (m) => { m.female.any.sponsors[0].status = 'similar'; },
         'an adjusted difference without its interval': (m) => { m.female.any.sponsors[0].adjusted = { diff: 1, status: 'higher' }; },
         'an area that is not in primaries': (m) => { m.female.any.areas[0][0] = 9; },

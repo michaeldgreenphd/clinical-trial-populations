@@ -78,7 +78,7 @@
         const num = (v) => typeof v === 'number' && Number.isFinite(v);
         const place = (i, names) => Number.isInteger(i) && i >= 0 && i < names.length;
         const difference = (x) => num(x.diff) && num(x.lo) && num(x.hi) && STATES.indexOf(x.status) >= 0;
-        const sponsor = (s) => s && d.companies.includes(s.sponsor) && num(s.n) && (s.status === 'too_few' ||
+        const sponsor = (s) => s && d.companies.includes(s.sponsor) && num(s.n) && num(s.n_unmatched) && (s.status === 'too_few' ||
             (num(s.mean) && num(s.others) && difference(s) && (s.adjusted === null || (!!s.adjusted && difference(s.adjusted)))));
         const complete = (m) => m && num(m.n) && num(m.mean) && m.tally && STATES.every((k) => num(m.tally[k])) &&
             Array.isArray(m.sponsors) && m.sponsors.length > 0 && m.sponsors.every(sponsor) &&
@@ -194,12 +194,14 @@
         const measures = second ? [first, second] : [first];
         const spans = {};
         measures.forEach((k) => { spans[k] = span(block(d, k, role)); });
-        const cells = (k, s, named) => `<td class="ind-n">${count(s.n)}</td>` + (s.status === 'too_few'
+        // The engine lists the same sponsors for every measure. If a file has
+        // left one out, its figures are missing: that is no count of trials.
+        const cells = (k, s, named) => (!s ? '<td class="ind-absent" colspan="4">not in this file</td>' : `<td class="ind-n">${count(s.n)}</td>` + (s.status === 'too_few'
             ? '<td class="ind-absent" colspan="3">too few trials to compare</td>'
             : `<td class="${MEASURES[k].tone}">${bell(s, spans[k], named)}</td><td class="ind-num">${difference(s)}</td>` +
-              `<td class="ind-num">${s.adjusted ? difference(s.adjusted) : '<span class="ind-absent">too few trials to adjust</span>'}</td>`);
+              `<td class="ind-num">${s.adjusted ? difference(s.adjusted) : '<span class="ind-absent">too few trials to adjust</span>'}</td>`));
         const row = (s, named) => `<tr><th scope="row">${esc(shortName(s.sponsor))}</th>` + measures.map((k) =>
-            cells(k, block(d, k, role).sponsors.find((x) => x.sponsor === s.sponsor) || { n: 0, status: 'too_few' }, named)).join('') + '</tr>';
+            cells(k, block(d, k, role).sponsors.find((x) => x.sponsor === s.sponsor), named)).join('') + '</tr>';
         const title = (state) => (!second ? GROUPS[state]
             : { lower: `${MEASURES[first].name} share lower`, unclear: `${MEASURES[first].name} share, no clear difference`,
                 higher: `${MEASURES[first].name} share higher`, too_few: GROUPS.too_few }[state]);
@@ -235,7 +237,7 @@
     function sponsorNote(d, { first, second = null, role }) {
         const measures = [first, second].filter(Boolean);
         const known = measures.map((k) => MEASURES[k].known).sort((a, b) => (a === 'sex') - (b === 'sex'));
-        const alone = measures.map((k) => [block(d, k, role).sponsors.reduce((n, s) => n + (s.n_unmatched || 0), 0), MEASURES[k].known])
+        const alone = measures.map((k) => [block(d, k, role).sponsors.reduce((n, s) => n + s.n_unmatched, 0), MEASURES[k].known])
             .filter(([n]) => n > 0).map(([n, what]) => `${count(n)} ${n === 1 ? 'trial' : 'trials'} for ${what}`);
         return `Average share across trials, of participants whose ${known.join(' or ')} was reported. Other sponsors are weighted to the same mix of therapeutic areas. ` +
             'Differences are in points with 95% intervals, and unclear when the interval includes zero. ' +
@@ -257,6 +259,8 @@
      *  tracks end: the highest average on show, rounded up. */
     function areaModel(d, { measure, role, picked }) {
         const m = block(d, measure, role), floor = d.sponsor_comparison.min_cell;
+        // The engine lists every pair of a sponsor and an area that has a trial,
+        // so a pair that is not listed has none.
         const own = picked.map((name) => {
             const i = d.companies.indexOf(name);
             return new Map(m.by_area.filter((r) => r[0] === i).map((r) => [r[1], { n: r[2], mean: r[3] }]));
