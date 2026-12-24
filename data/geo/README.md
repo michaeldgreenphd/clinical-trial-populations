@@ -8,8 +8,9 @@ keeps the tab current in perpetuity.
 ## What is pinned where
 
 - `active_run.json` — the pin: `run_id`, `snapshot_date`, and the run
-  directory the app fetches at load. The footer of the geography tab renders
-  these two values so the provenance is always on screen.
+  directory the app fetches at load. The tab shows the snapshot date beside
+  its title and the run id in its notes, so the provenance is always on
+  screen.
 - `geo_rep_<date>_runNNN/` — the 12 contract files for the pinned run, staged
   byte-for-byte and hash-verified against the run's own `MANIFEST.csv`. The
   app reads only these; analysis tables (`b1_tier1_composition.csv`,
@@ -42,9 +43,14 @@ keeps the tab current in perpetuity.
    them, rewrites the pin, regenerates the expectations, and prints an
    old→new diff of every number that moved.
 4. **Review what the dashboard will now say.** The expectations diff is the
-   review artifact. If the set of absent US states changed, the caveat
-   sentence in `index.html` must be updated by hand — the prose-tripwire test
-   fails until the named states are actually absent in the pinned run.
+   review artifact. The headline above the map is worded from the run, so read
+   it on both views. The tab's fixed text names an example state (Ohio), the
+   50-trial minimum and the 0.25 support floor; the prose-tripwire test fails
+   if any of them is not true of the pinned run, and the text in `index.html`
+   is then edited by hand. A card can name the sponsor of a trial that carries
+   a place. On this site a sponsor that reads as a person is shown by category,
+   not by name, so another test fails on any sponsor in `g1_unit_drivers.csv`
+   that does not read as an organization.
 5. **PR, gated.** `npm test` locally, then a PR; the `geo-contract-tests`
    workflow re-runs the full suite, including the geography acceptance tests,
    on the new pin. Use [the root verification guide](../../verify.md) for
