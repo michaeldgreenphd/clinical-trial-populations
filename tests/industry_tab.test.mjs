@@ -1,21 +1,18 @@
 /**
- * Industry Sponsors tab wiring. The view used to be reachable only by typing
- * /#industry; it now has a button in the Tools nav group, and both entries
- * must stay behind the shared Beta password gate. These tests read the
- * markup and script statically — the served-page behaviour (prompt appears,
- * wrong password refused, right password renders) is checked by hand on a
- * served page, as AGENTS.md requires, and is not repeatable from node.
+ * Industry Sponsors tab: its wiring, and what each view shows and offers. The
+ * tab has a button in the Tools nav group and the /#industry route, and both
+ * must stay behind the shared Beta password gate; those tests read the markup
+ * and script, because the served-page behaviour (prompt appears, wrong
+ * password refused, right password renders) is checked by hand on a served
+ * page, as AGENTS.md requires. The rest run the tab's own code on
+ * index.html's markup (industry_page.mjs).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { app, html, industryPage, published, withComparison, withoutComparison } from './industry_page.mjs';
 
-const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => readFileSync(join(repo, p), 'utf8');
-const html = read('index.html');
-const app = read('app.js');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
 test('the first Industry load restores shared parameters before rewriting the URL', () => {
   const loader = app.match(/async function loadIndustryView\(\) \{[\s\S]*?\n\}/)?.[0];
@@ -43,8 +40,8 @@ test('the Industry Sponsors button sits inside the Tools nav group', () => {
     'the Tools group has no Industry Sponsors tab button — the view is only reachable by URL again');
   const all = [...html.matchAll(/data-tab="industry"/g)];
   assert.equal(all.length, 1, `expected exactly one data-tab="industry" button in the nav, found ${all.length}`);
-  assert.match(html, /<section id="industry" class="tab-content">/,
-    'the button points at #industry but there is no <section id="industry" class="tab-content">');
+  assert.match(html, /<section id="industry" class="tab-content ind-waiting">/,
+    'the button points at #industry but there is no <section id="industry" class="tab-content …">');
 });
 
 test('the Industry tab is in the Beta-gated set, so the tab button prompts for the password', () => {
@@ -85,8 +82,10 @@ test('Industry trend uses point shapes and keeps deviation hues out of its line 
     'the trend chart no longer registers the end-label plugin, so its lines lose their names');
   const palette = app.match(/const INDUSTRY_LINE_COLORS = \[[\s\S]*?\];/)?.[0];
   assert.ok(palette);
-  for (const name of ['INDUSTRY_PINK', 'INDUSTRY_BLUE']) {
-    const hex = app.match(new RegExp('const ' + name + " = '([^']+)'"))[1];
+  // The By condition table's two directions on the Sex tier (styles.css .ind-female).
+  assert.match(css, /^\.ind-female \{ --c: var\(--series-female\); --below: var\(--series-male\); \}/m);
+  for (const name of ['--series-female', '--series-male']) {
+    const hex = css.match(new RegExp(name + ': (#[0-9a-fA-F]{6});'))[1];
     assert.ok(!palette.toLowerCase().includes(hex.toLowerCase()), name + ' belongs to deviations');
   }
 });
@@ -130,180 +129,389 @@ test('Industry trend end labels are pushed apart and give up rather than overlap
   }
 });
 
-// AGENTS.md: every rendered percentage names its denominator. The Sex tier's
-// only always-visible statement of it is the subtitle, which exists twice:
-// the markup's initial text and the string app.js swaps in on tier changes.
-test('the Sex subtitle names the percent-female denominator, identically in markup and script', () => {
-  const fromScript = app.match(/const INDUSTRY_SUBTITLES = \{[\s\S]*?sex: '([^']+)'/)?.[1];
-  const fromMarkup = html.match(/<p class="note industry-subtitle" id="industry-subtitle">([^<]+)<\/p>/)?.[1];
-  assert.ok(fromScript && fromMarkup, 'the Sex subtitle is missing from app.js or index.html');
-  assert.match(fromScript, /female \/ \(female \+ male\)/,
-    'the visible Sex subtitle no longer names the denominator; the FAQ alone is collapsed by default');
-  assert.equal(fromMarkup, fromScript, 'the initial subtitle in index.html differs from the one app.js restores');
+// AGENTS.md: every rendered percentage names its denominator, on the page and
+// not only inside a closed answer under Methods.
+test('every view names the denominator of its shares outside the methods answers', async () => {
+  const p = await industryPage();
+  assert.match(p.text('industry-view-sponsors'), /of participants whose race or sex was reported/);
+  const expected = {
+    sex: /Female share is female \/ \(female \+ male\), in trials that enrolled both sexes\./,
+    race: /Shares are of the participants whose race the trial reports by category\./,
+    ethnicity: /Shares are of the participants whose ethnicity the trial reports by category\./
+  };
+  for (const [demo, says] of Object.entries(expected)) {
+    p.press('industry-view-toggle', 'iview', 'heatmap');
+    p.press('industry-demo-toggle', 'idemo', demo);
+    assert.match(p.text('industry-view-heatmap'), says, `By condition, ${demo}`);
+    p.press('industry-view-toggle', 'iview', 'trend');
+    assert.match(p.text('industry-trend-footnote'), says, `Over time, ${demo}`);
+  }
 });
 
-// An uncoloured (n) cell can sit above a user-set maximum as well as below
-// the minimum, so the legend has to describe the window, not just "too few".
-test('the heatmap legend describes uncoloured cells by the trials-per-cell window', () => {
-  const heat = app.match(/function renderIndustryHeatmap\(rows\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(heat, 'renderIndustryHeatmap() is missing');
-  assert.match(heat, /industry-legend-thin">\(n\)<\/span> \$\{rangeDesc\} \(n shown\)/,
-    'the legend calls every uncoloured cell "too few trials", which is backwards for cells above a user-set maximum');
+// An uncolored (n) cell can sit above a user-set maximum as well as below the
+// minimum, so the key has to describe the window, not just "too few".
+test('the key says what an uncolored cell is, at both ends of the trials-per-cell window', async () => {
+  const p = await industryPage({ hash: '#industry?view=heatmap' });
+  const key = () => p.document.querySelector('.ind-key').textContent;
+  assert.match(key(), /\(9\) fewer than 10 trials, count only\./);
+  p.choose('industry-cellmin', '20');
+  p.choose('industry-cellmax', '60');
+  assert.match(key(), /fewer than 20 or more than 60 trials, count only\./);
+  p.choose('industry-cellmin', '1');
+  p.choose('industry-cellmax', '');
+  assert.doesNotMatch(key(), /count only/, 'every cell with a trial is colored, so there is nothing to explain');
+  assert.match(p.text('industry-view-heatmap'), /Medians of fewer than 10 trials move with each trial\./);
+  assert.equal(p.el('industry-cellmax').value, '');
 });
 
-// The tab opens with a statement of purpose, in the Overview finding's voice,
-// before the reader meets a control. It is static copy: it asserts no number,
-// so it must never grow one, and it has to come before the demographic tier
-// or it stops being the first thing read.
-test('the Industry tab states its purpose before its first control', () => {
-  const hero = html.match(/<section id="industry"[\s\S]*?<div class="panel-hero">([\s\S]*?)<\/div>\s*<div class="industry-controls">/);
-  assert.ok(hero, 'the Industry hero block is gone or no longer precedes the controls');
-  const claim = hero[1].indexOf('class="finding-headline"');
-  const tier = hero[1].indexOf('class="industry-demo-nav"');
-  assert.ok(claim >= 0, 'the hero has no finding-headline purpose line');
-  assert.ok(tier > claim, 'the purpose line has to come before the Sex/Race/Ethnicity tier');
-  const headline = hero[1].match(/<p class="finding-headline">([^<]*)<\/p>/)[1];
-  assert.ok(!/\d/.test(headline), `the purpose line carries a number ("${headline}") — a number there is a finding, which the engine must ship`);
+// The tab opens on a finding or a question in words, before the first control
+// that changes a view. The finding's numbers come from the file: none may be
+// typed into the page or into app.js.
+test('each view opens on its headline, before its first control, and no figure of it is typed in', async () => {
+  const section = html.slice(html.indexOf('<section id="industry"'));
+  assert.match(section, /<h2[^>]*>Industry sponsors<\/h2>/);
+  assert.match(section, /<h3 class="ind-headline" id="industry-view-question"><\/h3>/, 'the headline is drawn, never typed into index.html');
+  assert.ok(section.indexOf('id="industry-view-question"') < section.indexOf('class="ind-controls"'), 'the controls come before the headline');
+  const p = await industryPage();
+  assert.match(p.text('industry-view-question'), /^Four of the ten largest sponsors enroll a smaller share of Black participants/);
+  p.press('industry-role-toggle', 'irole', 'lead');
+  assert.match(p.text('industry-view-question'), /^Four of the ten/);
+  const changed = withComparison();
+  const lead = changed.sponsor_comparison.measures.black_african_american.lead;
+  lead.tally = { ...lead.tally, lower: 1, higher: 6 };
+  assert.match((await industryPage({ data: changed, hash: '#industry?role=lead' })).text('industry-view-question'), /^Six of the ten largest sponsors enroll a larger share/);
+  p.press('industry-view-toggle', 'iview', 'heatmap');
+  assert.equal(p.text('industry-view-question'), 'Is each sponsor’s typical female share above or below the industry’s?');
+  p.press('industry-view-toggle', 'iview', 'trend');
+  assert.equal(p.text('industry-view-question'), 'Has each sponsor’s typical female share moved over time?');
 });
 
 // #237 removed the permanently disabled "Disease Prevalence" button: the
 // dataset ships prevalence_benchmarks as pending with null tables, so the
-// control could never do anything. The toggle now offers exactly two live
-// options per tier. This closes the untested behaviour #237 named.
-test('the benchmark toggle offers two live options and no disabled placeholder', () => {
-  const fn = app.match(/function renderIndustryBenchmarkToggle\(\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(fn, 'renderIndustryBenchmarkToggle() is gone');
-  const buttons = [...fn.matchAll(/<button[^>]*>/g)].map(m => m[0]);
-  assert.equal(buttons.length, 2, `expected exactly two benchmark buttons in the template, found ${buttons.length}`);
-  assert.ok(buttons.every(b => /data-ibench=/.test(b)), 'a benchmark button has no data-ibench, so clicking it selects nothing');
-  assert.ok(!buttons.some(b => /\bdisabled\b/.test(b)), 'a disabled benchmark button is back; a control that can never act is filler');
-});
-
-// On the full cohort the heatmap has about 127 condition columns and a
-// 1400px screen shows twelve, so the caption has to say how many there are
-// and that the table scrolls, or the twelfth column reads as the last. The
-// count is the number of columns rendered, not a statistic about trials.
-test('the heatmap caption states its column count and that the table scrolls', () => {
-  const fn = app.match(/function renderIndustryHeatmap\(rows\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(fn, 'renderIndustryHeatmap() is gone');
-  const caption = fn.match(/<caption class="industry-heatmap-caption">([\s\S]*?)<\/caption>/)?.[1];
-  assert.ok(caption, 'the heatmap has no caption');
-  assert.match(caption, /\$\{conditions\.length\.toLocaleString\(\)\}/,
-    'the caption no longer states how many condition columns there are');
-  assert.match(caption, /scrolls sideways/, 'the caption no longer says the table scrolls');
-  // The scroll sentence must be gated on measured overflow: with one column
-  // (a specific secondary condition selected) the table fits, and a caption
-  // promising more columns offscreen would be false.
-  assert.match(caption, /industry-heatmap-scrollnote" hidden>/, 'the scroll sentence renders unconditionally instead of hidden until overflow is measured');
-  const sync = app.match(/function industrySyncHeatmapScrollNote\(\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(sync, 'industrySyncHeatmapScrollNote() is gone, so the scroll sentence is never shown or is always shown');
-  assert.match(sync, /scrollWidth <= wrap\.clientWidth/, 'the scroll sentence is no longer decided by comparing scrollWidth with clientWidth');
-  assert.match(fn, /industrySyncHeatmapScrollNote\(\);/, 'renderIndustryHeatmap() no longer measures overflow after rendering');
-  assert.match(app, /addEventListener\('resize'[\s\S]{0,200}industrySyncHeatmapScrollNote/, 'the overflow check is not re-run on resize');
-});
-
-// 2026-11-13 layout: the question, the population and its denominator, then the controls the
-// comparison needs; methodological options in a disclosure; no control that can never act; the
-// condition-column band after the table it shapes.
-test('the demographics pane opens on its scope line and keeps methodological options in a disclosure', () => {
-  const pane = html.match(/<div class="chart-container" id="industry-demographics-pane">([\s\S]*?)<div class="chart-container industry-outcomes-pane"/)?.[1];
-  assert.ok(pane, 'the demographics pane markup is gone');
-  const at = (s) => pane.indexOf(s);
-  assert.ok(at('id="industry-meta"') > 0 && at('id="industry-meta"') < at('class="industry-demo-nav"'),
-    'the denominator line has to sit under the title, before the characteristic tier');
-  assert.equal((pane.match(/id="industry-meta"/g) || []).length, 1, 'one denominator line');
-  assert.doesNotMatch(pane.match(/<nav class="industry-demo-nav"[\s\S]*?<\/nav>/)[0], /disabled/,
-    'a disabled "coming soon" tier is back in primary navigation');
-  const options = pane.match(/<details class="industry-options" id="industry-options">([\s\S]*?)<\/details>/)?.[1];
-  assert.ok(options, 'the Analysis options disclosure is gone');
-  for (const id of ['industry-role-toggle', 'industry-scope-toggle', 'industry-cellrange']) {
-    assert.ok(options.includes(`id="${id}"`), `${id} left the Analysis options disclosure`);
+// control could never do anything. Each tier offers exactly two live options.
+test('each tier offers two live benchmarks and no disabled placeholder', async () => {
+  const p = await industryPage({ hash: '#industry?view=heatmap' });
+  const offered = () => p.el('industry-benchmark-toggle').querySelectorAll('button').filter((b) => !b.hidden).map((b) => b.textContent);
+  assert.deepEqual(offered(), ['Industry median', '50%']);
+  p.press('industry-benchmark-toggle', 'ibench', 'parity');
+  assert.match(p.text('industry-view-question'), /above or below 50%\?$/);
+  for (const demo of ['race', 'ethnicity']) {
+    p.press('industry-demo-toggle', 'idemo', demo);
+    assert.deepEqual(offered(), ['Industry median', 'U.S. Census share'], demo);
+    assert.deepEqual(p.pressed('industry-benchmark-toggle', 'ibench'), ['cohort'], '50% does not follow the reader off the Sex tier');
   }
-  assert.ok(options.includes('id="industry-options-state"'), 'the closed disclosure no longer names its settings');
-  assert.ok(at('id="industry-view-heatmap"') < at('id="industry-condition-controls"'),
-    'the condition-column controls moved back above the table');
-  assert.ok(at('id="industry-reset"') > 0, 'the Reset view button is gone');
+  p.press('industry-benchmark-toggle', 'ibench', 'census');
+  assert.match(p.text('industry-view-question'), new RegExp(`above or below their share of the U\\.S\\. population, ${published.census.ethnicity.hispanic_latino}%\\?$`));
+  assert.equal(p.el('industry-demographics-pane').querySelectorAll('button').filter((b) => b.disabled).length, 0,
+    'a control that can never act is filler');
 });
 
-test('the scope line does not call every counted trial sex-reporting', () => {
-  // Regression (Codex, PR 285): on the Sex tier the count includes trials with no sex value
-  // (2,648 of 30,403 in the dataset of 2026-11-08), so the label must describe the broader cohort.
-  const short = app.match(/const INDUSTRY_COHORT_SHORT = \{[\s\S]*?\};/)?.[0];
-  assert.ok(short, 'INDUSTRY_COHORT_SHORT is gone');
-  assert.doesNotMatch(short.match(/sex: '([^']*)'/)[1], /sex-reporting/, 'the Sex label calls trials without a sex value sex-reporting');
-  assert.match(app, /if \(industryDemo !== 'sex' && industryTrialValue\(t\) === null\) return false;/,
-    'the Race and Ethnicity labels say "reporting" because their rows exclude non-reporting trials');
+// On the full cohort the table has about 127 condition columns and a wide
+// screen shows ten, so the page has to say how many there are and, only when
+// the table is wider than its box, that it scrolls.
+test('the condition table says how many conditions it shows, and that it scrolls when it does', async () => {
+  const p = await industryPage({ hash: '#industry?view=heatmap' });
+  const status = p.text('industry-condition-status');
+  const [, shown, all] = status.match(/^(\d+) of (\d+) conditions, most reporting trials first\.$/);
+  assert.equal(+shown, p.table().heads.length);
+  assert.ok(+all > 100, status);
+  assert.equal(p.text('industry-condition-all'), `All ${all}`);
+  const box = () => p.document.querySelector('#industry-view-heatmap .ind-scroll');
+  assert.equal(p.el('industry-scroll-note').hidden, true, 'a table that fits is said to scroll');
+  box().scrollWidth = 900; box().clientWidth = 600;
+  p.run('industrySyncScroll()');
+  assert.equal(p.el('industry-scroll-note').hidden, false);
+  assert.deepEqual([box().getAttribute('tabindex'), box().getAttribute('role'), box().getAttribute('aria-label')], ['0', 'region', 'Sponsors by condition'],
+    'the arrow keys cannot scroll the table');
+  box().scrollWidth = 600;
+  p.run('industrySyncScroll()');
+  assert.equal(p.el('industry-scroll-note').hidden, true);
+  assert.equal(box().hasAttribute('tabindex'), false);
+  assert.match(app, /addEventListener\('resize'[\s\S]{0,200}industrySyncScroll/, 'the overflow check is not re-run on resize');
 });
 
-test('controls the adjusted model ignores are hidden with it, and Reset restores the defaults', () => {
-  const sync = app.match(/function industrySyncChrome\(\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(sync, 'industrySyncChrome() is gone');
-  assert.match(sync, /industry-benchmark-group[\s\S]*?\.hidden = forest/, 'the benchmark stays beside the adjusted view, which does not use it');
-  assert.match(sync, /industry-scope-group[\s\S]*?\.hidden = forest/, 'the sponsor set stays beside the adjusted view, which does not use it');
-  assert.match(sync, /reset\.hidden = industryIsDefault\(\)/, 'Reset no longer appears only when something differs from the defaults');
-  assert.match(app, /industrySyncChrome === 'function'\) industrySyncChrome\(\)/, 'renderIndustry() no longer syncs the chrome');
-  const forest = app.match(/function renderIndustryForest\(\) \{[\s\S]*?\n\}/)?.[0];
-  assert.match(forest, /industry-fixed-note[\s\S]*?Year Range and Condition filters and the benchmark do not change them/,
-    'the adjusted view no longer says, beside the chart, that its cohort is fixed');
-  const reset = app.match(/function resetIndustryView\(\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(reset, 'resetIndustryView() is gone');
-  for (const [v, d] of [['industryDemo', "'sex'"], ['industryView', "'heatmap'"], ['industryBenchmark', "'cohort'"],
-                        ['industryRole', "'any'"], ['industryScope', "'top10'"], ['industryCellMin', 'null'], ['industryCellMax', 'null'],
-                        ['industryRowsPerPage', 'INDUSTRY_ROWS_DEFAULT']]) {
-    assert.match(reset, new RegExp(`${v} = ${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')};`), `${v} is not reset to ${d}`);
+// The title row counts the trials the view draws on, and says which they are.
+test('the title row counts the trials, and calls only race and ethnicity rows reporting', async () => {
+  const count = (n) => n.toLocaleString('en-US'), n = count(published.cohort_n);
+  const race = count(published.trials.filter((t) => t[8]).length), p = await industryPage();
+  const rest = ', primary completion 2009 or later · data of ' + new Date(published.source_extracted_at.slice(0, 10) + 'T00:00:00Z')
+    .toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  assert.equal(p.text('industry-meta'), `${n} industry-sponsored trials${rest}`);
+  // Regression (Codex, PR 285): the Sex tier counts trials with no sex value too
+  // (2,648 of 30,403 in the dataset of 2026-11-08), so nothing calls them sex-reporting.
+  p.press('industry-view-toggle', 'iview', 'heatmap');
+  assert.equal(p.text('industry-meta'), `${n} industry-sponsored trials${rest}`);
+  assert.ok(published.trials.some((t) => t[1] === null), 'every trial reports sex now; the line may say so');
+  p.press('industry-demo-toggle', 'idemo', 'race');
+  assert.equal(p.text('industry-meta'), `${race} of ${n} industry-sponsored trials report race${rest}`);
+  p.choose('condition-primary', 'Oncology');
+  const narrowed = p.run('industryFilteredRows().length');
+  assert.equal(p.text('industry-meta'), `${count(narrowed)} of ${n} industry-sponsored trials match the current choices and report race${rest}`);
+  // The sponsor comparison uses every trial, whatever the dashboard filters say.
+  p.press('industry-view-toggle', 'iview', 'sponsors');
+  assert.equal(p.text('industry-meta'), `${n} industry-sponsored trials${rest}`);
+});
+
+// A control that would change nothing in a view is not on it. index.html names
+// the views each piece belongs to (data-for), and styles.css hides the rest.
+test('each view shows the controls it reads, and no other', async () => {
+  const p = await industryPage();
+  const views = (id) => (p.el(id).closest('[data-for]')?.getAttribute('data-for') || '').split(' ').sort().join(' ');
+  const by = { sponsors: ['industry-measure-toggle', 'industry-second-toggle', 'industry-areas', 'industry-view-sponsors'],
+    heatmap: ['industry-condition-controls', 'industry-sexspec', 'industry-cellmin', 'industry-cellmax', 'industry-scroll-note', 'industry-view-heatmap'],
+    trend: ['industry-view-trend'],
+    'heatmap trend': ['industry-demo-toggle', 'industry-cat-row', 'industry-benchmark-toggle', 'industry-sponsor-menu', 'industry-scope-toggle', 'industry-pager'],
+    'heatmap sponsors trend': ['industry-role-toggle'] };
+  for (const [want, ids] of Object.entries(by)) for (const id of ids) assert.equal(views(id), want, `#${id}`);
+  const hides = css.match(/#industry-demographics-pane\[data-view="sponsors"\] \[data-for\][^{]*\{ display: none[^}]*\}/)?.[0] || '';
+  for (const view of ['sponsors', 'heatmap', 'trend']) {
+    assert.ok(hides.includes(`[data-view="${view}"] [data-for]:not([data-for~="${view}"])`), `styles.css does not hide the pieces that are not for ${view}`);
   }
-  assert.match(reset, /renderIndustry\(\);/, 'Reset does not redraw (and so does not rewrite the share URL)');
-  // Regression (Codex, PR 285): a Race or Ethnicity category chosen before Reset came back on that tier,
-  // and Reset hid itself while it stayed chosen.
-  assert.match(reset, /industryCat = \{ \.\.\.INDUSTRY_CAT_DEFAULTS \};/, 'Reset leaves the chosen Race or Ethnicity category');
-  assert.match(app, /let industryCat = \{ \.\.\.INDUSTRY_CAT_DEFAULTS \};/, 'the opening categories and the Reset defaults differ');
-  const isDefault = app.match(/function industryIsDefault\(\) \{[\s\S]*?\n\}/)?.[0];
-  assert.match(isDefault, /industryCat\[k\] === INDUSTRY_CAT_DEFAULTS\[k\]/, 'a non-default category does not show Reset');
-  // Regression (Codex, PR 285): with 25 or 50 sponsors per page and the sponsor set back on Top 10, Reset
-  // hid itself while the page size stayed, and it came back with the all-sponsors scope.
-  assert.match(isDefault, /industryRowsPerPage === INDUSTRY_ROWS_DEFAULT/, 'a non-default page size does not show Reset');
-  // Regression (Codex, PR 285): the options note said the sponsor set applies to every comparison, but the
-  // adjusted view never reads industryScope and hides that control. The role does reach it (lead-only fits).
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const optionsNote = html.match(/<details class="industry-options"[\s\S]*?<\/details>/)?.[0] || '';
-  assert.doesNotMatch(optionsNote, /sponsor set apply to every comparison/i, 'the sponsor set is said to change the adjusted estimates');
-  assert.match(optionsNote, /Sponsor set applies to the heatmap and trend only/, 'the options note no longer limits the sponsor set');
-  assert.doesNotMatch(forest, /industryScope/, 'the adjusted view now reads the sponsor set; revise the options note');
-  assert.match(forest, /industryRole === 'lead'/, 'the adjusted view no longer follows the role; revise the options note');
-  // Regression (Codex, PR 285): the empty heatmap pointed to condition controls "above"; they follow the table.
-  assert.match(app, /No condition columns selected\. Use Top 10 or Choose conditions under Condition columns, below,/);
-  assert.ok(html.indexOf('id="industry-view-heatmap"') < html.indexOf('id="industry-condition-controls"'),
-    'the condition controls are no longer below the heatmap; revise the empty-state wording');
-  assert.match(app, /let industryRowsPerPage = INDUSTRY_ROWS_DEFAULT;/, 'the opening page size and the Reset default differ');
+  assert.ok(hides.includes('[data-view="none"] :is([data-for], .ind-controls)'), 'styles.css does not hide the settings of a view without its table');
+  for (const view of ['heatmap', 'trend', 'sponsors']) {
+    p.press('industry-view-toggle', 'iview', view);
+    assert.equal(p.el('industry-demographics-pane').getAttribute('data-view'), view);
+    // The filter bar follows the view: the sponsor comparison ignores it and says so.
+    assert.deepEqual([...p.calls.chrome.at(-1)], ['industry', view !== 'sponsors']);
+  }
+  assert.match(p.text('industry-view-sponsors'), /The dashboard filters do not change this view\./);
+  // The Sex tier's chart always marks 50%, so its benchmark switch would do nothing there.
+  p.press('industry-view-toggle', 'iview', 'trend');
+  assert.equal(p.el('industry-benchmark-toggle').hidden, true);
+  p.press('industry-demo-toggle', 'idemo', 'race');
+  assert.equal(p.el('industry-benchmark-toggle').hidden, false);
+  assert.equal(p.el('industry-sexspec').hidden, true, 'race and ethnicity always include the sex-specific conditions');
 });
 
-// Codex (PR 285, P2): Adjusted Differences hides the sponsor-set control, and its estimates exist only for the
-// named top sponsors. With the set on All, the menu still offered every sponsor, so picking one without an
-// estimate showed "No sponsors selected" with no control left to switch back. The real functions from app.js,
-// run on fictional sponsors.
-test('the adjusted view offers only the sponsors it has estimates for', async () => {
-  const { runInNewContext } = await import('node:vm');
-  const grab = (name) => app.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0];
-  const src = ['industryTop10', 'industryMenuCompanies', 'updateIndustrySummaryLabel'].map(grab);
-  assert.ok(src.every(Boolean), 'a sponsor-menu function is missing from app.js');
-  const ctx = {
-    industryData: { companies: ['A', 'B', 'C', 'D', 'E'], company_n: [50, 40, 30, 20, 10], top_n: 2 },
-    industryScope: 'all', industryView: 'heatmap', industrySelected: new Set(['D']),
-    document: { getElementById: () => null },
+// The condition controls shape the table's columns, and stand above it.
+test('the condition controls come before the table, and an empty table points to them', async () => {
+  assert.ok(html.indexOf('id="industry-condition-controls"') < html.indexOf('id="industry-view-heatmap"'));
+  const p = await industryPage({ hash: '#industry?view=heatmap' });
+  p.el('industry-condition-clear').click();
+  assert.equal(p.text('industry-view-heatmap'), 'No conditions are chosen. Open Choose, above, or go back to the largest.');
+  assert.equal(p.text('industry-condition-summary'), 'Chosen: 0');
+  p.el('industry-condition-top').click();
+  assert.equal(p.table().heads.length, 10);
+});
+
+test('Reset shows once a view differs from how it opens, and puts that view back', async () => {
+  const p = await industryPage();
+  const resets = ['industry-reset', 'industry-reset-phone'];
+  const offered = () => resets.map((id) => !p.el(id).hidden);
+  const steps = {
+    sponsors: [['a role', () => p.press('industry-role-toggle', 'irole', 'lead')], ['the second measure', () => p.press('industry-second-toggle', 'isecond', 'hispanic_latino')],
+      ['the area table’s measure', () => p.press('industry-area-measure-toggle', 'imeasure', 'female')], ['a sponsor removed', () => p.el('industry-picked').querySelector('button').click()]],
+    heatmap: [['a role', () => p.press('industry-role-toggle', 'irole', 'lead')], ['a tier', () => p.press('industry-demo-toggle', 'idemo', 'race')],
+      ['a benchmark', () => p.press('industry-benchmark-toggle', 'ibench', 'parity')], ['every sponsor', () => p.press('industry-scope-toggle', 'iscope', 'all')],
+      ['the sex-specific conditions', () => p.el('industry-sexspec').click()], ['every condition', () => p.el('industry-condition-all').click()],
+      ['a cell floor', () => p.choose('industry-cellmin', '20')], ['a cell cap', () => p.choose('industry-cellmax', '20')],
+      ['one sponsor fewer', () => p.el('industry-sponsor-options').querySelector('input').click()],
+      // Regression (Codex, PR 285): a category chosen before Reset came back on that tier, and Reset hid itself while it stayed chosen.
+      ['a category on another tier', () => { p.press('industry-demo-toggle', 'idemo', 'race'); p.press('industry-cat-row', 'icat', 'asian'); p.press('industry-demo-toggle', 'idemo', 'sex'); }],
+      // Regression (Codex, PR 285): with 50 sponsors a page and the set back on the ten largest, Reset hid itself while the page size stayed.
+      ['a page size', () => { p.press('industry-scope-toggle', 'iscope', 'all'); p.el('industry-sp-all').click(); p.press('industry-pager', 'rows', '50'); p.press('industry-scope-toggle', 'iscope', 'top10'); }]]
   };
-  runInNewContext(src.join('\n') + '\nthis.menu = industryMenuCompanies; this.label = updateIndustrySummaryLabel;', ctx);
-  const summary = { textContent: '' };
-  assert.deepEqual(ctx.menu(), ['A', 'B', 'C', 'D', 'E'], 'the All set lists every sponsor in the heatmap');
-  ctx.label(summary);
-  assert.equal(summary.textContent, 'Sponsor: D');
-  runInNewContext('industryView = "forest";', ctx);
-  assert.deepEqual(ctx.menu(), ['A', 'B'], 'the adjusted view lists only the named top sponsors');
-  ctx.label(summary);
-  assert.equal(summary.textContent, 'Sponsors: none selected', 'a sponsor without an estimate is not counted as selected');
-  runInNewContext('industrySelected = new Set(["A", "B", "D"]);', ctx);
-  ctx.label(summary);
-  assert.equal(summary.textContent, 'Sponsors: All top 10');
-  const viewToggle = app.match(/#industry-view-toggle \.view-btn'\)\.forEach\(btn => \{[\s\S]*?\}\);\n    \}\);/)?.[0];
-  assert.match(viewToggle, /industryView = btn\.dataset\.iview;\s*renderIndustrySponsorMenu\(\);/,
-    'switching the view must rebuild the sponsor menu');
+  const settings = ['industryDemo', 'industryCat', 'industryBenchmark', 'industryRole', 'industryScope', 'industrySexSpecific', 'industryCellMin', 'industryCellMax',
+    'industryConditionMode', '[...industrySelected]', 'industryRowsPerPage', 'industryMeasure', 'industrySecond', 'industryPicked'];
+  const now = () => settings.map((name) => [name, p.state(name)]);
+  for (const [view, changes] of Object.entries(steps)) {
+    p.press('industry-view-toggle', 'iview', view);
+    assert.deepEqual(offered(), [false, false], `${view} opens with Reset`);
+    // The spoken "… removed." line is about the last press, not part of the view.
+    const drawing = () => p.el('industry-demographics-pane').textContent.replace(p.text('industry-add-status') || '\0', '');
+    const opened = now(), drawn = drawing(), address = p.address();
+    for (const [what, change] of changes) {
+      change();
+      assert.deepEqual(offered(), [true, true], `${view}: ${what} does not bring Reset`);
+      p.el(resets[0]).click();
+      assert.deepEqual(now(), opened, `${view}: Reset leaves ${what}`);
+      assert.deepEqual(offered(), [false, false], `${view}: Reset stays after ${what}`);
+      assert.equal(p.address(), address, `${view}: the link keeps ${what}`);
+      assert.equal(p.document.activeElement.dataset.iview, view, 'the focus went with the button');
+    }
+    assert.equal(drawing(), drawn, `${view} is not drawn as it opened`);
+  }
+});
+
+// The menu lists the sponsors under the set chosen, and its label says what is on show.
+test('the sponsor menu follows the set, and its label counts what is chosen', async () => {
+  const p = await industryPage({ hash: '#industry?view=heatmap' });
+  const names = () => p.el('industry-sponsor-options').querySelectorAll('label span').map((s) => s.textContent);
+  const label = () => p.text('industry-sponsor-summary');
+  assert.deepEqual(names(), published.companies.slice(0, 10));
+  assert.equal(label(), 'Sponsors: all ten');
+  p.press('industry-scope-toggle', 'iscope', 'all');
+  assert.equal(names().length, published.companies.length);
+  assert.equal(label(), `Sponsors: 10 of ${published.companies.length.toLocaleString('en-US')}`);
+  assert.ok('Other Industry' in p.table().rows, 'the pooled row comes with the whole set');
+  p.el('industry-sp-none').click();
+  assert.equal(label(), 'Sponsors: none');
+  p.el('industry-sponsor-options').querySelectorAll('input')[11].click();
+  assert.equal(label(), `Sponsor: ${published.companies[11]}`);
+  // Back on the ten largest, a sponsor outside them is no longer chosen.
+  p.press('industry-scope-toggle', 'iscope', 'top10');
+  assert.equal(label(), 'Sponsors: none');
+  assert.deepEqual(Object.keys(p.table().rows), []);
+});
+
+// ── With other sponsors ──────────────────────────────────────────────────
+
+test('a file from before the engine compared sponsors opens on By condition, and the other view says so', async () => {
+  // Regression: drawing By condition first reached for a note that only the
+  // sponsor view draws, and the page stopped behind its loading screen.
+  const p = await industryPage({ data: withoutComparison() });
+  assert.equal(p.text('industry-state'), '');
+  assert.equal(p.state('industryView'), 'heatmap');
+  assert.equal(p.table().heads.length, 10);
+  p.press('industry-view-toggle', 'iview', 'sponsors');
+  assert.match(p.text('industry-subtitle'), /^These figures are not in the sponsor file yet\./);
+  assert.equal(p.text('industry-view-sponsors'), '');
+  assert.equal(p.el('industry-demographics-pane').getAttribute('data-view'), 'none', 'the view offers settings for a table it does not have');
+  assert.equal(p.el('industry-reset').hidden, true);
+  // An old adjusted-differences link lands there too.
+  const old = await industryPage({ data: withoutComparison(), hash: '#industry?view=forest' });
+  assert.equal(old.state('industryView'), 'sponsors');
+});
+
+test('a wide screen sets Black participants beside a second measure; a narrower one shows one at a time', async () => {
+  const p = await industryPage();
+  const heads = () => p.el('industry-view-sponsors').querySelectorAll('.ind-over th').map((h) => h.textContent);
+  assert.deepEqual(heads(), ['Black participants', 'Female participants']);
+  p.press('industry-second-toggle', 'isecond', 'hispanic_latino');
+  assert.deepEqual(heads(), ['Black participants', 'Hispanic or Latino participants']);
+  assert.match(p.text('industry-view-question'), /Black participants/);
+  // On a wide screen the lower switch moves the area table alone.
+  p.press('industry-area-measure-toggle', 'imeasure', 'female');
+  assert.deepEqual(heads(), ['Black participants', 'Hispanic or Latino participants']);
+  assert.match(p.document.querySelector('#industry-area-table caption').textContent, /^Female participants by therapeutic area/);
+  p.resize('narrow');
+  assert.deepEqual(heads(), ['Female participants'], 'one measure heads both tables');
+  assert.match(p.text('industry-view-question'), /share of female participants/);
+  p.press('industry-measure-toggle', 'imeasure', 'black_african_american');
+  assert.deepEqual(heads(), ['Black participants']);
+  p.resize('phone');
+  assert.equal(heads().length, 0);
+  assert.match(p.text('industry-view-sponsors'), /Average share of Black participants, per trial/);
+});
+
+test('the area table opens on the three largest sponsors, and sponsors can be removed and added', async () => {
+  const p = await industryPage();
+  const shown = () => p.el('industry-picked').querySelectorAll('li').map((li) => li.querySelector('button').dataset.indRemove);
+  const [first, second, third] = published.companies, add = p.el('industry-add');
+  assert.deepEqual(shown(), [first, second, third]);
+  assert.equal(p.address(), '#industry', 'the link names nothing the tab opens with');
+  p.el('industry-picked').querySelector('button').click();
+  assert.deepEqual(shown(), [second, third]);
+  assert.equal(p.document.activeElement.dataset.indRemove, second, 'the focus moves to the next sponsor');
+  assert.match(p.text('industry-add-status'), / removed\.$/);
+  p.el('industry-picked').querySelector('button').click();
+  p.el('industry-picked').querySelector('button').click();
+  assert.deepEqual(shown(), []);
+  assert.equal(p.address(), '#industry?sponsor=', 'an empty table is a choice the link keeps');
+  assert.equal(p.document.activeElement.id, 'industry-add-summary');
+  // The names wait until the menu opens; Enter, a pick from the list and leaving the box all add.
+  assert.equal(p.el('industry-add-list').children.length, 0);
+  p.el('industry-add-summary').click();
+  assert.equal(p.el('industry-add-list').children.length, published.companies.length);
+  assert.equal(p.document.activeElement, add);
+  add.value = first.toLowerCase();
+  add.dispatchEvent({ type: 'keydown', key: 'Enter' });
+  assert.deepEqual(shown(), [first]);
+  assert.equal(add.value, '');
+  add.value = second;
+  add.dispatchEvent({ type: 'input', inputType: 'insertReplacementText' });
+  assert.deepEqual(shown(), [first, second]);
+  add.value = second;
+  p.choose('industry-add', second);
+  assert.deepEqual(shown(), [first, second]);
+  assert.match(p.text('industry-add-status'), /is already in the table\.$/);
+  p.choose('industry-add', 'no sponsor has this name');
+  assert.match(p.text('industry-add-status'), /^No single sponsor matches\./);
+  assert.equal(add.value, 'no sponsor has this name', 'the reader can correct it');
+  p.choose('industry-add', third);
+  assert.equal(p.address(), '#industry', 'the three largest again');
+});
+
+test('on a phone the area table shows one sponsor, chosen from those with something to show', async () => {
+  const p = await industryPage({ width: 'phone' });
+  const select = p.el('industry-area-sponsor');
+  assert.equal(select.value, published.companies[0]);
+  assert.deepEqual(select.options.map((o) => o.value), [...published.companies.slice(0, 10), published.companies[10]]);
+  p.choose('industry-area-sponsor', published.companies[10]);
+  assert.equal(p.state('industryPicked')[0], published.companies[10]);
+  assert.match(p.text('industry-area-table'), /too few|no trials|%/);
+  // A link's sponsor that the list lacks stays chosen instead of showing another's name.
+  const rare = published.companies[40], linked = await industryPage({ width: 'phone', hash: '#industry?sponsor=' + encodeURIComponent(rare) });
+  assert.equal(linked.el('industry-area-sponsor').value, rare);
+});
+
+// ── Links ────────────────────────────────────────────────────────────────
+
+test('a link opens the view it was copied from, and links from before still open theirs', async () => {
+  const open = async (hash) => { const p = await industryPage({ hash }); return [p.state('industryView'), p.address()]; };
+  const same = ['#industry', '#industry?view=heatmap', '#industry?view=trend', '#industry?role=lead', '#industry?demo=race&cat=asian', '#industry?demo=ethnicity&cat=hispanic_latino&bench=census&view=trend',
+    '#industry?bench=parity&scope=all&ss=1&columns=all', '#industry?measure=female&second=hispanic_latino&sponsor=' + encodeURIComponent(published.companies[4]).replace(/%20/g, '+'),
+    '#industry?demo=race&cat=white&view=sponsors'];
+  const views = ['sponsors', 'heatmap', 'trend', 'sponsors', 'heatmap', 'trend', 'heatmap', 'sponsors', 'sponsors'];
+  for (const [i, hash] of same.entries()) assert.deepEqual(await open(hash), [views[i], hash]);
+  // The adjusted differences now sit in the sponsor comparison.
+  assert.deepEqual(await open('#industry?view=forest'), ['sponsors', '#industry']);
+  assert.deepEqual(await open('#industry?role=lead&view=forest'), ['sponsors', '#industry?role=lead']);
+  // A value the page does not know is dropped, and a sponsor the file lacks leaves the three largest.
+  assert.deepEqual(await open('#industry?view=pie&measure=age&second=male&sponsor=Nobody'), ['sponsors', '#industry']);
+});
+
+// ── Menus ────────────────────────────────────────────────────────────────
+
+test('a menu closes on Escape, giving the focus back, and on a click or focus outside it', async () => {
+  for (const width of ['wide', 'phone']) {
+    const p = await industryPage({ hash: '#industry?view=heatmap', width });
+    const menu = p.el('industry-condition-picker'), summary = p.el('industry-condition-summary');
+    summary.click();
+    assert.equal(menu.open, true);
+    p.el('industry-condition-search').focus();
+    assert.equal(menu.open, true, 'focus inside keeps it open');
+    p.el('industry-condition-search').dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(menu.open, false);
+    assert.equal(p.document.activeElement, summary);
+    summary.click();
+    p.el('industry-view-heatmap').click();
+    // On a phone the menu lies in the page's flow and covers nothing.
+    assert.equal(menu.open, width === 'phone');
+  }
+});
+
+test('a menu’s search narrows its list and says when nothing matches', async () => {
+  const p = await industryPage({ hash: '#industry?view=heatmap' });
+  for (const [menu, query] of [['condition', 'asthma'], ['sponsor', published.companies[3].slice(0, 5).toUpperCase()]]) {
+    const box = p.el(`industry-${menu}-search`), left = () => p.el(`industry-${menu}-options`).querySelectorAll('label').filter((l) => !l.hidden);
+    const all = left().length;
+    box.value = query;
+    box.dispatchEvent({ type: 'input' });
+    assert.ok(left().length >= 1 && left().length < all, menu);
+    assert.ok(left().every((l) => l.querySelector('span').textContent.toLowerCase().includes(query.toLowerCase())));
+    assert.equal(p.el(`industry-${menu}-no-matches`).hidden, true);
+    box.value = 'zzzz';
+    box.dispatchEvent({ type: 'input' });
+    assert.equal(left().length, 0);
+    assert.equal(p.el(`industry-${menu}-no-matches`).hidden, false);
+  }
+});
+
+test('turning a page of sponsors keeps the focus on the button pressed', async () => {
+  const p = await industryPage({ hash: '#industry?view=heatmap&scope=all' });
+  assert.equal(p.text('industry-pager'), '', 'ten sponsors need no pages');
+  p.el('industry-sp-all').click();
+  const total = published.companies.length.toLocaleString('en-US'), range = () => p.text('industry-pager').match(/Sponsors (.*?) of/)[1];
+  assert.match(p.text('industry-pager'), new RegExp(`Sponsors 1 to 15 of ${total}`));
+  p.press('industry-pager', 'istep', '1');
+  assert.equal(range(), '16 to 30');
+  assert.equal(p.document.activeElement.dataset.istep, '1');
+  p.press('industry-pager', 'istep', '-1');
+  assert.equal(range(), '1 to 15');
+  assert.equal(p.document.activeElement.dataset.istep, '1', 'Previous is off on the first page, so the focus goes to Next');
+  p.press('industry-pager', 'rows', '50');
+  assert.equal(range(), '1 to 50');
+  assert.equal(p.document.activeElement.dataset.rows, '50');
+  assert.equal(Object.keys(p.table().rows).length, 51, 'fifty sponsors and Other Industry');
 });

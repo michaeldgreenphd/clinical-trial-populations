@@ -7,34 +7,25 @@
  * that read it threw, the view showed its error while the archive line and
  * the Filters button said the data was there, and a reopen skipped the fetch
  * and threw outside the loader's catch. The check runs here, in a vm, on the
- * files the engine actually published and on the first format the view still
+ * files the engine actually published, on the first format the view still
  * reads (the July 2026 file: 11 companies, 7-field rows, none of the keys
- * added since). How a load uses the answer is followed in
- * archive_filters.test.mjs.
+ * added since) and on a file with the sponsor comparison. How a load uses the
+ * answer is followed in archive_filters.test.mjs.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { comparisonGlobal, fnSource, published as LATEST, withComparison, withoutComparison } from './industry_page.mjs';
 
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const readJson = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
 
-function fnSource(signature) {
-    const at = app.indexOf(signature);
-    assert.ok(at >= 0, `app.js lost ${signature}`);
-    const end = app.indexOf('\n}\n', at);
-    return app.slice(at, end + 2);
-}
-
-const context = vm.createContext({});
+const context = vm.createContext({ IndustryComparison: comparisonGlobal() });
 vm.runInContext(fnSource('function industryDataProblem(d)'), context);
 const problem = (d) => {
     context.payload = d;
     return vm.runInContext('industryDataProblem(payload)', context);
 };
-
-const LATEST = readJson('data/industry_sponsors.json');
 
 // Every sponsor file a snapshot still holds. The engine's retention
 // (civicsample-engine scripts/prune_snapshots.py) slims older snapshots into
@@ -66,6 +57,8 @@ function firstFormat() {
 
 test('every sponsor file the engine published passes, and so does the first format', () => {
     assert.equal(problem(LATEST), null, 'data/industry_sponsors.json');
+    assert.equal(problem(withComparison()), null, 'a file with the sponsor comparison');
+    assert.equal(problem(withoutComparison()), null, 'a file from before the engine compared sponsors');
     for (const path of SNAPSHOT_FILES) {
         assert.equal(problem(readJson(path)), null, path);
     }
@@ -73,9 +66,8 @@ test('every sponsor file the engine published passes, and so does the first form
     assert.equal(problem(first), null, 'the first format, which the view still reads');
     // The optional keys may also be null, as a hand-trimmed or partial file
     // would carry them; the view reads each through a guard.
-    assert.equal(problem({ ...first, min_cell: null, top_n: null, contrasts_lead: null, pooled_lead: null,
-        contrasts_demo: null, race_categories: null, eth_categories: null, sex_specific_conditions: null,
-        source_extracted_at: null, pooled: null }), null);
+    assert.equal(problem({ ...first, min_cell: null, top_n: null, race_categories: null, eth_categories: null,
+        sex_specific_conditions: null, source_extracted_at: null, sponsor_comparison: null }), null);
 });
 
 test('JSON that is not the sponsor dataset is a problem, each named', () => {
@@ -90,6 +82,8 @@ test('JSON that is not the sponsor dataset is a problem, each named', () => {
 // otherwise complete file. The reason is the read that would throw.
 const without = (key) => { const d = { ...LATEST }; delete d[key]; return d; };
 const replace = (patch) => ({ ...LATEST, ...patch });
+// The comparison with one thing changed in it.
+const compared = (change) => { const d = structuredClone(withComparison()); change(d.sponsor_comparison.measures, d.sponsor_comparison); return d; };
 const BROKEN = [
     // industryFilteredRows filters it; industryNewestResultsYear walks it.
     ['no trials', without('trials'), /trials/],
@@ -107,18 +101,20 @@ const BROKEN = [
     // heatmap's columns and a shared ?condition= read secondaries.
     ['no primaries', without('primaries'), /primaries/],
     ['no secondaries', without('secondaries'), /secondaries/],
-    // The meta line: "n of cohort_n cohort trials" (toLocaleString).
+    // The title row: "cohort_n industry-sponsored trials" (toLocaleString).
     ['no cohort_n', without('cohort_n'), /cohort_n/],
     ['cohort_n as text', replace({ cohort_n: '30229' }), /cohort_n/],
-    // The forest's Sex tier spreads it and reads sponsor, beta, lo, hi, n.
-    ['no contrasts', without('contrasts'), /contrasts/],
-    ['a contrast without its interval', replace({ contrasts: [{ sponsor: 'Pfizer', beta: 1, n: 5 }] }), /contrasts/],
-    ['a lead-only contrast without n', replace({ contrasts_lead: [{ sponsor: 'Pfizer', beta: 1, lo: 0, hi: 2 }] }), /contrasts_lead/],
-    // The forest footnote: pooled.n.toLocaleString() whenever pooled is set.
-    ['pooled without n', replace({ pooled: {} }), /pooled/],
-    ['pooled_lead without n', replace({ pooled_lead: { r2: 0.1 } }), /pooled_lead/],
-    // The Race/Ethnicity forest spreads contrasts_demo[tier][category][role].
-    ['a demographic fit that is not a list', replace({ contrasts_demo: { race: { white: { any: { beta: 1 } } } } }), /contrasts_demo/],
+    // With other sponsors reads the comparison for each measure and role (industry_comparison.js):
+    // the headline its tally, the tables each sponsor's and each area's figures.
+    ['a comparison without measures', replace({ sponsor_comparison: { version: 1, min_cell: 10 } }), /sponsor_comparison/],
+    ['a comparison that lacks a measure', compared((m) => { delete m.female; }), /sponsor_comparison female/],
+    ['a comparison that lacks a role', compared((m) => { delete m.hispanic_latino.lead; }), /sponsor_comparison hispanic_latino \(lead\)/],
+    ['a comparison without its tally', compared((m) => { delete m.black_african_american.any.tally; }), /sponsor_comparison black_african_american \(any\)/],
+    ['a sponsor compared without an interval', compared((m) => { delete m.black_african_american.any.sponsors[0].lo; }), /sponsor_comparison black_african_american/],
+    ['an adjusted difference without its interval', compared((m) => { m.female.lead.sponsors[0].adjusted = { diff: 1, status: 'higher' }; }), /sponsor_comparison female \(lead\)/],
+    ['a compared sponsor that is not in companies', compared((m) => { m.female.any.sponsors[0].sponsor = 'Nobody'; }), /sponsor_comparison female/],
+    ['an area that is not in primaries', compared((m) => { m.female.any.areas[0][0] = 999; }), /sponsor_comparison female/],
+    ['a share by area as text', compared((m) => { m.hispanic_latino.any.by_area[0][3] = '12.5'; }), /sponsor_comparison hispanic_latino/],
     // The category chips map over these; the Sex tier builds a Set of this.
     ['race_categories as text', replace({ race_categories: 'white' }), /race_categories/],
     ['eth_categories as an object', replace({ eth_categories: { a: 1 } }), /eth_categories/],
@@ -139,9 +135,12 @@ for (const [what, body, named] of BROKEN) {
 test('keys the view never reads are not required', () => {
     // trial_fields documents the row layout; heatmap_conditions,
     // prevalence_benchmarks, generated_at and source_pipeline_commit are
-    // shipped but unread. census is read through guards (?.source, c && c[tier]).
+    // shipped but unread, and so are the regression fits the adjusted
+    // differences view drew (contrasts …, pooled …): the comparison carries
+    // its own. census is read through guards (?.source, c && c[tier]).
     const d = { ...LATEST };
     for (const k of ['trial_fields', 'heatmap_conditions', 'heatmap_conditions_all', 'prevalence_benchmarks',
-        'generated_at', 'source_pipeline_commit', 'census', 'company_n']) delete d[k];
+        'generated_at', 'source_pipeline_commit', 'census', 'company_n',
+        'contrasts', 'contrasts_lead', 'contrasts_demo', 'pooled', 'pooled_lead']) delete d[k];
     assert.equal(problem(d), null);
 });

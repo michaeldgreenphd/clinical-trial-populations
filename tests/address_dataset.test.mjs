@@ -77,8 +77,11 @@ const SG_V2 = SG_DEFAULT_V2;
 let industryData = {};
 let industryDemo = 'sex';
 let industryCat = { race: 'black_african_american', ethnicity: 'hispanic_latino' };
-let industryBenchmark = 'cohort', industryRole = 'any', industryScope = 'top10', industryView = 'heatmap';
+let industryBenchmark = 'cohort', industryRole = 'any', industryScope = 'top10', industryView = 'sponsors';
 let industrySexSpecific = false, industryConditionMode = 'top', industryConditionSelected = new Set();
+${slice('const INDUSTRY_MEASURE_DEFAULT', '\n')}
+${slice('const INDUSTRY_SECOND', '\n')}
+let industryMeasure = INDUSTRY_MEASURE_DEFAULT, industrySecond = INDUSTRY_SECOND[0], industryPicked = null;
 // The Industry view's drawing ends by writing its address, as renderIndustry does.
 function renderIndustry() { if (!industryData) return; updateIndustryShareUrl(); }
 const snapshotCache = new Map();
@@ -297,7 +300,8 @@ test('a phone, which ignores sgsnapshot, keeps the address the link wrote', asyn
         ['', '#overview?sgsnapshot=2026-08-02', 'overview'],
         ['?sgsnapshot=2026-08-02', '#industry?demo=race&cat=asian', 'industry']
     ]) {
-        const industry = { industryDemo: 'race', industryCat: { race: 'asian', ethnicity: 'hispanic_latino' } };
+        // A link with a tier of its own is one to By condition.
+        const industry = { industryDemo: 'race', industryCat: { race: 'asian', ethnicity: 'hispanic_latino' }, industryView: 'heatmap' };
         const h = harness({ search, hash, tab, mobile: true, industry });
         h.startup(null);
         assert.deepEqual(h.writes, [], `${search}${hash}: start-up rewrote a phone's address`);
@@ -344,7 +348,8 @@ test('the Industry view drawn while a link\'s snapshot still loads keeps the sna
     // An unlocked #industry link: the small sponsor file draws the view
     // before the snapshot's records are in (shareUrlReady still false). A
     // reload then must ask for the same snapshot, not the latest data.
-    const industry = { industryDemo: 'race', industryCat: { race: 'asian', ethnicity: 'hispanic_latino' } };
+    // A link with a tier of its own is one to By condition.
+    const industry = { industryDemo: 'race', industryCat: { race: 'asian', ethnicity: 'hispanic_latino' }, industryView: 'heatmap' };
     const h = harness({ hash: '#industry?demo=race&cat=asian&sgsnapshot=2026-08-02', tab: 'industry', industry });
     h.run('renderIndustry();');
     assert.equal(h.reloadOpens(), '2026-08-02', `a reload mid-load opens another dataset (${h.address()})`);
