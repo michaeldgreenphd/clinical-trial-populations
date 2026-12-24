@@ -27,12 +27,14 @@ const table = (markup) => {
 const text = (markup) => pageStub(markup).document.documentElement.textContent;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-// One measure's sponsors given these statuses, with a tally to match.
+// One measure's sponsors given these statuses, with a tally to match. A null in
+// `adjusted` is a sponsor the engine could not adjust.
 function statuses(m, list, adjusted = list) {
     m.tally = { lower: 0, higher: 0, unclear: 0, too_few: 0, lower_adjusted_too: 0, higher_adjusted_too: 0 };
     m.sponsors = m.sponsors.filter((s) => s.status !== 'too_few').slice(0, list.length);
     while (m.sponsors.length < list.length) m.sponsors.push({ ...m.sponsors[0], sponsor: COMPANIES[m.sponsors.length] });
-    m.sponsors = m.sponsors.map((s, i) => ({ ...s, status: list[i], adjusted: { ...(s.adjusted || m.sponsors[0].adjusted), status: adjusted[i] } }));
+    m.sponsors = m.sponsors.map((s, i) => ({ ...s, status: list[i],
+        adjusted: adjusted[i] === null ? null : { ...(s.adjusted || m.sponsors[0].adjusted), status: adjusted[i] } }));
     list.forEach((s) => { m.tally[s]++; });
 }
 
@@ -50,20 +52,41 @@ test('the headline counts the sponsors the engine calls lower or higher', () => 
     assert.equal(say(['lower', 'higher', 'unclear']), `One of the three largest sponsors enrolls a smaller share of Black participants ${than}, and one a larger one.`);
     assert.equal(say(['lower', 'lower', 'lower']), `All three of the largest sponsors enroll a smaller share of Black participants ${than}.`);
     assert.equal(say(['unclear', 'unclear', 'unclear']), `None of the three largest sponsors enrolls a clearly different share of Black participants ${than}.`);
+    // A sponsor with too few trials was not compared, so "none" is not said of it.
+    assert.equal(say(['unclear', 'unclear', 'too_few']), `Of the three largest sponsors, none with enough trials to compare enrolls a clearly different share of Black participants ${than}.`);
+    assert.equal(say(['too_few', 'too_few', 'too_few']), 'The three largest sponsors have too few trials to compare their shares of Black participants.');
 });
 
 test('the line under it names the sponsors that keep the difference once adjusted', () => {
     const say = (list, adjusted) => C.lead(file((m) => { if (list) statuses(m[BLACK].any, list, adjusted); }), BLACK, 'any');
     const also = 'After also adjusting for location, trial phase, size, year and number of countries';
-    assert.equal(say(), `${also}, two still do: Alpha and Beta & Sons.`);
+    assert.equal(say(), `${also}, two still do: Alpha and Beta & Sons. Delta has too few trials to adjust.`);
     assert.equal(say(['lower', 'lower', 'unclear'], ['unclear', 'lower', 'unclear']), `${also}, one still does: Beta & Sons.`);
-    assert.equal(say(['lower', 'lower', 'unclear'], ['higher', 'unclear', 'unclear']), `${also}, none of these differences is still clear.`,
+    assert.equal(say(['lower', 'lower', 'unclear'], ['higher', 'unclear', 'unclear']), `${also}, none of them still enrolls a clearly smaller share.`,
         'a difference that changes direction does not still hold');
     assert.equal(say(['lower', 'lower', 'lower'], ['lower', 'lower', 'lower']), `${also}, all three still do.`);
     assert.equal(say(['lower', 'lower', 'unclear'], ['lower', 'lower', 'unclear']), `${also}, both still do.`);
-    assert.equal(say(['lower', 'unclear'], ['unclear', 'unclear']), `${also}, that difference is no longer clear.`);
+    assert.equal(say(['lower', 'unclear'], ['unclear', 'unclear']), `${also}, it no longer enrolls a clearly smaller share.`);
     assert.equal(say(['lower', 'higher'], ['lower', 'unclear']), `${also}, Alpha still enrolls a smaller share, and none a larger one.`);
+    assert.equal(say(['lower', 'higher'], ['higher', 'lower']), `${also}, none of them still enrolls a clearly different share in the same direction.`);
     assert.equal(say(['unclear', 'unclear']), 'Every 95% interval includes zero.');
+    assert.equal(say(['too_few', 'too_few']), '', 'no interval, so nothing to say of one');
+});
+
+test('a sponsor the engine could not adjust is never counted as one whose difference went away', () => {
+    const say = (list, adjusted) => C.lead(file((m) => statuses(m[BLACK].any, list, adjusted)), BLACK, 'any');
+    const held = 'location, trial phase, size, year and number of countries', also = `After also adjusting for ${held}`;
+    assert.equal(say(['lower', 'lower', 'unclear'], [null, null, 'unclear']), `These sponsors have too few trials to also adjust for ${held}.`);
+    assert.equal(say(['lower', 'unclear'], [null, 'unclear']), `That sponsor has too few trials to also adjust for ${held}.`);
+    assert.equal(say(['lower', 'higher'], [null, null]), `These sponsors have too few trials to also adjust for ${held}.`);
+    assert.equal(say(['lower', 'lower', 'lower'], ['unclear', null, 'unclear']),
+        `${also}, none of those that could be adjusted still enrolls a clearly smaller share. Beta & Sons has too few trials to adjust.`);
+    assert.equal(say(['lower', 'lower', 'lower'], ['lower', null, null]),
+        `${also}, one still does: Alpha. Beta & Sons and Gamma <Labs> have too few trials to adjust.`);
+    assert.equal(say(['lower', 'higher'], ['lower', null]), `${also}, Alpha still enrolls a smaller share. Beta & Sons has too few trials to adjust.`);
+    assert.equal(say(['lower', 'higher'], [null, 'higher']), `${also}, Beta & Sons still enrolls a larger share. Alpha has too few trials to adjust.`);
+    // One the headline does not name is left to the table.
+    assert.equal(say(['lower', 'unclear'], ['lower', null]), `${also}, it still does.`);
 });
 
 test('the table prints the file’s own figures, lowest difference first, under the direction of each', () => {

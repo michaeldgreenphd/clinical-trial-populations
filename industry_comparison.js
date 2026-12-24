@@ -96,7 +96,7 @@
     }
 
     // ── The finding, in words ─────────────────────────────────────────────
-    const ADJUSTED = 'After also adjusting for location, trial phase, size, year and number of countries';
+    const HELD = 'location, trial phase, size, year and number of countries';
 
     /** The direction the headline names: the more common one. A tie names both. */
     function direction(m) {
@@ -116,7 +116,10 @@
     function headline(d, measure, role) {
         const m = block(d, measure, role), people = MEASURES[measure].people, way = direction(m);
         const total = word(m.sponsors.length), than = 'than other sponsors do in the same therapeutic areas';
-        if (way === 'neither') return `None of the ${total} largest sponsors enrolls a clearly different share of ${people} ${than}.`;
+        const few = m.tally.too_few;
+        if (few === m.sponsors.length) return `The ${total} largest sponsors have too few trials to compare their shares of ${people}.`;
+        // A sponsor with too few trials was not compared: "none" is not said of it.
+        if (way === 'neither') return `${few ? `Of the ${total} largest sponsors, none with enough trials to compare` : `None of the ${total} largest sponsors`} enrolls a clearly different share of ${people} ${than}.`;
         const n = m.tally[way === 'both' ? 'lower' : way];
         const who = n === m.sponsors.length ? `All ${total} of the largest sponsors enroll`
             : `${capital(word(n))} of the ${total} largest sponsors ${n === 1 ? 'enrolls' : 'enroll'}`;
@@ -124,19 +127,33 @@
             (way === 'both' ? `, and ${word(n)} a larger one.` : '.');
     }
 
+    /** What is left of the headline's differences once adjusted. A sponsor the
+     *  engine could not adjust is named as that: whether its difference would
+     *  hold is not known, so no sentence counts it as one that did not. */
     function lead(d, measure, role) {
         const m = block(d, measure, role), way = direction(m);
-        if (way === 'neither') return 'Every 95% interval includes zero.';
-        if (way === 'both') {
-            const down = still(m, 'lower'), up = still(m, 'higher');
-            if (!down.length && !up.length) return `${ADJUSTED}, none of these differences is still clear.`;
-            const verb = (names) => (names.length > 1 ? 'enroll' : 'enrolls');
-            return `${ADJUSTED}, ${list(down) || 'none'} still ${verb(down)} a smaller share, and ${list(up) || 'none'} a larger one.`;
-        }
-        const names = still(m, way), all = m.tally[way];
-        if (!names.length) return `${ADJUSTED}, ${all === 1 ? 'that difference is no longer' : 'none of these differences is still'} clear.`;
-        if (names.length === all) return `${ADJUSTED}, ${all === 1 ? 'it still does' : `${all === 2 ? 'both' : 'all ' + word(all)} still do`}.`;
-        return `${ADJUSTED}, ${word(names.length)} still ${names.length === 1 ? 'does' : 'do'}: ${list(names)}.`;
+        if (way === 'neither') return m.tally.too_few === m.sponsors.length ? '' : 'Every 95% interval includes zero.';
+        const states = way === 'both' ? ['lower', 'higher'] : [way];
+        const all = states.reduce((n, state) => n + m.tally[state], 0);
+        const without = ordered(m).filter((s) => states.includes(s.status) && !s.adjusted).map((s) => shortName(s.sponsor));
+        if (without.length === all) return `${all === 1 ? 'That sponsor has' : 'These sponsors have'} too few trials to also adjust for ${HELD}.`;
+        const them = without.length ? 'those that could be adjusted' : 'them';
+        return `After also adjusting for ${HELD}, ${way === 'both' ? stillBoth(m, them) : stillOne(m, way, all, them)}.` +
+            (without.length ? ` ${list(without)} ${without.length === 1 ? 'has' : 'have'} too few trials to adjust.` : '');
+    }
+    function stillOne(m, way, all, them) {
+        const names = still(m, way), share = `a clearly ${way === 'higher' ? 'larger' : 'smaller'} share`;
+        if (!names.length) return all === 1 ? `it no longer enrolls ${share}` : `none of ${them} still enrolls ${share}`;
+        if (names.length === all) return all === 1 ? 'it still does' : `${all === 2 ? 'both' : 'all ' + word(all)} still do`;
+        return `${word(names.length)} still ${names.length === 1 ? 'does' : 'do'}: ${list(names)}`;
+    }
+    function stillBoth(m, them) {
+        // A direction whose sponsors could not be adjusted gets no clause.
+        const sides = [['lower', 'smaller'], ['higher', 'larger']].filter(([state]) => m.sponsors.some((s) => s.status === state && s.adjusted))
+            .map(([state, size]) => ({ names: still(m, state), size }));
+        if (sides.every(({ names }) => !names.length)) return `none of ${them} still enrolls a clearly different share in the same direction`;
+        return sides.map(({ names, size }, i) => `${list(names) || 'none'} ` +
+            (i ? `a ${size} one` : `still ${names.length > 1 ? 'enroll' : 'enrolls'} a ${size} share`)).join(', and ');
     }
 
     // ── The ten largest sponsors ──────────────────────────────────────────
