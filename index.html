@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261122-subgroup-rows2">
+    <link rel="stylesheet" href="styles.css?v=20261224-geography">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -742,119 +742,92 @@
         </section>
 
         <!-- Geography Tab -->
-        <section id="geography" class="tab-content">
-            <!-- Two views with different sources and dates: the pinned AACT geography run below, and
-                 site-area population benchmarks from the Census Bureau's ACS (census_benchmarks.js,
+        <section id="geography" class="tab-content geo-waiting">
+            <!-- Three views, one on screen at a time. US states and Countries are the pinned AACT
+                 geography run (geo/geo_ui.js), whose contract never lets the two share a screen.
+                 Site-area benchmarks come from the Census Bureau's ACS (census_benchmarks.js,
                  data/census/). app.js switches between them (setGeographyPane). -->
-            <div class="geography-view-toggle geography-pane-switch" id="geography-pane-switch" role="group" aria-label="Geography view">
-                <button type="button" class="view-btn active" data-gpane="registry" aria-pressed="true">Where trials are sited</button>
-                <button type="button" class="view-btn" data-gpane="census" aria-pressed="false">Site-area benchmarks (US)</button>
+            <div class="geo-title">
+                <h2>Geography</h2>
+                <p id="geo-run-pin">Trials run in one place</p>
+            </div>
+            <div class="text-switch" id="geography-pane-switch" role="group" aria-label="Geography view">
+                <button type="button" data-gpane="us_state" aria-pressed="true">US states</button>
+                <button type="button" data-gpane="country" aria-pressed="false">Countries</button>
+                <button type="button" data-gpane="census" aria-pressed="false"><span class="geo-wide">Site-area benchmarks</span><span class="geo-phone">Site areas</span> (US)</button>
             </div>
             <div class="chart-container census-benchmarks-pane" id="geography-census-pane" hidden></div>
-            <div class="chart-row">
-                <!-- Tier 1: this tab's framing statement is its finding. -->
-                <div class="chart-container panel-hero geography-chart-wide">
-                    <h3>Where single-geography trials happen, and who is in them</h3>
-                    <p class="note">The map and rankings show where trials confined to one geography are sited, from a frozen, audited analysis of the AACT registry. Click any geography &mdash; or look one up below &mdash; for its participant demographics: sex composition today; race, ethnicity and gender identity when a future pipeline run ships them. <strong>There is no population denominator on this tab:</strong> it describes the composition of trial participants and cannot claim over- or under-representation against any population.</p>
+
+            <!-- Everything below belongs to the pinned run and is hidden while the benchmarks are open.
+                 Until the run's files arrive (.geo-waiting), only the next line shows. -->
+            <p class="geo-lead" id="geo-state" role="status">Loading the geography figures&hellip;</p>
+            <h3 class="geo-headline" id="geo-headline" hidden></h3>
+            <p class="geo-lead">These are shares of trial participants. There are no population figures here, so they cannot show over- or under-representation.</p>
+            <div class="geo-find">
+                <label for="geo-search-input">Find a state or country</label>
+                <input type="text" id="geo-search-input" list="geo-search-list" autocomplete="off" aria-describedby="geo-search-status">
+                <datalist id="geo-search-list"></datalist>
+                <p id="geo-search-status" role="status"></p>
+                <div id="geo-slot-find"></div>
+            </div>
+            <div class="geo-controls">
+                <div class="text-switch" role="group" aria-labelledby="geo-measure-label">
+                    <span id="geo-measure-label">Map shows</span>
+                    <button type="button" data-geo-measure="share" aria-pressed="true">Female share</button>
+                    <button type="button" data-geo-measure="trials" aria-pressed="false">Number of trials</button>
+                </div>
+                <div class="text-switch" role="group" aria-labelledby="geo-estimand-label">
+                    <span id="geo-estimand-label">Female share of</span>
+                    <button type="button" data-geo-estimand="pw_raw" aria-pressed="true">All participants</button>
+                    <button type="button" data-geo-estimand="tw_median" aria-pressed="false">Median trial</button>
                 </div>
             </div>
-
-            <!-- ── State level: the map leads ─────────────────────────── -->
-            <div class="chart-row geo-row-split" id="us-map-row">
-                <div class="chart-container geography-chart-wide">
-                    <h3>Where single-state trials happen</h3>
-                    <p class="geo-headline" id="geo-state-headline"></p>
-                    <p class="note"><strong>The state layer measures sites, not enrollment.</strong> A trial whose facilities all sit in one state may have enrolled people from anywhere; every state figure means &ldquo;trials sited here&rdquo;, never &ldquo;participants from here&rdquo;.</p>
-                    <div class="layer-toggle-group geo-measure-toggle">
-                        <button class="layer-btn active" data-geo-measure-state="trials">Trials sited</button>
-                        <button class="layer-btn" data-geo-measure-state="share">Female share</button>
-                    </div>
-                    <div class="layer-toggle-group geo-est-toggle geo-hidden" id="geo-state-est-toggle">
-                        <button class="layer-btn active" data-geo-est-state="pw_raw">Participant-weighted</button>
-                        <button class="layer-btn" data-geo-est-state="tw_median">Trial-weighted median</button>
-                    </div>
-                    <div class="map-controls-row">
-                        <span class="note" id="geo-map-metric-label">Trials sited</span>
-                        <div class="map-legend" id="map-legend">
-                            <span class="legend-label" id="legend-low">&mdash;</span>
-                            <div class="legend-gradient-wrap">
-                                <div class="legend-gradient" id="legend-grad"></div>
-                                <span class="legend-mid" id="legend-mid" style="display:none">50% parity</span>
-                            </div>
-                            <span class="legend-label" id="legend-high">&mdash;</span>
-                        </div>
-                        <span class="note geo-legend-nospine"><span class="geo-swatch"></span> not on the single-state spine</span>
-                    </div>
-                    <div id="us-map-container"></div>
-                    <div id="map-tooltip" class="map-tooltip"></div>
-                    <p class="note">The single-geography spine is selective, and unevenly so: it keeps 54% of US-facility trials in aggregate, but the per-unit median retention is 6.5%, and a state that only ever hosts one site of a national trial contributes nothing. This is why Alaska, Wyoming, Hawaii, Mississippi and Puerto Rico are absent.</p>
+            <div class="geo-figures">
+                <div>
+                    <div id="geo-map"></div>
+                    <div class="geo-legend" id="geo-legend"></div>
+                    <ul class="geo-key">
+                        <li><span class="geo-mark" aria-hidden="true">◆</span>One trial supplies more than half of the participants, of the women or of the men.</li>
+                        <li><span class="geo-blank" aria-hidden="true"></span>Fewer than 50 trials, so no figure.</li>
+                        <li id="geo-uncolored" hidden></li>
+                    </ul>
+                    <!-- One card for the chosen place. On a narrow screen geo_ui.js opens it where the
+                         reader chose: under the row, under the look-up box, or here under the map. -->
+                    <div id="geo-slot-map"><div id="geo-detail-card" hidden></div></div>
                 </div>
-                <div class="chart-container geography-chart-narrow">
-                    <h3>Ranked states</h3>
-                    <p class="note" id="geo-state-rank-metric"></p>
-                    <div id="geo-state-ranked"><p class="note">Loading the geography contract&hellip;</p></div>
+                <div>
+                    <div id="geo-table"></div>
+                    <button type="button" class="outline-btn" id="geo-table-more" aria-controls="geo-table" hidden></button>
+                    <p class="note" id="geo-table-note" hidden></p>
                 </div>
             </div>
-
-            <p class="note geo-spine-note">The country-level United States figure covers trials whose registered country list contains only the United States; the state-level figures cover trials whose registered facilities all sit in a single US state or territory. The two are drawn from different registry tables, they overlap without either containing the other, and a multi-state US trial appears in the country figure but in none of the state figures. <strong>Country and state figures are therefore never compared or shown on one axis.</strong></p>
-
-            <!-- ── Country level: mirrors the state row ───────────────── -->
-            <div class="chart-row geo-row-split" id="world-map-row">
-                <div class="chart-container geography-chart-wide">
-                    <h3>Where single-country trials happen</h3>
-                    <p class="geo-headline" id="geo-country-headline"></p>
-                    <p class="note">Trials whose registered country list contains exactly one country. ◆ marks a geography where one trial supplies more than half the participants; hover the badge for the trial.</p>
-                    <div class="layer-toggle-group geo-measure-toggle">
-                        <button class="layer-btn active" data-geo-measure-country="trials">Trials</button>
-                        <button class="layer-btn" data-geo-measure-country="share">Female share</button>
+            <section class="geo-section" aria-labelledby="geo-adjusted-title">
+                <h3 id="geo-adjusted-title">After adjusting for trial mix</h3>
+                <p class="geo-lead">The female share each <span data-geo-one>state</span> would have if it ran the same mix of trials as the whole pool.</p>
+                <div class="geo-adjusted">
+                    <div id="geo-adjusted"></div>
+                    <div>
+                        <div id="geo-withheld"></div>
+                        <p class="note">Support is how much of the pooled trial mix a <span data-geo-one>state</span>’s own trials cover. Below 0.25, a value would rest mostly on kinds of trials the <span data-geo-one>state</span> never ran.</p>
+                        <button type="button" class="outline-btn" id="geo-withheld-more" aria-controls="geo-withheld" hidden></button>
                     </div>
-                    <div class="layer-toggle-group geo-est-toggle geo-hidden" id="geo-country-est-toggle">
-                        <button class="layer-btn active" data-geo-est-country="pw_raw">Participant-weighted</button>
-                        <button class="layer-btn" data-geo-est-country="tw_median">Trial-weighted median</button>
-                    </div>
-                    <div class="map-controls-row">
-                        <span class="note" id="geo-worldmap-metric-label">Trials</span>
-                        <div class="map-legend">
-                            <span class="legend-label" id="legend-w-low">&mdash;</span>
-                            <div class="legend-gradient-wrap">
-                                <div class="legend-gradient" id="legend-w-grad"></div>
-                                <span class="legend-mid" id="legend-w-mid" style="display:none">50% parity</span>
-                            </div>
-                            <span class="legend-label" id="legend-w-high">&mdash;</span>
-                        </div>
-                        <span class="note geo-legend-nospine"><span class="geo-swatch"></span> not on the single-country spine</span>
-                    </div>
-                    <div id="world-map-container"></div>
-                    <p class="note">Countries that failed the trial-count gate stay uncolored &mdash; hover for the reason. A few small territories have no polygon at this map scale; they still appear in the ranking and the look-up.</p>
                 </div>
-                <div class="chart-container geography-chart-narrow">
-                    <h3>Ranked countries</h3>
-                    <p class="note" id="geo-country-rank-metric"></p>
-                    <div id="geo-country-ranked"><p class="note">Loading the geography contract&hellip;</p></div>
-                </div>
-            </div>
-
-            <div class="chart-row" id="geo-bottom-row">
-                <div class="chart-container">
-                    <h3>Case-mix adjusted &mdash; countries</h3>
-                    <p class="note">Female share after case-mix adjustment. The adjusted estimand exists only where the case-mix model has covariate support. Geographies without one are listed with the reason &mdash; the descriptive value is a different quantity and is never substituted.</p>
-                    <div id="geo-country-adjusted"></div>
-                </div>
-                <div class="chart-container">
-                    <h3>Case-mix adjusted &mdash; states</h3>
-                    <p class="note">Same terms as the country panel: only units with covariate support carry an adjusted value; the rest are listed with reasons.</p>
-                    <div id="geo-state-adjusted"></div>
-                </div>
-                <div class="chart-container">
-                    <h3>Demographics for a geography &mdash; on demand</h3>
-                    <p class="note">Every geography in the registry &mdash; including those that did not clear the gate &mdash; with its demographic composition, reasons, and concentration detail. Sex composition ships in the frozen run; race, ethnicity and gender identity will appear here when a future run ships them. Selecting a geography is what makes &ldquo;viewable on request&rdquo; values render.</p>
-                    <input type="text" id="geo-search-input" list="geo-search-list" placeholder="Type a country or state name&hellip;" autocomplete="off">
-                    <datalist id="geo-search-list"></datalist>
-                    <div id="geo-detail-card"></div>
-                </div>
-            </div>
-
-            <p class="note" id="geo-run-pin"></p>
+            </section>
+            <section class="geo-section" aria-labelledby="geo-notes-title">
+                <h3 id="geo-notes-title">Before you use these figures</h3>
+                <dl class="geo-notes">
+                    <div><dt>Trials counted</dt>
+                        <dd data-geo-level="us_state">Only trials with every site in one state. A national trial with a site in Ohio is not in Ohio’s figures.</dd>
+                        <dd data-geo-level="country" hidden>Only trials registered in one country. A trial that ran in two is in neither country’s figures.</dd></div>
+                    <div><dt>Where, not who lives there</dt><dd>A figure covers trials run in a place. Participants may live somewhere else.</dd></div>
+                    <div><dt>States and countries</dt><dd>They come from different registry tables, so they are never shown together or compared.</dd></div>
+                    <div><dt>Places without figures</dt><dd>A place needs at least 50 trials. Look up any other place to see why it has none.</dd></div>
+                    <div><dt>Not here yet</dt><dd>Race, ethnicity and gender by place. This run has sex only.</dd></div>
+                    <div><dt>Frozen run</dt><dd><span id="geo-run-id">One audited registry run</span>. The dashboard’s year, type and sponsor filters do not change it.</dd></div>
+                </dl>
+            </section>
+            <div id="map-tooltip" class="map-tooltip" aria-hidden="true"></div>
+            <p class="sr-only" id="geo-status" role="status"></p>
         </section>
 
         <!-- FDA Oversight Tab -->
@@ -1754,12 +1727,12 @@
     <div id="toast-container" class="toast-container"></div>
 
     <script defer src="geo/geo_reader.js?v=20260811"></script>
-    <script defer src="geo/geo_render.js?v=20260813"></script>
+    <script defer src="geo/geo_render.js?v=20261224-geography"></script>
     <script defer src="geo/geo_data.js?v=20260811"></script>
-    <script defer src="geo/geo_ui.js?v=20260813"></script>
+    <script defer src="geo/geo_ui.js?v=20261224-geography"></script>
     <script defer src="industry_outcomes.js?v=20261213-results-structure12-person-sponsors"></script>
     <script defer src="census_benchmarks.js?v=20261114-census6"></script>
     <script defer src="device_links.js?v=20261114-device-links6"></script>
-    <script defer src="app.js?v=20261123-condition-keywords"></script>
+    <script defer src="app.js?v=20261224-geography"></script>
 </body>
 </html>

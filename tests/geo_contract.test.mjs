@@ -285,26 +285,39 @@ test('omit_from_ranking: never ranked, values render only in by-name contexts', 
 });
 
 // ---------------------------------------------------------------------------
-// Prose <-> data tripwire. The selectivity caveat in index.html names specific
-// absent states ("This is why Alaska, Wyoming, ... are absent"). Those names
-// are run-specific prose: if a future run's spine gains one of them, the
-// sentence becomes false while looking perfectly fine. This test fails the
-// moment the prose and the pinned run disagree, forcing the prose edit to
-// travel in the same PR as the pin.
-test('prose tripwire: states named absent in the caveat are absent in the pinned run', () => {
-  const html = readFileSync(join(repo, 'index.html'), 'utf8');
-  const m = html.match(/single-geography spine is selective[^<]*/);
-  assert.ok(m, 'selectivity caveat paragraph not found in index.html');
-  const para = m[0];
+// Prose <-> data tripwire. The tab's own text states facts of the pinned run: an
+// example state that has figures, the 50-trial minimum and the 0.25 support
+// floor. After a new run such a sentence can be false and still look fine, so
+// this test reads them out of index.html. When it fails, the text edit travels
+// in the same PR as the pin.
+const indexHtml = readFileSync(join(repo, 'index.html'), 'utf8');
+const tabHtml = (() => {
+  const start = indexHtml.indexOf('<section id="geography"');
+  const end = indexHtml.indexOf('<section id="fda-oversight"', start);
+  assert.ok(start > 0 && end > start, 'the Geography tab was not found in index.html');
+  return indexHtml.slice(start, end).replace(/<!--[\s\S]*?-->/g, '');
+})();
+const tabText = tabHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
-  const unitNames = geoDict.filter((r) => r.geo_level === 'us_state').map((r) => r.geo_name);
-  const named = unitNames.filter((n) => para.includes(n));
-  assert.ok(named.length >= 3,
-    'expected the caveat to name specific absent states; found: ' + named.join(', '));
+test('prose tripwire: the places, the minimum and the floor the tab names are those of the pinned run', () => {
+  const withFigures = new Set(reader.readGeo({ metric: 'n_trials', includeGateFailures: false }).map((r) => r.geo_name));
+  const named = [...new Set(geoDict.map((r) => r.geo_name))]
+    .filter((n) => new RegExp(`(^|[^A-Za-z])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z])`).test(tabText));
+  assert.ok(named.length >= 1, 'expected the text to name an example place');
   for (const n of named) {
-    assert.ok(EXP.absent_us_units.includes(n),
-      `caveat names ${n} as absent, but it is on the spine in ${EXP.run_id} — update the prose`);
+    assert.ok(withFigures.has(n), `the tab's text uses ${n} as an example, but it has no figures in ${EXP.run_id}`);
   }
+
+  const reasons = (rule) => reader.readGeo({}).filter(rule).map((r) => r.gate_reason);
+  const failed = reasons((r) => r.metric === 'no_value_gate_failed');
+  const minimums = [...tabText.matchAll(/(?:at least|[Ff]ewer than) (\d+) trials/g)].map((m) => m[1]);
+  assert.ok(minimums.length >= 2, 'the map key and the notes both state the minimum');
+  for (const n of minimums) assert.ok(failed.every((r) => r.includes(`fewer than ${n} trials`)), `the text says ${n} trials`);
+
+  const withheld = reasons((r) => r.display_rule === 'withheld');
+  const floors = [...tabText.matchAll(/Below (0\.\d+)/g)].map((m) => m[1]);
+  assert.equal(floors.length, 1, 'the support floor is stated once');
+  assert.ok(withheld.every((r) => r.includes(`< floor ${floors[0]}`)), `the text says a floor of ${floors[0]}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -359,4 +372,172 @@ test('count views: shipped tier-1 n_trials rows only, level-homogeneous, values 
   assert.throws(() => render.assertHomogeneous(
     [country, stateRow].map((r) => ({ geo_level: r.geo_level, tier: r.tier })), 'test'),
   /never share an axis/);
+});
+
+// ---------------------------------------------------------------------------
+// The tab's own models: one table, one axis, one headline and one card per level.
+const LEVELS = ['us_state', 'country'];
+const shippedRow = (level, code, metric, estimand) => tables.long.find((r) => r.geo_level === level && r.geo_code === code &&
+  r.metric === metric && r.tier === '1' && r.gate_status === 'pass' && (!estimand || r.estimand === estimand));
+const plainName = (n) => n.replace(/(?:<[0-9a-f]{2}>)+/g, (b) => Buffer.from(b.replace(/[<>]/g, ''), 'hex').toString('utf8'));
+
+test('place table: rankable places only, most trials first, every number a shipped row', () => {
+  for (const level of LEVELS) {
+    for (const estimand of ['pw_raw', 'tw_median']) {
+      const model = render.placeTableModel(level, estimand);
+      const rankable = tables.long.filter((r) => r.geo_level === level && r.metric === 'female_share_pct' &&
+        r.estimand === estimand && ['show', 'badge_concentration'].includes(r.display_rule));
+      assert.deepEqual(model.items.map((i) => i.geo_code).sort(), rankable.map((r) => r.geo_code).sort());
+      assert.deepEqual([model.axis.geo_level, model.axis.tier], [level, '1']);
+      model.items.forEach((item, i) => {
+        const share = shippedRow(level, item.geo_code, 'female_share_pct', estimand);
+        assert.equal(item.value, Number(share.value), `${item.geo_code} share`);
+        assert.equal(item.nTrials, Number(shippedRow(level, item.geo_code, 'n_trials').value), `${item.geo_code} trials`);
+        assert.equal(item.largestTrial.id, share.top_trial_id);
+        assert.equal(item.largestTrial.sharePct, Number(share.top_trial_share_pct));
+        assert.equal(Boolean(item.badge), share.display_rule === 'badge_concentration', `${item.geo_code} marker`);
+        if (i) assert.ok(model.items[i - 1].nTrials >= item.nTrials, `${item.geo_code} out of order`);
+      });
+    }
+  }
+});
+
+test('place table: a place the run keeps for look-ups is named, never listed or colored', () => {
+  const long = tables.long.map((r) => (r.geo_level === 'us_state' && r.geo_code === 'TX' && r.tier === '1'
+    ? { ...r, display_rule: r.display_rule === 'withheld' ? 'withheld' : 'omit_from_ranking' } : r));
+  const other = createGeoRender({ reader: createGeoReader({ ...tables, long }), geoDict, blankInventory, unitDrivers });
+  const model = other.placeTableModel('us_state', 'pw_raw');
+  assert.deepEqual(model.lookUpOnly, ['Texas']);
+  assert.ok(!model.items.some((i) => i.geo_code === 'TX'));
+  const shape = geoDict.find((r) => r.geo_level === 'us_state' && r.geo_code === 'TX').polygon_key;
+  assert.deepEqual([other.mapModel('pw_raw').units[shape].status, other.mapModel('pw_raw').units[shape].text], ['on_request', null]);
+  assert.ok(!other.headlineText('us_state', 'pw_raw').includes('Texas'));
+  const share = shippedRow('us_state', 'TX', 'female_share_pct', 'pw_raw');
+  assert.equal(other.detailCardModel('us_state', 'TX').composition[0].cell.text, `${Number(share.value).toFixed(1)}%`);
+  const unasked = other.detailCardModel('us_state', 'TX', { asked: false });
+  assert.deepEqual(unasked.composition.map((c) => c.cell.kind), ['withheld'], 'before anybody asks: the reason for the missing adjusted value, and no value');
+  assert.deepEqual([unasked.nTrials, unasked.largestTrial, unasked.tier3], [null, null, null]);
+});
+
+test('one axis per level holds every shipped share, and 50%', () => {
+  for (const level of LEVELS) {
+    const { min, max } = render.shareAxis(level);
+    assert.ok(min <= 50 && max >= 50);
+    for (const r of tables.long.filter((x) => x.geo_level === level && x.metric === 'female_share_pct' && x.value !== '')) {
+      assert.ok(Number(r.value) >= min && Number(r.value) <= max, `${r.geo_code} ${r.estimand} ${r.value} is off the axis`);
+    }
+    for (const estimand of ['pw_raw', 'tw_median']) assert.deepEqual(render.placeTableModel(level, estimand).domain, { min, max });
+  }
+});
+
+test('headline: shipped shares of the three places with most trials, and it says when one trial carries a place', () => {
+  for (const level of LEVELS) {
+    for (const estimand of ['pw_raw', 'tw_median']) {
+      const text = render.headlineText(level, estimand), top = render.placeTableModel(level, estimand).items.slice(0, 3);
+      assert.deepEqual((text.match(/\d+\.\d%/g) || []).sort(), top.map((t) => t.text).sort(), text);
+      for (const place of top) assert.ok(text.includes(place.geo_name), text);
+      const carried = estimand === 'pw_raw' ? top.filter((t) => t.badge).length : 0;      // a median counts each trial once
+      assert.equal((text.match(/(?:depends on|comes mostly from) one trial\./g) || []).length, carried, text);
+    }
+  }
+  // every one of the three carried by a single trial: no plain sentence is left to lead with
+  const long = tables.long.map((r) => (r.geo_level === 'country' && r.metric === 'female_share_pct' && r.estimand === 'pw_raw' && r.display_rule === 'show'
+    ? { ...r, display_rule: 'badge_concentration', top_trial_share_pct: '60' } : r));
+  const all = createGeoRender({ reader: createGeoReader({ ...tables, long }), geoDict, blankInventory, unitDrivers }).headlineText('country', 'pw_raw');
+  assert.match(all, /^The United States\u2019 female share, \d+\.\d%, comes mostly from one trial\. /);
+  assert.equal((all.match(/one trial\./g) || []).length, 3);
+});
+
+test('card: a second, empty listing of a code never hides its figures', () => {
+  // The run lists South Korea and Russia twice: with figures, and under an older name that failed the gate.
+  const twice = tables.long.filter((r) => r.metric === 'no_value_gate_failed' && shippedRow(r.geo_level, r.geo_code, 'n_trials'));
+  assert.ok(twice.length > 0, 'expected a code listed twice; without one this test checks nothing');
+  for (const r of twice) {
+    const card = render.detailCardModel(r.geo_level, r.geo_code), shipped = shippedRow(r.geo_level, r.geo_code, 'n_trials');
+    assert.equal(card.hasFigures, true); assert.equal(card.gateFail, null);
+    assert.equal(card.nTrials.text, Number(shipped.value).toLocaleString('en-US'));
+    assert.equal(card.composition[0].cell.value, Number(shippedRow(r.geo_level, r.geo_code, 'female_share_pct', 'pw_raw').value));
+  }
+});
+
+test('card: every place in the dictionary opens, with figures, a reason or neither', () => {
+  const reason = {};
+  tables.long.filter((r) => r.metric === 'no_value_gate_failed').forEach((r) => { reason[`${r.geo_level}|${r.geo_code}`] = r.gate_reason; });
+  const seen = { figures: 0, reason: 0, neither: 0 };
+  for (const level of LEVELS) {
+    for (const place of render.searchIndex(level)) {
+      const card = render.detailCardModel(level, place.geo_code);
+      if (card.hasFigures) { seen.figures += 1; assert.equal(card.gateFail, null); assert.ok(card.nTrials.text && card.nParticipants.text && card.largestTrial.text); continue; }
+      assert.equal(card.composition.length, 0, `${place.geo_code} has no figures and must show none`);
+      assert.equal(card.largestTrial, null);
+      if (card.gateFail) { seen.reason += 1; assert.equal(card.gateFail.reason, reason[`${level}|${place.geo_code}`]); }
+      else { seen.neither += 1; assert.ok(card.tier3, `${place.geo_code} has no row at all`); }
+    }
+  }
+  assert.ok(seen.figures && seen.reason && seen.neither, JSON.stringify(seen));
+});
+
+test('card: the one the page opens with carries nothing that needs asking for', () => {
+  for (const level of LEVELS) {
+    for (const item of render.placeTableModel(level, 'pw_raw').items) {
+      assert.equal(render.detailCardModel(level, item.geo_code, { asked: false }).tier3, null);
+    }
+  }
+  const joined = tables.long.find((r) => r.metric === 'portfolio_female_share_pct' && shippedRow('country', r.geo_code, 'n_trials'));
+  assert.equal(render.detailCardModel('country', joined.geo_code).tier3.text, `${Number(joined.value).toFixed(1)}%`);
+});
+
+test('look-up: each name once, readable, and it leads to the entry with figures', () => {
+  for (const level of LEVELS) {
+    const places = render.searchIndex(level), names = places.map((p) => p.geo_name);
+    assert.equal(new Set(names).size, names.length, `${level} lists a name twice`);
+    assert.ok(names.every((n) => !/<[0-9a-f]{2}>/.test(n)), 'a name still shows byte escapes');
+    for (const r of tables.long.filter((x) => x.geo_level === level && x.metric === 'n_trials' && x.tier === '1' && x.gate_status === 'pass')) {
+      const found = places.find((p) => p.geo_name === plainName(geoDict.find((d) => d.geo_level === level && d.geo_code === r.geo_code).geo_name));
+      assert.equal(found && found.geo_code, r.geo_code, `${r.geo_name} is not found under its own figures`);
+    }
+  }
+  // the map: a shape whose own entry is empty points at the entry with figures
+  const empty = Object.values(render.countryMapModel('pw_raw').gateFailed).filter((g) => g.figuresUnder);
+  for (const g of empty) assert.equal(render.detailCardModel('country', g.geo_code).geo_code, g.figuresUnder);
+});
+
+test('map note: names each table row the drawn map could not color, and only those', () => {
+  const codes = render.countListModel('country').items.map((i) => i.geo_code);
+  assert.equal(render.uncoloredNote('country', codes), '');
+  const left = render.uncoloredNote('country', codes.filter((c) => c !== 'HKG'));
+  assert.equal(left, 'Hong Kong has figures but no color on this map.');
+});
+
+test('withheld list: the reason word for word, and no value under any key', () => {
+  for (const level of LEVELS) {
+    for (const w of render.adjustedPanelModel(level).withheld) {
+      const row = tables.long.find((r) => r.geo_level === level && r.geo_code === w.geo_code && r.estimand === 'std_gcomp' && r.metric === 'female_share_pct');
+      assert.equal(w.reason, row.gate_reason);
+      assert.deepEqual(Object.keys(w).sort(), ['geo_code', 'geo_name', 'nTrials', 'reason']);
+    }
+  }
+});
+
+// A card names the sponsor of a trial that carries a place. On this site a sponsor that reads as a
+// person is shown by category, not by name, so a new run is read here before its names go on screen.
+test('sponsors a card can name read as organizations', () => {
+  const organization = /\b(University|Universit\w+|College|School|Hospital|Clinic|Medical|Health\w*|Institute|Center|Centre|Foundation|Research|Office|Department|Ministry|Company|Inc|Ltd|LLC|GmbH|Group|Network|Trust)\b/;
+  const degree = /,\s*(M\.?D|Ph\.?D|D\.?O|MBBS|Pharm\.?D|R\.?N|M\.?P\.?H)\b/;
+  for (const d of unitDrivers) {
+    const name = d.lead_sponsor;
+    assert.ok(!degree.test(name) && (d.sponsor_class !== 'OTHER' || organization.test(name)), `check who this is before the run is pinned: ${name}`);
+  }
+});
+
+test('page: one table and one map for both levels, and one line until the run arrives', () => {
+  for (const id of ['geo-map', 'geo-table', 'geo-detail-card', 'geo-adjusted', 'geo-withheld', 'geo-run-pin', 'geo-run-id', 'geo-state']) {
+    assert.equal(tabHtml.split(`id="${id}"`).length, 2, `${id} must appear once`);      // one of each: two levels never share a screen
+  }
+  assert.deepEqual([...tabHtml.matchAll(/data-gpane="(\w+)"/g)].map((m) => m[1]), ['us_state', 'country', 'census']);
+  assert.match(tabHtml, /^<section id="geography" class="[^"]*geo-waiting"/);
+  const css = readFileSync(join(repo, 'styles.css'), 'utf8');
+  assert.match(css, /#geography\.geo-waiting > :not\(\.geo-title\):not\(#geography-pane-switch\):not\(#geography-census-pane\):not\(#geo-state\)/);
+  const ui = readFileSync(join(repo, 'geo/geo_ui.js'), 'utf8');
+  assert.match(ui, /classList\.remove\('geo-waiting'\)/); assert.match(ui, /figures did not load/);
 });

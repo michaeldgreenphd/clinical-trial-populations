@@ -1,310 +1,37 @@
 /**
- * geo_ui.js — DOM rendering for the geography tab.
+ * geo_ui.js — DOM rendering for the Geography tab.
  *
  * Everything shown here comes from a GeoRender model; this file holds no
- * numbers and computes none. The contract's caveats are rendered as standing
- * text beside the numbers they qualify, not as footnotes (handoff §8).
+ * figure and computes none. The tab shows one level at a time, US states or
+ * countries, because the contract never lets the two share a screen. Within a
+ * level the map, the table and the place card follow one selection.
+ *
+ * The standing text (what the figures cannot show, what the marks mean, what a
+ * trial has to be to count) lives in index.html, once, and is on screen before
+ * any script runs.
  */
 (function (root) {
     'use strict';
 
-    // The handoff §7/§8 caveat texts live in index.html beside the numbers
-    // they qualify — one copy, visible before any script runs.
-
-    const state = {
-        ctx: null,
-        countryMeasure: 'trials',   // 'trials' (where) | 'share' (who)
-        stateMeasure: 'trials',
-        countryEstimand: 'pw_raw',
-        stateEstimand: 'pw_raw',
-        mapDrawn: false,
-        usTopology: null,
-        worldTopology: null,
+    const LEVELS = {
+        us_state: {
+            one: 'state', One: 'State',
+            atlas: 'https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json',
+            object: 'states',
+            projected: true,                    // this atlas is already in Albers pixels
+            keyOf: function (name) { return name.toLowerCase(); },
+            title: 'US map',
+        },
+        country: {
+            one: 'country', One: 'Country',
+            atlas: 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+            object: 'countries',
+            projected: false,
+            keyOf: function (name) { return ATLAS_TO_KEY[name] || name; },
+            title: 'World map',
+        },
     };
 
-    function esc(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
-    }
-
-    function badgeHtml(badge) {
-        if (!badge) return '';
-        const share = badge.topTrialSharePct === null ? '' :
-            ' (' + badge.topTrialSharePct.toFixed(1) + '% of participants)';
-        return ' <span class="geo-badge" title="Concentration: one trial supplies more than half of ' +
-            'this geography’s participants — ' + esc(badge.topTrialId) + esc(share) + '">◆</span>';
-    }
-
-    /** One-sentence finding under a section title, from a count model's top
-     *  entries — values verbatim from shipped rows, so it can never go stale. */
-    function setHeadline(elId, model, verb) {
-        const el = document.getElementById(elId);
-        if (!el || model.items.length < 3) return;
-        const top = model.items.slice(0, 3);
-        el.textContent = top[0].geo_name + ', ' + top[1].geo_name + ' and ' + top[2].geo_name +
-            ' ' + verb + ' (' + top.map(function (t) { return t.text; }).join(', ') + ').';
-    }
-
-    // ── Ranked list (rankable rows only — the model enforces it) ──────────
-    function renderRanked(elId, model, level) {
-        const el = document.getElementById(elId);
-        if (!el) return;
-        const max = model.items.length ? model.items[0].value : 1;
-        // Counts are heavy-tailed (one geography can dwarf the rest), so bars
-        // degenerate into hairlines against empty track — the ranked number
-        // column carries the information instead. Shares keep bars: they
-        // cluster in a band where relative length is readable.
-        const bars = model.axis.metric !== 'n_trials';
-        let html = '<div class="geo-ranked' + (bars ? '' : ' geo-ranked-nobar') + '">';
-        model.items.forEach(function (it, i) {
-            html += '<div class="geo-ranked-row" data-level="' + level + '" data-code="' + esc(it.geo_code) + '">' +
-                '<span class="geo-rank">' + (i + 1) + '</span>' +
-                '<span class="geo-rname">' + esc(it.geo_name) + badgeHtml(it.badge) + '</span>' +
-                (bars ? '<span class="geo-rbar"><span class="geo-rbar-fill" style="width:' +
-                    (100 * it.value / max).toFixed(1) + '%"></span></span>' : '') +
-                '<span class="geo-rval">' + esc(it.text) + '</span></div>';
-        });
-        html += '</div>';
-        if (model.onRequestCount > 0) {
-            html += '<p class="note">' + model.onRequestCount + ' further geograph' +
-                (model.onRequestCount === 1 ? 'y is' : 'ies are') +
-                ' viewable on request via the look-up box: ' + esc(model.onRequestNames.join(', ')) + '.</p>';
-        }
-        el.innerHTML = html;
-        el.querySelectorAll('.geo-ranked-row').forEach(function (row) {
-            row.addEventListener('click', function () {
-                showDetail(row.dataset.level, row.dataset.code);
-            });
-        });
-    }
-
-    // ── Adjusted panel: shown geographies + withheld reasons, no numbers ──
-    function renderAdjusted(elId, model) {
-        const el = document.getElementById(elId);
-        if (!el) return;
-        let html = '<table class="geography-table geo-adjusted-table"><thead><tr>' +
-            '<th></th><th>Adjusted share</th><th>Interval</th><th>Δ vs raw</th></tr></thead><tbody>';
-        model.shown.forEach(function (it) {
-            html += '<tr><td>' + esc(it.geo_name) + badgeHtml(it.badge) + '</td>' +
-                '<td>' + esc(it.text) + '</td>' +
-                '<td class="geo-muted">' + esc(it.interval) + '</td>' +
-                '<td>' + esc(it.deltaText) + '</td></tr>';
-        });
-        html += '</tbody></table>';
-        html += '<details class="geo-withheld"><summary>' + model.withheld.length +
-            ' geographies have no adjusted value — the reasons, not substitutes</summary><ul>';
-        model.withheld.forEach(function (w) {
-            html += '<li><strong>' + esc(w.geo_name) + ':</strong> <em>' + esc(w.reason) + '</em></li>';
-        });
-        html += '</ul></details>';
-        el.innerHTML = html;
-    }
-
-    // ── Detail card: the by-name context ──────────────────────────────────
-    function showDetail(level, code) {
-        const el = document.getElementById('geo-detail-card');
-        if (!el || !state.ctx) return;
-        const m = state.ctx.render.detailCardModel(level, code);
-        let html = '<div class="geo-card"><h4>' + esc(m.geo_name) +
-            ' <span class="geo-muted">(' + (level === 'country' ? 'country' : 'US state/territory') + ')</span></h4>';
-
-        if (m.gateFail) {
-            html += '<p class="geo-withheld-text">Not on the single-geography spine — <em>' +
-                esc(m.gateFail.reason) + '</em></p>';
-        }
-        if (m.composition.length) {
-            html += '<p class="geo-dim-head">Sex composition</p>';
-            html += '<table class="geography-table"><tbody>';
-            m.composition.forEach(function (c) {
-                if (c.cell.kind === 'withheld') {
-                    html += '<tr><td>' + esc(c.label) + '</td><td class="geo-withheld-text" colspan="2"><em>' +
-                        esc(c.cell.text) + '</em></td></tr>';
-                } else {
-                    html += '<tr><td>' + esc(c.label) + '</td><td>' + esc(c.cell.text) +
-                        (c.interval ? ' <span class="geo-muted">[' + esc(c.interval) + ']</span>' : '') + '</td>' +
-                        '<td>' + (c.deltaText ? esc(c.deltaText) + ' vs raw' : '') + '</td></tr>';
-                }
-            });
-            html += '</tbody></table>';
-            html += '<p class="note geo-dim-coming">Race, ethnicity and gender identity: not in this contract ' +
-                'run — the frozen geography pipeline ships sex composition only. These panels populate here ' +
-                'when a future run ships those dimensions; nothing is estimated in the meantime.</p>';
-        }
-        html += '<p class="note">Trials on the spine: <strong>' + esc(m.nTrials.text) +
-            '</strong> · participants: <strong>' + esc(m.nParticipants.text) + '</strong>' +
-            (m.iqrText ? ' · trial-level IQR width: ' + esc(m.iqrText) : '') +
-            (m.singleSexText ? ' · single-sex-reporting trials: ' + esc(m.singleSexText) : '') + '</p>';
-
-        if (m.concentration) {
-            html += '<p class="note geo-badge-note">◆ One trial supplies more than half of this geography’s ' +
-                'participants: <strong>' + esc(m.concentration.topTrialId) + '</strong>' +
-                (m.concentration.topTrialSharePct !== null ?
-                    ' (' + m.concentration.topTrialSharePct.toFixed(1) + '%)' : '') + '.';
-            if (m.concentration.drivers.length) {
-                html += ' Contributing trials: ' + m.concentration.drivers.map(function (d) {
-                    return esc(d.nct_id) + ' (' + esc(d.lead_sponsor) + ', ' +
-                        Number(d.share_of_unit_participants_pct).toFixed(1) + '%)';
-                }).join('; ') + '.';
-            }
-            html += '</p>';
-        }
-        if (m.tier3) {
-            html += '<div class="geo-tier3"><span class="geo-tier3-label">' + esc(m.tier3.label) +
-                ':</span> ' + esc(m.tier3.text) + '<br><span class="note">' + esc(m.tier3.note) + '</span></div>';
-        }
-        html += '</div>';
-        el.innerHTML = html;
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-
-    // ── Choropleth color scales ───────────────────────────────────────────
-    // Female share is diverging around 50% parity: blue = skews male, pink =
-    // skews female, neutral gray at the midpoint. The pink arm's OKLab
-    // lightness ladder was fitted numerically to the blue arm's, so equal
-    // deviations from parity read equally intense on both sides.
-    const SHARE_STOPS = ['#1c5cab', '#2a78d6', '#5598e7', '#9ec5f4', '#f0efec',
-        '#e6b0c3', '#ca7996', '#b8507a', '#97345f'];
-    // Trial counts stay a single-hue sequential ramp (the site's green).
-    const COUNT_STOPS = ['#e8f2e6', '#a9d2a4', '#5fA268', '#2C5F2D', '#123c1a'];
-
-    function shareScale(lo, hi) {
-        const e = Math.max(50 - lo, hi - 50, 1);
-        return {
-            scale: d3.scaleSequential(d3.piecewise(d3.interpolateRgb, SHARE_STOPS))
-                .domain([50 - e, 50 + e]),
-            lo: 50 - e, hi: 50 + e,
-        };
-    }
-
-    function setLegend(ids, cfg) {
-        const grad = document.getElementById(ids.grad);
-        if (grad) grad.style.background = 'linear-gradient(to right, ' + cfg.stops.join(', ') + ')';
-        const low = document.getElementById(ids.low);
-        const mid = document.getElementById(ids.mid);
-        const high = document.getElementById(ids.high);
-        if (low) low.textContent = cfg.low;
-        if (high) high.textContent = cfg.high;
-        if (mid) {
-            mid.textContent = cfg.mid || '';
-            mid.style.display = cfg.mid ? '' : 'none';
-        }
-        const label = document.getElementById(ids.label);
-        if (label) label.textContent = cfg.label;
-    }
-
-    /** Shared choropleth painter: fills from the model via the scale,
-     *  tooltips carry values or gate reasons, click opens the detail card. */
-    function drawChoropleth(cfg) {
-        const container = document.getElementById(cfg.containerId);
-        if (!container) return;
-        container.innerHTML = '';
-        const svg = d3.select(container).append('svg')
-            .attr('viewBox', '0 0 ' + cfg.width + ' ' + cfg.height)
-            .attr('style', 'max-width:100%;height:auto;');
-        const tooltip = document.getElementById('map-tooltip');
-        const model = cfg.model;
-
-        svg.append('g').selectAll('path').data(cfg.features).enter().append('path')
-            .attr('d', cfg.path)
-            .attr('stroke', '#fff').attr('stroke-width', 0.6)
-            .attr('fill', function (f) {
-                const u = model.units[cfg.keyOf(f)];
-                if (u && u.status === 'value') return cfg.scale(u.value);
-                if (u && u.status === 'on_request') return '#d5d9d5';
-                return '#f0f2f0';        // not on the spine (gate-failed or no data attached)
-            })
-            .attr('cursor', function (f) {
-                const key = cfg.keyOf(f);
-                return (model.units[key] || model.gateFailed[key]) ? 'pointer' : 'default';
-            })
-            .on('mousemove', function (event, f) {
-                if (!tooltip) return;
-                const key = cfg.keyOf(f);
-                const u = model.units[key];
-                const gf = model.gateFailed[key];
-                let text;
-                if (u && u.status === 'value') {
-                    text = '<strong>' + esc(u.geo_name) + '</strong><br>' + cfg.valueLine(u) +
-                        (u.badge ? '<br>◆ concentration — one trial dominates' : '') +
-                        '<br><em>click for demographics</em>';
-                } else if (u && u.status === 'on_request') {
-                    text = '<strong>' + esc(u.geo_name) + '</strong><br>Viewable on request — click to ask for ' +
-                        'this geography by name.';
-                } else if (gf) {
-                    text = '<strong>' + esc(gf.geo_name) + '</strong><br>Not on the ' + cfg.spineNoun +
-                        ' — <em>' + esc(gf.reason) + '</em>';
-                } else {
-                    text = '<strong>' + esc(cfg.nameOf(f)) + '</strong><br>' + cfg.absentLine;
-                }
-                tooltip.innerHTML = text;
-                tooltip.style.display = 'block';
-                tooltip.style.left = (event.clientX + 12) + 'px';
-                tooltip.style.top = (event.clientY - 10) + 'px';
-            })
-            .on('mouseleave', function () { if (tooltip) tooltip.style.display = 'none'; })
-            .on('click', function (event, f) {
-                const key = cfg.keyOf(f);
-                const u = model.units[key] || model.gateFailed[key];
-                if (u && u.geo_code) showDetail(cfg.level, u.geo_code);
-            });
-    }
-
-    function unitValues(model) {
-        return Object.values(model.units)
-            .filter(function (u) { return u.status === 'value'; })
-            .map(function (u) { return u.value; });
-    }
-
-    // ── The US map ────────────────────────────────────────────────────────
-    async function renderMap() {
-        if (!document.getElementById('us-map-container') || !state.ctx) return;
-        if (typeof root.ensureD3 !== 'function') return;
-        await root.ensureD3();
-        if (!state.usTopology) {
-            state.usTopology = await d3.json('https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json');
-        }
-        const counts = state.stateMeasure === 'trials';
-        const model = counts ? state.ctx.render.countMapModel()
-            : state.ctx.render.mapModel(state.stateEstimand);
-        const values = unitValues(model);
-        const lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
-
-        let scale;
-        const legendIds = { grad: 'legend-grad', low: 'legend-low', mid: 'legend-mid', high: 'legend-high', label: 'geo-map-metric-label' };
-        if (counts) {
-            scale = d3.scaleSequential(d3.piecewise(d3.interpolateRgb, COUNT_STOPS))
-                .domain([Math.max(0, lo - (hi - lo) * 0.15), hi]);
-            setLegend(legendIds, {
-                stops: COUNT_STOPS, label: 'Single-state trials sited',
-                low: lo.toLocaleString('en-US'), high: hi.toLocaleString('en-US'), mid: null,
-            });
-        } else {
-            const s = shareScale(lo, hi);
-            scale = s.scale;
-            setLegend(legendIds, {
-                stops: SHARE_STOPS, label: model.estimandLabel + ' — female share',
-                low: s.lo.toFixed(1) + '% skews male', high: s.hi.toFixed(1) + '% skews female',
-                mid: '50% parity',
-            });
-        }
-
-        drawChoropleth({
-            containerId: 'us-map-container', width: 975, height: 610,
-            features: topojson.feature(state.usTopology, state.usTopology.objects.states).features,
-            path: d3.geoPath(),
-            keyOf: function (f) { return f.properties.name.toLowerCase(); },
-            nameOf: function (f) { return f.properties.name; },
-            model: model, scale: scale, level: 'us_state',
-            spineNoun: 'single-state spine',
-            absentLine: 'Not on the single-state spine (see the selectivity note below the map).',
-            valueLine: function (u) {
-                return counts ? esc(u.text) + ' single-state trials sited here'
-                    : esc(model.estimandLabel) + ': ' + esc(u.text);
-            },
-        });
-    }
-
-    // ── The world map ─────────────────────────────────────────────────────
     // geo_dictionary polygon_keys use R maps-package world names; translate
     // the atlas's Natural Earth names into that vocabulary before joining.
     // Never the other way: shipped keys are the contract, the atlas adapts.
@@ -324,190 +51,574 @@
         'eSwatini': 'Eswatini',
     };
 
-    async function renderWorldMap() {
-        if (!document.getElementById('world-map-container') || !state.ctx) return;
-        if (typeof root.ensureD3 !== 'function') return;
-        await root.ensureD3();
-        if (!state.worldTopology) {
-            state.worldTopology = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
-        }
-        const counts = state.countryMeasure === 'trials';
-        const model = counts ? state.ctx.render.countryCountMapModel()
-            : state.ctx.render.countryMapModel(state.countryEstimand);
-        const values = unitValues(model);
-        const lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+    // US units with figures that are not states, so "Show all 39" can say why
+    // the count is not a count of states.
+    const NOT_STATES = ['District of Columbia', 'Puerto Rico', 'Guam', 'American Samoa',
+        'U.S. Virgin Islands', 'Virgin Islands', 'Northern Mariana Islands'];
 
-        let scale;
-        const legendIds = { grad: 'legend-w-grad', low: 'legend-w-low', mid: 'legend-w-mid', high: 'legend-w-high', label: 'geo-worldmap-metric-label' };
-        if (counts) {
-            // One country dwarfs the rest (heavy tail), so color is on a log
-            // scale — labeled as such; the ranked list carries exact counts.
-            scale = d3.scaleSequentialLog(d3.piecewise(d3.interpolateRgb, COUNT_STOPS))
-                .domain([Math.max(1, lo), hi]);
-            setLegend(legendIds, {
-                stops: COUNT_STOPS, label: 'Single-country trials (log color scale)',
-                low: lo.toLocaleString('en-US'), high: hi.toLocaleString('en-US'), mid: null,
-            });
+    const MAP_WIDTH = 975;                      // map units; both maps scale to their column
+
+    // One column, with the card opening beside the row that was tapped; and
+    // the phone layout, which shows fewer rows before "Show all".
+    const narrow = root.matchMedia('(max-width: 56.25em)');
+    const phone = root.matchMedia('(max-width: 45em)');
+
+    const state = {
+        ctx: null,
+        level: 'us_state',
+        measure: 'share',                       // what the map colors: 'share' | 'trials'
+        estimand: 'pw_raw',                     // the female share in the table, map and headline
+        picked: { us_state: null, country: null },  // { code, from: 'row' | 'map' | 'search' | null }
+        full: { us_state: {}, country: {} },    // which lists are shown in full
+        atlas: {},                              // a level's map shapes, once fetched
+        map: null,                              // the drawn map: { svg, path, features, codeOf }
+    };
+
+    const byId = function (id) { return document.getElementById(id); };
+    const all = function (selector) { return Array.from(document.querySelectorAll('#geography ' + selector)); };
+
+    function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    const MARK = '<span class="geo-mark" role="img" aria-label="flagged: one trial supplies more than half">◆</span>';
+
+    function trialLink(id) {
+        return '<a href="https://clinicaltrials.gov/study/' + encodeURIComponent(id) +
+            '" target="_blank" rel="noopener noreferrer">' + esc(id) + '</a>';
+    }
+
+    /** A withheld reason in the list of them, word for word. Each country's
+     *  reason repeats one long clause after its numbers. The section says it
+     *  once in plain words, so in the list the clause stays for screen readers
+     *  and in the tooltip; the place's own card prints the whole reason. */
+    function reasonHtml(reason) {
+        const cut = reason.indexOf(': ');
+        if (cut === -1) return esc(reason);
+        return '<span title="' + esc(reason) + '">' + esc(reason.slice(0, cut)) +
+            '<span class="sr-only">' + esc(reason.slice(cut)) + '</span></span>';
+    }
+
+    // ── A share on its axis: track, 50% line, dot ─────────────────────────
+    function at(value, domain) {
+        return (100 * (value - domain.min) / (domain.max - domain.min)).toFixed(2) + '%';
+    }
+    function dotSvg(value, domain) {
+        const half = at(50, domain);
+        return '<svg class="geo-dot" aria-hidden="true" focusable="false">' +
+            '<line class="geo-dot-track" x1="0" x2="100%" y1="50%" y2="50%"/>' +
+            '<line class="geo-dot-half" x1="' + half + '" x2="' + half + '" y1="0" y2="100%"/>' +
+            '<circle cx="' + at(value, domain) + '" cy="50%" r="5"/></svg>';
+    }
+    /** The head of a share column: its name over the axis, or on a phone a
+     *  shorter name over the values and only the 50% mark over the dots. */
+    function shareHead(name, short, domain) {
+        return '<span class="geo-share"><span><span class="geo-wide">' + name + '</span>' +
+            '<span class="geo-axis" aria-hidden="true"><i>' + domain.min + '</i>' +
+            '<i style="left:' + at(50, domain) + '">50<span class="geo-phone">%</span></i>' +
+            '<i>' + domain.max + '%</i></span></span><span class="geo-phone">' + short + '</span></span>';
+    }
+
+    // ── The table ─────────────────────────────────────────────────────────
+    function renderTable() {
+        const words = LEVELS[state.level];
+        const model = state.ctx.render.placeTableModel(state.level, state.estimand);
+        const most = model.items[0].nTrials;
+        const median = state.estimand === 'tw_median';
+        byId('geo-slot-map').appendChild(card());         // the card may be inside the table that is replaced
+        byId('geo-table').innerHTML =
+            '<table class="geo-table geo-places"><caption class="sr-only">Trials run in one ' + words.one + ', by ' + words.one +
+            ': number of trials, female share of ' + (median ? 'the median trial' : 'all participants') +
+            ', and the share of participants from the largest trial</caption><thead><tr>' +
+            '<th scope="col">' + words.One + '</th>' +
+            '<th scope="col"><span class="geo-trials"><span>Trials</span></span></th>' +
+            '<th scope="col">' + shareHead(median ? 'Female share, median trial' : 'Female share', 'Female share', model.domain) + '</th>' +
+            '<th scope="col" class="geo-largest">Participants from the largest trial</th></tr></thead><tbody>' +
+            model.items.map(function (it) {
+                const largest = it.largestTrial;
+                return '<tr data-code="' + esc(it.geo_code) + '"><th scope="row"><button type="button" class="geo-place">' +
+                    esc(it.geo_name) + '</button>' +
+                    (it.badge ? '<span class="geo-phone geo-flag-line">' + MARK + ' one trial ' + esc(largest.text) + '</span>' : '') + '</th>' +
+                    '<td><span class="geo-trials"><span>' + esc(it.nTrialsText) + '</span><span class="geo-bar" aria-hidden="true">' +
+                    '<i style="width:' + (100 * it.nTrials / most).toFixed(2) + '%"></i></span></span></td>' +
+                    '<td><span class="geo-share">' + dotSvg(it.value, model.domain) + '<span>' + esc(it.text) + '</span></span></td>' +
+                    '<td class="geo-largest">' + esc(largest.text) + (it.badge ? ' ' + MARK + ' ' + trialLink(largest.id) : '') + '</td></tr>';
+            }).join('') + '</tbody></table>';
+
+        const note = byId('geo-table-note');
+        note.hidden = !model.lookUpOnly.length;
+        note.textContent = model.lookUpOnly.length ? 'Look these up by name: ' + model.lookUpOnly.join(', ') + '.' : '';
+        const others = model.items.map(function (it) { return it.geo_name; })
+            .filter(function (n) { return state.level === 'us_state' && NOT_STATES.indexOf(n) !== -1; })
+            .map(function (n) { return n === 'District of Columbia' ? 'the ' + n : n; });
+        byId('geo-table-more').dataset.label = 'Show all ' + model.items.length +
+            (others.length ? ', including ' + others.join(' and ') : '');
+        limitRows('table');
+    }
+
+    /** A list shows its first rows until the reader asks for all of them. The
+     *  chosen place's row is always shown. */
+    const LISTS = {
+        table: { rows: '#geo-table tbody tr[data-code]', more: 'geo-table-more', wide: 20, phone: 8 },
+        withheld: { rows: '#geo-withheld tbody tr', more: 'geo-withheld-more', wide: 12, phone: 5 },
+    };
+    function limitRows(name) {
+        const list = LISTS[name], more = byId(list.more);
+        const full = !!state.full[state.level][name];
+        const limit = phone.matches ? list.phone : list.wide;
+        const rows = all(list.rows);
+        const picked = state.picked[state.level];
+        rows.forEach(function (tr, i) {
+            tr.hidden = !full && i >= limit && !(picked && tr.dataset.code === picked.code);
+        });
+        more.hidden = rows.length <= limit;
+        more.setAttribute('aria-expanded', full ? 'true' : 'false');
+        more.textContent = full ? 'Show fewer' : more.dataset.label;
+    }
+
+    // ── Adjusted shares, and the places that have none ────────────────────
+    function renderAdjusted() {
+        const words = LEVELS[state.level];
+        const model = state.ctx.render.adjustedPanelModel(state.level);
+        const domain = state.ctx.render.shareAxis(state.level);
+        byId('geo-adjusted').innerHTML =
+            '<table class="geo-table geo-adjusted-table"><thead><tr><th scope="col">' + words.One + '</th>' +
+            '<th scope="col">' + shareHead('Adjusted female share', 'Adjusted', domain) + '</th>' +
+            '<th scope="col">Interval</th>' +
+            '<th scope="col">Change<span class="geo-wide"> from unadjusted</span>, points</th></tr></thead><tbody>' +
+            model.shown.map(function (it) {
+                return '<tr><th scope="row">' + esc(it.geo_name) + (it.badge ? ' ' + MARK : '') + '</th>' +
+                    '<td><span class="geo-share">' + dotSvg(it.value, domain) + '<span>' + esc(it.text) + '</span></span></td>' +
+                    '<td class="geo-interval">' + esc(it.interval) + '</td><td>' + esc(it.deltaText) + '</td></tr>';
+            }).join('') + '</tbody></table>';
+        byId('geo-withheld').innerHTML =
+            '<table class="geo-table geo-withheld-table"><thead><tr><th scope="col">No adjusted value</th><th scope="col">Reason</th></tr></thead><tbody>' +
+            model.withheld.map(function (w) {
+                return '<tr><th scope="row">' + esc(w.geo_name) + '</th><td>' + reasonHtml(w.reason) + '</td></tr>';
+            }).join('') + '</tbody></table>';
+        byId('geo-withheld-more').dataset.label = 'Show all ' + model.withheld.length;
+        limitRows('withheld');
+    }
+
+    // ── The card for one place ────────────────────────────────────────────
+    let _card = null;
+    function card() { return _card || (_card = byId('geo-detail-card')); }
+
+    function cardHtml(m) {
+        const words = LEVELS[m.geo_level];
+        const rows = [];
+        function add(term, value, note) {
+            rows.push('<div><dt>' + term + '</dt><dd>' + value + (note ? '<small>' + note + '</small>' : '') + '</dd></div>');
+        }
+        function share(estimand) {
+            return m.composition.find(function (c) { return c.estimand === estimand; });
+        }
+        if (m.hasFigures) {
+            if (m.nTrials) add('Trials', esc(m.nTrials.text));
+            if (m.nParticipants) add('Participants', esc(m.nParticipants.text));
+            if (share('pw_raw')) add('Female share, all participants', esc(share('pw_raw').cell.text));
+            if (share('tw_median')) {
+                add('Female share, median trial', esc(share('tw_median').cell.text),
+                    m.spreadPoints ? 'middle half of trials spans ' + esc(m.spreadPoints) + ' points' : '');
+            }
+            if (m.largestTrial && m.largestTrial.id) {
+                const t = m.largestTrial;
+                add('Largest trial', esc(t.text) + ' of participants' + (t.flagged ? ' ' + MARK : ''),
+                    trialLink(t.id) + (t.sponsor ? ', ' + esc(t.sponsor) + '. ' + esc(t.femaleText) + ' female.' : ''));
+            }
+            const adjusted = share('std_gcomp');
+            if (adjusted && adjusted.cell.kind === 'withheld') add('Adjusted for trial mix', 'No value', esc(adjusted.cell.text));
+            else if (adjusted) add('Adjusted for trial mix', esc(adjusted.cell.text), adjusted.interval ? 'interval ' + esc(adjusted.interval) : '');
+            if (m.oneSexText) add('Trials open to both sexes that reported only one', esc(m.oneSexText));
         } else {
-            const s = shareScale(lo, hi);
-            scale = s.scale;
-            setLegend(legendIds, {
-                stops: SHARE_STOPS, label: model.estimandLabel + ' — female share',
-                low: s.lo.toFixed(1) + '% skews male', high: s.hi.toFixed(1) + '% skews female',
-                mid: '50% parity',
-            });
+            add('Female share', 'No figure', m.gateFail ? esc(m.gateFail.reason)
+                : 'this run has no row for trials run only in this ' + words.one);
         }
-
-        const width = 975, height = 500;
-        const features = topojson.feature(state.worldTopology, state.worldTopology.objects.countries)
-            .features.filter(function (f) { return f.properties.name !== 'Antarctica'; });
-        const projection = d3.geoNaturalEarth1().fitSize([width, height], { type: 'Sphere' });
-
-        drawChoropleth({
-            containerId: 'world-map-container', width: width, height: height,
-            features: features,
-            path: d3.geoPath(projection),
-            keyOf: function (f) { return ATLAS_TO_KEY[f.properties.name] || f.properties.name; },
-            nameOf: function (f) { return f.properties.name; },
-            model: model, scale: scale, level: 'country',
-            spineNoun: 'single-country spine',
-            absentLine: 'Not on the single-country spine, or no polygon at this map scale — use the look-up.',
-            valueLine: function (u) {
-                return counts ? esc(u.text) + ' single-country trials'
-                    : esc(model.estimandLabel) + ': ' + esc(u.text);
-            },
-        });
-    }
-
-    // ── Measure (where / who) and estimand toggles ────────────────────────
-    function currentModel(level) {
-        const r = state.ctx.render;
-        if (level === 'country') {
-            return state.countryMeasure === 'trials' ? r.countListModel('country')
-                : r.rankedListModel('country_descriptive', state.countryEstimand);
+        if (m.tier3) {
+            add('Multinational trials it joined', esc(m.tier3.text) + ' female',
+                'everyone in those trials, in every country' + (m.hasFigures ? '; not comparable with the rows above' : ''));
         }
-        return state.stateMeasure === 'trials' ? r.countListModel('us_state')
-            : r.rankedListModel('state_descriptive', state.stateEstimand);
+        return '<h4>' + esc(m.geo_name) + '</h4>' +
+            '<p class="note geo-card-hint">Select a ' + words.one + ' on the map or in the table to change this.</p>' +
+            '<dl>' + rows.join('') + '</dl>';
     }
 
-    function rankNote(level) {
-        const el = document.getElementById(level === 'country' ?
-            'geo-country-rank-metric' : 'geo-state-rank-metric');
-        if (!el) return;
-        const measure = level === 'country' ? state.countryMeasure : state.stateMeasure;
-        if (measure === 'trials') {
-            el.textContent = level === 'country' ? 'Number of single-country trials.'
-                : 'Number of single-state trials sited in each state — sites, not enrollment.';
-        } else {
-            el.textContent = (level === 'country' ?
-                { pw_raw: 'Participant-weighted', tw_median: 'Trial-weighted median' }[state.countryEstimand]
-                : { pw_raw: 'Participant-weighted', tw_median: 'Trial-weighted median' }[state.stateEstimand]) +
-                ' female share of participants.';
+    /** Fill the card and put it where the reader is looking. */
+    function renderCard() {
+        const el = card(), picked = state.picked[state.level];
+        const stale = byId('geography').querySelector('.geo-card-row');
+        let slot = byId('geo-slot-map');
+        el.hidden = !picked;
+        if (picked) {
+            el.innerHTML = cardHtml(state.ctx.render.detailCardModel(state.level, picked.code, { asked: !!picked.from }));
+            if (narrow.matches && picked.from === 'search') slot = byId('geo-slot-find');
+            const row = narrow.matches && picked.from === 'row' ? rowOf(picked.code) : null;
+            if (row) {
+                const tr = document.createElement('tr');
+                tr.className = 'geo-card-row';
+                tr.innerHTML = '<td colspan="4"></td>';
+                row.after(tr);
+                slot = tr.firstElementChild;
+            }
+        }
+        slot.appendChild(el);
+        if (stale) stale.remove();
+        all('#geo-table tr[data-code]').forEach(function (tr) {
+            const on = !!picked && tr.dataset.code === picked.code;
+            const button = tr.querySelector('.geo-place');
+            tr.classList.toggle('geo-picked', on);
+            if (narrow.matches) {
+                button.removeAttribute('aria-pressed');
+                button.setAttribute('aria-expanded', on && picked.from === 'row' ? 'true' : 'false');
+            } else {
+                button.removeAttribute('aria-expanded');
+                button.setAttribute('aria-pressed', on ? 'true' : 'false');
+            }
+        });
+        outlinePicked();
+    }
+
+    function rowOf(code) {
+        return all('#geo-table tr[data-code]').find(function (tr) { return tr.dataset.code === code; }) || null;
+    }
+
+    /**
+     * Show one place. `from` says where the reader chose it, which decides
+     * where the card opens on a narrow screen, and that they asked for it by
+     * name, which the contract requires before some values may be shown.
+     */
+    function pick(level, code, from) {
+        if (!state.ctx) return;
+        const before = state.picked[level];
+        const again = !!before && before.code === code && before.from === from;
+        state.picked[level] = again && narrow.matches && from === 'row' ? null : { code: code, from: from };
+        if (level !== state.level) root.setGeographyPane(level);    // draws the level, this place included
+        else { limitRows('table'); renderCard(); }
+        const m = state.picked[level] && state.ctx.render.detailCardModel(level, code);
+        const share = m && m.composition.find(function (c) { return c.estimand === state.estimand; });
+        byId('geo-status').textContent = !m ? '' : m.geo_name + (share ? ': ' + m.nTrials.text + ' trials, ' + share.cell.text + ' female.' : ': no figure.');
+        if (m) reveal(from);
+    }
+
+    /** Bring the card into view when its name is off screen. A tapped row
+     *  opens in place, so the page never moves under the reader's finger. */
+    function reveal(from) {
+        if (narrow.matches && from === 'row') return;
+        const box = card().querySelector('h4').getBoundingClientRect();
+        if (box.top >= 0 && box.bottom <= root.innerHeight) return;
+        const calm = root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        card().scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
+    }
+
+    // ── The map ───────────────────────────────────────────────────────────
+    function token(name) { return getComputedStyle(byId('geography')).getPropertyValue(name).trim(); }
+
+    /**
+     * Female share runs from the Sex tab's blue through a neutral at 50% to its
+     * pink, over the same distance either side, so equal gaps from 50% are the
+     * same step. Pink is the lighter of the two and is taken a tenth further.
+     */
+    function shareColor(reach) {
+        const toMale = d3.interpolateRgb(token('--geo-even'), token('--series-male'));
+        const toFemale = d3.interpolateRgb(token('--geo-even'), token('--series-female'));
+        return function (v) {
+            const t = (v - 50) / reach;
+            const depth = Math.pow(Math.min(1, Math.abs(t) * (t > 0 ? 1.1 : 1)), 0.85);
+            return (t > 0 ? toFemale : toMale)(depth);
+        };
+    }
+
+    /** Trial counts are one grey from light to dark. One country has most of the
+     *  trials, so the world map steps by multiples; its legend says so. */
+    function countColor(lo, hi, log) {
+        const ramp = d3.interpolateRgb(token('--geo-count-low'), token('--geo-count-high'));
+        return (log ? d3.scaleSequentialLog(ramp) : d3.scaleSequential(ramp)).domain([lo, hi]);
+    }
+
+    function loadAtlas(level) {
+        const words = LEVELS[level];
+        if (!state.atlas[level]) {
+            state.atlas[level] = d3.json(words.atlas).then(function (topology) {
+                const features = topojson.feature(topology, topology.objects[words.object]).features
+                    .filter(function (f) { return f.properties.name !== 'Antarctica'; });
+                if (words.projected) return { features: features, path: d3.geoPath(), height: 610 };
+                const shapes = { type: 'FeatureCollection', features: features };
+                const projection = d3.geoNaturalEarth1().fitWidth(MAP_WIDTH, shapes);
+                return { features: features, path: d3.geoPath(projection), height: Math.ceil(d3.geoPath(projection).bounds(shapes)[1][1]) };
+            });
+            state.atlas[level].catch(function () { delete state.atlas[level]; });     // try again next time
+        }
+        return state.atlas[level];
+    }
+
+    function mapModel() {
+        const r = state.ctx.render, counts = state.measure === 'trials';
+        if (state.level === 'us_state') return counts ? r.countMapModel() : r.mapModel(state.estimand);
+        return counts ? r.countryCountMapModel() : r.countryMapModel(state.estimand);
+    }
+
+    async function renderMap() {
+        const level = state.level, words = LEVELS[level], box = byId('geo-map');
+        let atlas;
+        try {
+            atlas = await loadAtlas(level);
+        } catch (e) {
+            if (level !== state.level) return;
+            state.map = null;
+            box.innerHTML = '<p class="note">The map did not load. The table has every value.</p>';
+            byId('geo-legend').innerHTML = '';
+            byId('geo-uncolored').hidden = true;
+            return;
+        }
+        if (level !== state.level) return;              // the reader changed level while it loaded
+
+        const counts = state.measure === 'trials';
+        const model = mapModel();
+        const shown = {};                               // what the table says about each place, for the tooltip
+        state.ctx.render.placeTableModel(level, state.estimand).items
+            .forEach(function (it) { shown[it.geo_code] = it; });
+        const keyOf = function (f) { return words.keyOf(f.properties.name); };
+        const colored = atlas.features.filter(function (f) { return (model.units[keyOf(f)] || {}).status === 'value'; });
+        const units = colored.map(function (f) { return model.units[keyOf(f)]; })
+            .sort(function (a, b) { return a.value - b.value; });
+        const low = units[0], high = units[units.length - 1];
+        const color = counts ? countColor(low.value, high.value, level === 'country')
+            : shareColor(Math.max(50 - low.value, high.value - 50));
+        const codeOf = function (f) {
+            const u = model.units[keyOf(f)] || model.gateFailed[keyOf(f)];
+            return u ? u.figuresUnder || u.geo_code : null;
+        };
+
+        box.innerHTML = '';
+        const svg = d3.select(box).append('svg').attr('viewBox', '0 -4 ' + MAP_WIDTH + ' ' + (atlas.height + 8))
+            .attr('role', 'img').attr('aria-label', words.title + ': ' +
+                (counts ? 'number of trials run in one ' + words.one : 'female share of participants in trials run in one ' + words.one) +
+                '. The table gives every value.');
+        // Places without a figure first, so their outlines never cross a colored edge.
+        const blank = atlas.features.filter(function (f) { return colored.indexOf(f) === -1; });
+        svg.append('g').selectAll('path').data(blank.concat(colored)).enter().append('path')
+            .attr('d', atlas.path)
+            .attr('class', function (f) { return colored.indexOf(f) === -1 ? 'geo-shape geo-shape-blank' : 'geo-shape'; })
+            .classed('geo-shape-open', function (f) { return codeOf(f) !== null; })
+            .attr('fill', function (f) { return colored.indexOf(f) === -1 ? null : color(model.units[keyOf(f)].value); })
+            .on('mousemove', function (event, f) { showTooltip(event, tooltipHtml(f, model, keyOf(f), shown)); })
+            .on('mouseleave', hideTooltip)
+            .on('click', function (event, f) {
+                hideTooltip();
+                if (codeOf(f)) pick(level, codeOf(f), 'map');
+            });
+        svg.append('path').attr('class', 'geo-shape-picked');
+        svg.append('g').selectAll('path')
+            .data(colored.filter(function (f) { return model.units[keyOf(f)].badge; })).enter().append('path')
+            .attr('class', 'geo-shape-mark')
+            .attr('d', function (f) {
+                const c = largestPart(f, atlas.path), r = 10.5;
+                return 'M' + c[0] + ',' + (c[1] - r) + 'l' + r + ',' + r + 'l' + (-r) + ',' + r + 'l' + (-r) + ',' + (-r) + 'Z';
+            });
+        state.map = { svg: svg, path: atlas.path, features: atlas.features, codeOf: codeOf };
+        outlinePicked();
+        renderLegend(low, high, color, counts, level);
+        const missing = state.ctx.render.uncoloredNote(level, units.map(function (u) { return u.geo_code; }));
+        byId('geo-uncolored').hidden = !missing;
+        byId('geo-uncolored').textContent = missing;
+    }
+
+    /** The middle of a place's largest piece: Michigan's mark belongs on the
+     *  Lower Peninsula, not in the lake between its two. */
+    function largestPart(feature, path) {
+        const g = feature.geometry;
+        if (g.type !== 'MultiPolygon') return path.centroid(feature);
+        const parts = g.coordinates.map(function (c) { return { type: 'Polygon', coordinates: c }; });
+        return path.centroid(parts.reduce(function (a, b) { return path.area(b) > path.area(a) ? b : a; }));
+    }
+
+    function outlinePicked() {
+        const picked = state.picked[state.level];
+        if (!state.map) return;
+        const f = picked && state.map.features.find(function (x) { return state.map.codeOf(x) === picked.code; });
+        state.map.svg.select('.geo-shape-picked').attr('d', f ? state.map.path(f) : null);
+    }
+
+    function renderLegend(low, high, color, counts, level) {
+        const stops = [];
+        for (let i = 0; i <= 12; i++) {
+            const v = counts && level === 'country' ? low.value * Math.pow(high.value / low.value, i / 12)
+                : low.value + (high.value - low.value) * i / 12;
+            stops.push(color(v));
+        }
+        const half = !counts && low.value < 50 && high.value > 50
+            ? (100 * (50 - low.value) / (high.value - low.value)).toFixed(2) + '%' : null;
+        byId('geo-legend').innerHTML =
+            (half ? '<span class="geo-legend-half" style="left:' + half + '">50%</span>' : '') +
+            '<span class="geo-legend-bar" style="background:linear-gradient(to right,' + stops.join(',') + ')"></span>' +
+            '<span class="geo-legend-ends"><span>' + esc(low.geo_name + ' ' + low.text) + '</span>' +
+            (counts && level === 'country' ? '<span>log scale</span>' : '') +
+            '<span>' + esc(high.geo_name + ' ' + high.text) + '</span></span>';
+        byId('geo-legend').classList.toggle('geo-legend-plain', !half);
+    }
+
+    function tooltipHtml(f, model, key, shown) {
+        const u = model.units[key], failed = model.gateFailed[key];
+        const it = u && shown[u.geo_code];
+        if (it) {
+            return '<strong>' + esc(it.geo_name) + '</strong><br>' + esc(it.text) + ' female' +
+                (state.estimand === 'tw_median' ? ' in the median trial' : '') + ', ' + esc(it.nTrialsText) + ' trials' +
+                (it.badge ? '<br>◆ One trial has ' + esc(it.largestTrial.text) + ' of participants' : '');
+        }
+        if (u) return '<strong>' + esc(u.geo_name) + '</strong><br>Select it to see its figure.';
+        if (failed && failed.figuresUnder) {
+            return '<strong>' + esc(failed.geo_name) + '</strong><br>Has figures but no color on this map. Select it to see them.';
+        }
+        return '<strong>' + esc(failed ? failed.geo_name : f.properties.name) + '</strong><br>No figure' +
+            (failed ? ': ' + esc(failed.reason) : ' in this run');
+    }
+    function showTooltip(event, html) {
+        const el = byId('map-tooltip');
+        el.innerHTML = html;
+        el.style.display = 'block';
+        el.style.left = Math.max(8, Math.min(event.clientX + 12, root.innerWidth - el.offsetWidth - 8)) + 'px';
+        el.style.top = Math.max(8, event.clientY - el.offsetHeight - 10) + 'px';
+    }
+    function hideTooltip() { byId('map-tooltip').style.display = 'none'; }
+
+    // ── One level at a time ───────────────────────────────────────────────
+    function renderShares() {
+        const headline = byId('geo-headline');
+        headline.textContent = state.ctx.render.headlineText(state.level, state.estimand);
+        headline.hidden = false;
+        renderTable();
+        renderCard();
+        renderMap();
+    }
+
+    function drawLevel() {
+        const level = state.level;
+        all('[data-geo-level]').forEach(function (el) { el.hidden = el.dataset.geoLevel !== level; });
+        all('[data-geo-one]').forEach(function (el) { el.textContent = LEVELS[level].one; });
+        byId('geo-search-status').textContent = '';
+        startCard();
+        renderShares();
+        renderAdjusted();
+    }
+
+    /** With two columns the space under the map opens on the place with the
+     *  most trials. Nobody asked for it by name, so its card holds no
+     *  on-request value. In one column no card is open until a place is chosen. */
+    function startCard() {
+        const picked = state.picked[state.level];
+        if (narrow.matches) {
+            if (picked && !picked.from) state.picked[state.level] = null;
+        } else if (!picked) {
+            const first = state.ctx.render.placeTableModel(state.level, state.estimand).items[0];
+            state.picked[state.level] = { code: first.geo_code, from: null };
         }
     }
 
-    function renderLevel(level) {
-        renderRanked(level === 'country' ? 'geo-country-ranked' : 'geo-state-ranked',
-            currentModel(level), level);
-        rankNote(level);
-        if (level === 'us_state') renderMap();
-        else renderWorldMap();
+    /** Called by app.js when the reader switches between US states and Countries. */
+    function showLevel(level) {
+        if (!(level in LEVELS)) throw new Error('geo_ui: unknown level ' + level);
+        const changed = level !== state.level;
+        state.level = level;
+        if (state.ctx && changed) drawLevel();
     }
 
-    function wireToggles() {
-        document.querySelectorAll('[data-geo-measure-country]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                state.countryMeasure = btn.dataset.geoMeasureCountry;
-                document.querySelectorAll('[data-geo-measure-country]').forEach(function (b) {
-                    b.classList.toggle('active', b === btn);
+    // ── Controls ──────────────────────────────────────────────────────────
+    function wire() {
+        [['measure', 'geoMeasure', renderMap], ['estimand', 'geoEstimand', renderShares]].forEach(function (choice) {
+            const key = choice[0], data = choice[1], draw = choice[2];
+            const buttons = all('button').filter(function (b) { return b.dataset[data]; });
+            buttons.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (state[key] === btn.dataset[data]) return;
+                    state[key] = btn.dataset[data];
+                    buttons.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+                    draw();
                 });
-                const est = document.getElementById('geo-country-est-toggle');
-                if (est) est.classList.toggle('geo-hidden', state.countryMeasure !== 'share');
-                renderLevel('country');
             });
         });
-        document.querySelectorAll('[data-geo-est-country]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                state.countryEstimand = btn.dataset.geoEstCountry;
-                document.querySelectorAll('[data-geo-est-country]').forEach(function (b) {
-                    b.classList.toggle('active', b === btn);
-                });
-                renderLevel('country');
+        // The whole row is a target for a mouse; the button in it is the keyboard's.
+        byId('geo-table').addEventListener('click', function (event) {
+            const row = event.target.closest('tr[data-code]');
+            if (row && !event.target.closest('a')) pick(state.level, row.dataset.code, 'row');
+        });
+        Object.keys(LISTS).forEach(function (name) {
+            byId(LISTS[name].more).addEventListener('click', function () {
+                state.full[state.level][name] = !state.full[state.level][name];
+                limitRows(name);
             });
         });
-        document.querySelectorAll('[data-geo-measure-state]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                state.stateMeasure = btn.dataset.geoMeasureState;
-                document.querySelectorAll('[data-geo-measure-state]').forEach(function (b) {
-                    b.classList.toggle('active', b === btn);
-                });
-                const est = document.getElementById('geo-state-est-toggle');
-                if (est) est.classList.toggle('geo-hidden', state.stateMeasure !== 'share');
-                renderLevel('us_state');
-            });
-        });
-        document.querySelectorAll('[data-geo-est-state]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                state.stateEstimand = btn.dataset.geoEstState;
-                document.querySelectorAll('[data-geo-est-state]').forEach(function (b) {
-                    b.classList.toggle('active', b === btn);
-                });
-                renderLevel('us_state');
-            });
-        });
+        // A window resized, or a phone turned, across a layout change.
+        narrow.addEventListener('change', function () { startCard(); renderCard(); });
+        phone.addEventListener('change', function () { limitRows('table'); limitRows('withheld'); });
     }
 
+    /** The look-up box. A label is unique: a US place says so, and a country
+     *  that shares its name with one (Georgia) says it is the country. */
     function wireSearch() {
-        const input = document.getElementById('geo-search-input');
-        const list = document.getElementById('geo-search-list');
-        if (!input || !list || !state.ctx) return;
-        const idx = state.ctx.render.searchIndex('country')
-            .map(function (g) { return { level: 'country', code: g.geo_code, name: g.geo_name }; })
-            .concat(state.ctx.render.searchIndex('us_state')
-                .map(function (g) { return { level: 'us_state', code: g.geo_code, name: g.geo_name + ' (US)' }; }));
-        list.innerHTML = idx.map(function (g) { return '<option value="' + esc(g.name) + '">'; }).join('');
-        input.addEventListener('change', function () {
-            const hit = idx.find(function (g) { return g.name === input.value; });
-            if (hit) showDetail(hit.level, hit.code);
-        });
+        const input = byId('geo-search-input'), status = byId('geo-search-status');
+        const places = function (level) {
+            return state.ctx.render.searchIndex(level).map(function (g) {
+                return { level: level, code: g.geo_code, name: g.geo_name, alias: g.alias };
+            });
+        };
+        const states = places('us_state'), countries = places('country');
+        const stateNames = new Set(states.map(function (g) { return g.name; }));
+        states.forEach(function (g) { g.label = g.name + ' (US)'; });
+        countries.forEach(function (g) { g.label = g.name + (stateNames.has(g.name) ? ' (country)' : ''); });
+        const index = countries.concat(states);
+        byId('geo-search-list').innerHTML = index.map(function (g) { return '<option value="' + esc(g.label) + '">'; }).join('');
+
+        function find(text) {
+            const q = text.trim().toLowerCase();
+            const onScreenFirst = index.slice().sort(function (a, b) {
+                return (b.level === state.level) - (a.level === state.level);
+            });
+            const same = function (field) {
+                return onScreenFirst.find(function (g) { return g[field].toLowerCase() === q; });
+            };
+            const exact = same('label') || same('name') || same('alias');
+            if (exact) return exact;
+            const near = index.filter(function (g) { return g.label.toLowerCase().indexOf(q) !== -1; });
+            return near.length === 1 ? near[0] : null;
+        }
+        function lookUp() {
+            if (!input.value.trim()) { status.textContent = ''; return; }
+            const hit = find(input.value);
+            if (hit) pick(hit.level, hit.code, 'search');
+            status.textContent = hit ? '' : 'No one place matches “' + input.value.trim() + '”. Choose a name from the list.';
+        }
+        input.addEventListener('change', lookUp);
+        input.addEventListener('keydown', function (event) { if (event.key === 'Enter') lookUp(); });
     }
 
     // ── Entry point (idempotent) ──────────────────────────────────────────
-    let _rendered = false;
-    async function render() {
-        const section = document.getElementById('geography');
-        if (!section) return;
-        if (_rendered) return;
+    let _started = null;
+    function render() {
+        if (!byId('geography')) return Promise.resolve();
+        if (!_started) {
+            _started = start();
+            _started.catch(function () { _started = null; });       // the next visit to the tab tries again
+        }
+        return _started;
+    }
+
+    async function start() {
         try {
             if (typeof root.ensureD3 === 'function') await root.ensureD3();
             state.ctx = await GeoData.load();
         } catch (e) {
-            ['geo-state-ranked', 'geo-country-ranked'].forEach(function (id) {
-                const el = document.getElementById(id);
-                if (el) el.innerHTML = '<p class="note">Could not load the geography contract: ' + esc(e.message) + '</p>';
-            });
+            byId('geo-state').textContent = 'The geography figures did not load (' + e.message + '). Open the tab again to retry.';
             throw e;
         }
-        _rendered = true;
-
-        renderLevel('us_state');    // map + ranked states, trials-first
-        renderLevel('country');
-        renderAdjusted('geo-country-adjusted', state.ctx.render.adjustedPanelModel('country'));
-        renderAdjusted('geo-state-adjusted', state.ctx.render.adjustedPanelModel('us_state'));
-        setHeadline('geo-state-headline', state.ctx.render.countListModel('us_state'),
-            'host the most single-state trials');
-        setHeadline('geo-country-headline', state.ctx.render.countListModel('country'),
-            'run the most single-country trials');
-        wireToggles();
+        const pin = state.ctx.pin;
+        byId('geo-run-pin').textContent = 'Trials run in one place · registry snapshot ' + pin.snapshot_date;
+        byId('geo-run-id').textContent = pin.run_id;
+        byId('geography').classList.remove('geo-waiting');
+        wire();
         wireSearch();
-
-        const pin = document.getElementById('geo-run-pin');
-        if (pin) {
-            pin.textContent = 'Data: ' + state.ctx.pin.run_id + ' · AACT snapshot ' +
-                state.ctx.pin.snapshot_date + ' · a frozen, audited contract table — the dashboard’s ' +
-                'year/type/sponsor filters do not apply to this tab.';
-        }
+        drawLevel();
     }
 
-    root.GeoUI = { render: render, showDetail: showDetail };
+    root.GeoUI = { render: render, showLevel: showLevel };
 }(typeof self !== 'undefined' ? self : this));

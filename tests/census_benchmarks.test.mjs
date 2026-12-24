@@ -111,10 +111,14 @@ test('index.html loads the module keyed and before app.js, and app.js opens it f
   assert.ok(mod > 0 && mod < html.indexOf('src="app.js?v='), 'census_benchmarks.js must load, keyed, before app.js');
   assert.match(html, /id="geography-pane-switch"/); assert.match(html, /id="geography-census-pane"[^>]*hidden/);
   assert.match(app, /function setGeographyPane\(/); assert.match(app, /CensusBenchmarks\.open\(census/);
-  // every other direct child of the tab belongs to the registry pane and is hidden with it, notes included
-  assert.match(read('styles.css'), /#geography\.census-open > :not\(#geography-pane-switch\):not\(#geography-census-pane\) \{ display: none; \}/);
-  const section = html.slice(html.indexOf('<section id="geography"'), html.indexOf('</section>', html.indexOf('<section id="geography"')));
-  assert.match(section, /class="note geo-spine-note"/); assert.match(section, /id="geo-run-pin"/);
+  // every other direct child of the tab belongs to the pinned run and is hidden with it, notes included;
+  // the heading and the switch stay, and the run's date goes, because the benchmarks have their own
+  const css = read('styles.css');
+  assert.match(css, /#geography\.census-open > :not\(\.geo-title\):not\(#geography-pane-switch\):not\(#geography-census-pane\) \{ display: none; \}/);
+  assert.match(css, /#geography\.census-open #geo-run-pin \{ display: none; \}/);
+  const section = html.slice(html.indexOf('<section id="geography"'), html.indexOf('<section id="fda-oversight"'));
+  assert.match(section, /<div class="geo-title">[\s\S]*?id="geo-run-pin"[\s\S]*?<\/div>/);
+  assert.match(section, /class="geo-notes"/); assert.match(section, /data-gpane="census"/);
 });
 
 test('a file that arrives after the reader chose another characteristic does not paint over it', async () => {
