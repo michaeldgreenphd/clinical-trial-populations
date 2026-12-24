@@ -13659,6 +13659,7 @@ function renderIndustryComparison() {
     view.innerHTML = (phone ? IndustryComparison.sponsorTablePhone(d, { first, role })
         : IndustryComparison.sponsorTable(d, { first, second, role })) +
         `<p class="ind-note">${escapeHtml(IndustryComparison.sponsorNote(d, { first, second, role }))}</p>`;
+    document.getElementById('industry-location-note').textContent = IndustryComparison.locationNote(d, first, role);
 
     // Area by area: any sponsors side by side, or on a phone one at a time.
     const names = industryAreaSponsors();

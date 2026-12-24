@@ -26,6 +26,17 @@
         hispanic_latino: { name: 'Hispanic or Latino', people: 'Hispanic or Latino participants', known: 'ethnicity', tone: 'ind-ethnicity' }
     };
     const ROLES = ['any', 'lead'];
+    // The block's version this file has words for. Version 2 holds the trial's
+    // location fixed in the adjusted difference, and gives the average by
+    // location. A block of another version is left unread, as if absent.
+    const VERSION = 2;
+    // Where a trial ran, in the engine's groups. A trial that lists no country
+    // is a group of its own there ('none'), and has no words here.
+    const SCOPES = {
+        us_only: 'in trials run only in the United States',
+        us_and_other: 'in trials run there and in other countries',
+        outside_us: 'in trials run outside it'
+    };
     const STATES = ['lower', 'unclear', 'higher', 'too_few'];
     const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
     const MINUS = '\u2212';
@@ -55,15 +66,15 @@
     }
     const interval = (x) => `${bound(x.lo, x.status)} to ${bound(x.hi, x.status)}`;
 
-    /** Whether the file carries the block: one published before it does not. */
-    const has = (d) => !!(d && d.sponsor_comparison);
+    /** Whether the file carries a block this file can read: one published before it does not. */
+    const has = (d) => !!(d && d.sponsor_comparison && d.sponsor_comparison.version === VERSION);
     const block = (d, measure, role) => d.sponsor_comparison.measures[measure][role];
 
-    /** What is wrong with the block as this file reads it, or null. No block is
-     *  not a problem: the file is then from before the engine wrote one. */
+    /** What is wrong with the block as this file reads it, or null. No block, or
+     *  one of another version, is not a problem: the view says it is not there. */
     function problem(d) {
+        if (!has(d)) return null;
         const c = d.sponsor_comparison;
-        if (c === undefined || c === null) return null;
         const num = (v) => typeof v === 'number' && Number.isFinite(v);
         const place = (i, names) => Number.isInteger(i) && i >= 0 && i < names.length;
         const difference = (x) => num(x.diff) && num(x.lo) && num(x.hi) && STATES.indexOf(x.status) >= 0;
@@ -73,6 +84,7 @@
             Array.isArray(m.sponsors) && m.sponsors.length > 0 && m.sponsors.every(sponsor) &&
             Array.isArray(m.areas) && m.areas.every((a) => Array.isArray(a) && place(a[0], d.primaries) && num(a[1]) && (a[2] === null || num(a[2]))) &&
             Array.isArray(m.areas_shown) && m.areas_shown.every((i) => m.areas.some((a) => a[0] === i)) &&
+            Array.isArray(m.scopes) && m.scopes.every((r) => Array.isArray(r) && num(r[1]) && (r[2] === null || num(r[2]))) &&
             Array.isArray(m.by_area) && m.by_area.every((r) => Array.isArray(r) && place(r[0], d.companies) && place(r[1], d.primaries) && num(r[2]) && (r[3] === null || num(r[3])));
         if (!num(c.min_cell) || !c.measures) return 'sponsor_comparison has no measures';
         for (const measure of Object.keys(MEASURES)) {
@@ -84,7 +96,7 @@
     }
 
     // ── The finding, in words ─────────────────────────────────────────────
-    const ADJUSTED = 'After also adjusting for trial phase, size, year and number of countries';
+    const ADJUSTED = 'After also adjusting for location, trial phase, size, year and number of countries';
 
     /** The direction the headline names: the more common one. A tie names both. */
     function direction(m) {
@@ -231,6 +243,14 @@
             'The dashboard filters do not change this view.';
     }
 
+    /** The average share by where the trials ran, for Methods: why the adjusted
+     *  difference can be smaller. '' when fewer than two groups have an average. */
+    function locationNote(d, measure, role) {
+        const means = block(d, measure, role).scopes.filter(([scope, , mean]) => SCOPES[scope] && mean !== null)
+            .map(([scope, , mean]) => `${percent(mean)} ${SCOPES[scope]}`);
+        return means.length < 2 ? '' : `The average share of ${MEASURES[measure].people} is ${list(means)}.`;
+    }
+
     // ── Area by area ──────────────────────────────────────────────────────
 
     /** The areas on show, the picked sponsors' figures in each, and where the
@@ -301,6 +321,6 @@
 
     return {
         MEASURES, has, problem, shortName, word, signed, interval, headline, lead,
-        sponsorTable, sponsorTablePhone, sponsorNote, areaTable, areaKey, sponsorsToPick, findSponsor
+        sponsorTable, sponsorTablePhone, sponsorNote, locationNote, areaTable, areaKey, sponsorsToPick, findSponsor
     };
 }));

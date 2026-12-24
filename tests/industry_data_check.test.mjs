@@ -106,7 +106,7 @@ const BROKEN = [
     ['cohort_n as text', replace({ cohort_n: '30229' }), /cohort_n/],
     // With other sponsors reads the comparison for each measure and role (industry_comparison.js):
     // the headline its tally, the tables each sponsor's and each area's figures.
-    ['a comparison without measures', replace({ sponsor_comparison: { version: 1, min_cell: 10 } }), /sponsor_comparison/],
+    ['a comparison without measures', replace({ sponsor_comparison: { version: 2, min_cell: 10 } }), /sponsor_comparison/],
     ['a comparison that lacks a measure', compared((m) => { delete m.female; }), /sponsor_comparison female/],
     ['a comparison that lacks a role', compared((m) => { delete m.hispanic_latino.lead; }), /sponsor_comparison hispanic_latino \(lead\)/],
     ['a comparison without its tally', compared((m) => { delete m.black_african_american.any.tally; }), /sponsor_comparison black_african_american \(any\)/],
@@ -115,6 +115,7 @@ const BROKEN = [
     ['a compared sponsor that is not in companies', compared((m) => { m.female.any.sponsors[0].sponsor = 'Nobody'; }), /sponsor_comparison female/],
     ['an area that is not in primaries', compared((m) => { m.female.any.areas[0][0] = 999; }), /sponsor_comparison female/],
     ['a share by area as text', compared((m) => { m.hispanic_latino.any.by_area[0][3] = '12.5'; }), /sponsor_comparison hispanic_latino/],
+    ['a comparison without its averages by location', compared((m) => { delete m.female.any.scopes; }), /sponsor_comparison female/],
     // The category chips map over these; the Sex tier builds a Set of this.
     ['race_categories as text', replace({ race_categories: 'white' }), /race_categories/],
     ['eth_categories as an object', replace({ eth_categories: { a: 1 } }), /eth_categories/],

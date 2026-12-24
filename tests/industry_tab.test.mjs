@@ -174,6 +174,8 @@ test('each view opens on its headline, before its first control, and no figure o
   assert.ok(section.indexOf('id="industry-view-question"') < section.indexOf('class="ind-controls"'), 'the controls come before the headline');
   const p = await industryPage();
   assert.match(p.text('industry-view-question'), /^Four of the ten largest sponsors enroll a smaller share of Black participants/);
+  // Methods carries the average by location, the reason the adjusted column can differ.
+  assert.match(p.text('industry-location-note'), /^The average share of Black participants is 15\.0% in trials run only in the United States, 9\.0% /);
   p.press('industry-role-toggle', 'irole', 'lead');
   assert.match(p.text('industry-view-question'), /^Four of the ten/);
   const changed = withComparison();
@@ -371,6 +373,10 @@ test('a file from before the engine compared sponsors opens on By condition, and
   // An old adjusted-differences link lands there too.
   const old = await industryPage({ data: withoutComparison(), hash: '#industry?view=forest' });
   assert.equal(old.state('industryView'), 'sponsors');
+  // A block of a version the page has no words for counts as none.
+  const other = withComparison();
+  other.sponsor_comparison.version = 1;
+  assert.equal((await industryPage({ data: other })).state('industryView'), 'heatmap');
 });
 
 test('a wide screen sets Black participants beside a second measure; a narrower one shows one at a time', async () => {

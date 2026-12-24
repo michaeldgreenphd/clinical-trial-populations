@@ -54,7 +54,7 @@ test('the headline counts the sponsors the engine calls lower or higher', () => 
 
 test('the line under it names the sponsors that keep the difference once adjusted', () => {
     const say = (list, adjusted) => C.lead(file((m) => { if (list) statuses(m[BLACK].any, list, adjusted); }), BLACK, 'any');
-    const also = 'After also adjusting for trial phase, size, year and number of countries';
+    const also = 'After also adjusting for location, trial phase, size, year and number of countries';
     assert.equal(say(), `${also}, two still do: Alpha and Beta & Sons.`);
     assert.equal(say(['lower', 'lower', 'unclear'], ['unclear', 'lower', 'unclear']), `${also}, one still does: Beta & Sons.`);
     assert.equal(say(['lower', 'lower', 'unclear'], ['higher', 'unclear', 'unclear']), `${also}, none of these differences is still clear.`,
@@ -210,12 +210,35 @@ test('a block the view could not read is a problem that says where', () => {
         'an adjusted difference without its interval': (m) => { m.female.any.sponsors[0].adjusted = { diff: 1, status: 'higher' }; },
         'an area that is not in primaries': (m) => { m.female.any.areas[0][0] = 9; },
         'an area on show without its average': (m) => { m.female.any.areas_shown = [2, 5]; },
-        'an average that is text': (m) => { m.female.any.by_area[0][3] = '8.0'; }
+        'an average that is text': (m) => { m.female.any.by_area[0][3] = '8.0'; },
+        'no averages by location': (m) => { delete m.female.any.scopes; }
     };
     for (const [what, change] of Object.entries(cases)) {
         assert.match(broken(change) || 'passed', /^sponsor_comparison (female|hispanic_latino) \((any|lead)\) is incomplete$/, what);
     }
     assert.match(broken((_, d) => { delete d.sponsor_comparison.measures; }), /no measures/);
+});
+
+test('Methods gives the average by where the trials ran, as the file has it', () => {
+    const d = file();
+    assert.equal(C.locationNote(d, BLACK, 'any'), 'The average share of Black participants is 15.0% in trials run only in the United States, ' +
+        '9.0% in trials run there and in other countries and 4.0% in trials run outside it.');
+    assert.match(C.locationNote(d, 'female', 'lead'), /^The average share of female participants is 49\.0% in trials run only in the United States/);
+    // A group with too few trials has no average, and is left out; one group alone says nothing.
+    const { scopes } = d.sponsor_comparison.measures[BLACK].any;
+    scopes[1][2] = null;
+    assert.equal(C.locationNote(d, BLACK, 'any'), 'The average share of Black participants is 15.0% in trials run only in the United States and 4.0% in trials run outside it.');
+    scopes[2][2] = null;
+    assert.equal(C.locationNote(d, BLACK, 'any'), '');
+});
+
+test('a block of another version is left unread, because the words under the headline may not fit it', () => {
+    // Version 1 did not hold the location fixed, and the page would say that it did.
+    for (const version of [1, 3, undefined, '2']) {
+        const d = file((_, whole) => { whole.sponsor_comparison.version = version; });
+        assert.equal(C.has(d), false, String(version));
+        assert.equal(C.problem(d), null, String(version));
+    }
 });
 
 // A color keeps one meaning on every tab, so each measure's class names a token.

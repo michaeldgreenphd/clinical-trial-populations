@@ -52,11 +52,12 @@ export function comparisonBlock(d) {
         return {
             n: 5000 - cut, mean: base + 0.4, tally, sponsors,
             areas: [[0, 2000 - cut, base + 1], [1, 1500 - cut, base - 1], [2, 40, null]], areas_shown: [0, 1, 2],
+            scopes: [['us_only', 2600 - cut, base + 5], ['us_and_other', 1400, base - 1], ['outside_us', 900, base - 6], ['none', 100, base]],
             // The first and third largest report in the first two areas, the second in one, and the fourth with too few trials.
             by_area: [[0, 0, 210, base - 2], [0, 1, 95, base + 3], [1, 0, 60, base + 2], [2, 0, 33, base], [2, 1, 21, base - 4], [3, 0, 6, null], [10, 1, 14, base + 5]]
         };
     };
-    return { version: 1, min_cell: 10, measures: Object.fromEntries(Object.entries(BASE).map(([m, base]) => [m, { any: role(base, 0), lead: role(base, 300) }])) };
+    return { version: 2, min_cell: 10, measures: Object.fromEntries(Object.entries(BASE).map(([m, base]) => [m, { any: role(base, 0), lead: role(base, 300) }])) };
 }
 /** A file as the engine writes it from now on, and as it wrote it before. */
 export const withComparison = (d = published) => ({ ...d, sponsor_comparison: comparisonBlock(d) });
