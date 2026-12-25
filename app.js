@@ -1485,15 +1485,23 @@ function demoRowsFromTotals(totals, colors) {
     });
 }
 
-// Opens the FAQ tab at one entry (the FDAAA footnotes link here).
+/**
+ * Open the FAQ at one question, or at the heading of a group of them, and put
+ * focus there. A pop-up that holds the link is closed first: it would stay on
+ * top of the answer.
+ */
 function openFaqEntry(id) {
-    const faq = document.querySelector('.tab[data-tab="faq"]');
-    if (faq && !faq.classList.contains('active')) faq.click();
-    const det = document.getElementById(id);
-    if (det) {
-        det.open = true;
-        setTimeout(() => det.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-    }
+    const tab = document.querySelector('.tab[data-tab="faq"]');
+    if (tab && !tab.classList.contains('active')) tab.click();
+    closeBreakdown();
+    const entry = document.getElementById(id);
+    if (!entry) return false;
+    if (entry.tagName === 'DETAILS') entry.open = true;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => {
+        entry.querySelector('summary, h3').focus({ preventScroll: true });
+        entry.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    }, 50);
     return false;
 }
 window.openFaqEntry = openFaqEntry;
@@ -3677,9 +3685,9 @@ function openerOf(active) {
 
 // Hide a pop-up and put focus back on what opened it: the same element, else
 // the same control in the redrawn Studies table, else the table itself. Each
-// must be on screen: a link in a pop-up can switch tabs while it stays open
-// (the sex/gender breakdown's Methods link opens the FAQ), and focus() on an
-// element in the hidden tab does nothing, leaving focus on the page. Then
+// must be on screen: a link in a pop-up can switch tabs before it closes
+// (openFaqEntry, from the sex/gender breakdown), and focus() on an element in
+// the hidden tab does nothing, leaving focus on the page. Then
 // focus goes to what names the tab now on screen (activeTabControl). Focus
 // that has already left the pop-up for another control stays where it is.
 function closeOverlay(id) {
@@ -12370,16 +12378,9 @@ function sgShowBreakdown(nctId, field) {
     drawOverlay('breakdown-overlay', html, false);
 }
 
-// Opens the FAQ entry "How are sex and gender counted?" and scrolls to it.
+// Opens the FAQ entry "How are sex and gender counted?".
 function sgOpenMethods() {
-    const faq = document.querySelector('.tab[data-tab="faq"]');
-    if (faq && !faq.classList.contains('active')) faq.click();
-    const det = document.getElementById('methods-sex-gender');
-    if (det) {
-        det.open = true;
-        setTimeout(() => det.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-    }
-    return false;
+    return openFaqEntry('methods-sex-gender');
 }
 window.sgOpenMethods = sgOpenMethods;
 

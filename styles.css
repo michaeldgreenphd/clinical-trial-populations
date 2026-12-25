@@ -2861,7 +2861,44 @@ footer p {
     color: var(--text-secondary);
 }
 
-/* FAQ Accordion Styles */
+/* FAQ: the groups at the left, their questions at the right. */
+.faq-columns { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 3.5rem; margin-top: 2.125rem; }
+.faq-jump p { margin-bottom: 0.375rem; font-size: var(--fs-small); color: var(--ink-muted); }
+.faq-jump ul { list-style: none; }
+.faq-jump li { border-bottom: 1px solid var(--rule-row); }
+.faq-jump a { display: block; padding: 0.5625rem 0; line-height: 1.4; color: var(--ink); text-decoration: none; }
+.faq-jump a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.faq-groups > section + section { margin-top: 2.5rem; }
+.faq-groups h3 { padding-bottom: 0.625rem; font-size: var(--fs-lead); line-height: 1.4; letter-spacing: 0; border-bottom: 1px solid var(--ink); }
+.faq-groups h3 small { margin-left: 0.5rem; font-weight: 400; color: var(--ink-muted); }
+.faq-groups .fold > summary { font-weight: 500; }
+.faq-jump a:focus-visible,
+.faq-groups h3:focus-visible,
+.faq-text a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+/* An answer: at most about 90 characters to the line. */
+.faq-text { max-width: 44rem; line-height: 1.5; color: var(--ink-2); }
+.faq-text > * + * { margin-top: 0.625rem; }
+.faq-text a { color: var(--primary-color); text-underline-offset: 2px; }
+.faq-text h4 { font-size: var(--fs-body); line-height: 1.4; letter-spacing: 0; color: var(--ink); }
+.faq-text > * + h4 { margin-top: 1rem; }
+.faq-text > h4 + p { margin-top: 0.125rem; }
+.faq-text > h4 + dl { margin-top: 0.375rem; }
+.faq-text ol { padding-left: 1.25rem; }
+.faq-text li + li { margin-top: 0.25rem; }
+.faq-rows { border-top: 1px solid var(--rule); }
+.faq-rows > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.25rem; padding: 0.5rem 0; border-bottom: 1px solid var(--rule-row); }
+.faq-rows dt { font-weight: 500; color: var(--ink); }
+@media (max-width: 56.25em) {
+    .faq-columns { grid-template-columns: minmax(0, 1fr); margin-top: 1.75rem; }
+    .faq-jump { display: none; }
+}
+@media (max-width: 45em) {
+    .faq-groups > section + section { margin-top: 2rem; }
+    .faq-rows > div { display: block; }
+}
+
+/* The questions at the foot of the Industry tab. */
 .faq-section {
     margin-bottom: 0;
     border-bottom: 1px solid var(--border-color);
@@ -2909,50 +2946,6 @@ footer p {
 
 .faq-answer {
     padding: 0 0.5rem 1.25rem 0.5rem;
-}
-
-.faq-mapping-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 1rem;
-    font-size: var(--fs-body);
-}
-
-/* Phone widths: the mapping table is wider than the viewport — scroll it
-   inside its own box instead of stretching the page. */
-@media (max-width: 640px) {
-    .faq-mapping-table {
-        display: block;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-    }
-}
-
-.faq-mapping-table th,
-.faq-mapping-table td {
-    padding: 0.75rem;
-    text-align: left;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.faq-mapping-table th {
-    background: var(--primary-color);
-    color: white;
-    font-weight: 600;
-}
-
-.faq-mapping-table tbody tr:hover {
-    background: #f9fafb;
-}
-
-.faq-mapping-table td:first-child {
-    width: 25%;
-    white-space: nowrap;
-}
-
-.faq-mapping-table td:last-child {
-    color: var(--text-secondary);
-    font-size: var(--fs-body);
 }
 
 /* Simplified condition dropdown styling */
