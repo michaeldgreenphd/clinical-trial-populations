@@ -1598,15 +1598,7 @@ const CHART_EVENT_LINES = {
     'ethnicity-reported-participants-chart': [{ x: '2017', label: '' }],
     'sex-reported-participants-chart':       [{ x: '2017', label: '' }],
     'gender-reported-participants-chart':    [{ x: '2017', label: '' }],
-    'sg-quality-year-chart':                 [{ x: '2017', label: '' }],
-    'ai-timeline-chart': [
-        { x: '2017', label: 'Digital Health Action Plan' },
-        { x: '2019', label: 'AI/ML SaMD framework' }
-    ],
-    'ai-nonk-chart': [
-        { x: '2017', label: 'Digital Health Action Plan' },
-        { x: '2019', label: 'AI/ML SaMD framework' }
-    ]
+    'sg-quality-year-chart':                 [{ x: '2017', label: '' }]
 };
 
 const civicEventLinesPlugin = {
@@ -9504,7 +9496,7 @@ async function aiDevicesSha256(bytes) {
 
 async function loadAIDevicesTab() {
     if (aiDevicesLoaded) {
-        // A return visit asks again for the unit cards' data if an earlier request failed.
+        // A return visit asks again for the build's counts if an earlier request failed.
         retryAIDeviceUnits();
         return;
     }
@@ -9535,8 +9527,8 @@ async function loadAIDevicesTab() {
         }
     }
 
-    const tbody = document.getElementById('ai-devices-tbody');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="8">Could not load AI devices data.</td></tr>';
+    const pane = document.getElementById('ai-devices-list-pane');
+    if (pane) pane.innerHTML = '<p class="tab-lead" role="status">FDA’s list did not load. Reload the page to try again.</p>';
 }
 
 function parseCSV(text) {
@@ -9583,85 +9575,14 @@ function parseCSV(text) {
     return rows;
 }
 
-// The header cards of the Device list pane.
-//
-// The list's 1,451 rows are not 1,451 devices: rows share submission numbers, and several
-// submissions can be one product line. When the device-linkage build is published
-// (data/devices/, read through device_links.js) the three counting units are shown side by
-// side with the engine's definitions. They are shown only when the build was made from this
-// very file: the sha256 of the CSV bytes drawn here must equal the build's
-// sources.inventory.sha256. An equal row count is not enough; the fallback CSV has as many rows
-// as the enriched one. When the build is absent, fails its contract, was made from another
-// file, or the match cannot be confirmed, the cards fall back to the one thing the CSV
-// supports: a count of rows on FDA's list. The pathway cards, the charts and the table always
-// count list rows, and say so.
-//
-// counts: { total, pathwayCounts, sha256 } from the CSV. units: { run, summary } from
-// DeviceLinks.loadHead, or null.
-function aiDevicesStatsHTML(counts, units) {
-    const { total, pathwayCounts } = counts;
-    const pctOf = n => total ? `${(n / total * 100).toFixed(1)}% of list rows` : '—';
-    const published = units && units.summary && units.summary.denominators && units.summary.denominators.source_rows
-        ? units.summary.denominators.source_rows.n : null;
-    const inventory = units && units.run && units.run.sources && units.run.sources.inventory;
-    const builtFrom = inventory && typeof inventory.sha256 === 'string' ? inventory.sha256.toLowerCase() : null;
-    const drawn = typeof counts.sha256 === 'string' ? counts.sha256.toLowerCase() : null;
-    const sameFile = Boolean(builtFrom && drawn && builtFrom === drawn);
-    const useUnits = Boolean(units && window.DeviceLinks && published === total && sameFile);
-    const unitCards = useUnits
-        ? window.DeviceLinks.unitCardsHTML(units.run, units.summary)
-        : `<div class="stat-card">
-                <h3>Rows on FDA's list</h3>
-                <p class="stat-value">${total.toLocaleString()}</p>
-                <p class="stat-sub">one row per line of FDA's list; rows can share a submission number, so this is not a count of devices</p>
-            </div>`;
-    let why = '';
-    if (units && window.DeviceLinks && !useUnits && published !== null) {
-        if (published !== total) {
-            why = `The study-link data was built from a list of ${Number(published).toLocaleString()} rows and this page's list has ${total.toLocaleString()}, so only the row count is shown.`;
-        } else if (builtFrom && drawn) {
-            why = 'The study-link data was built from a different copy of FDA\'s list than the one this page drew (the files\' checksums differ), so only the row count is shown.';
-        } else {
-            why = 'This page could not confirm that the study-link data was built from the list drawn here, so only the row count is shown.';
-        }
-    }
-    const mismatch = why ? `<p class="note ai-row-unit">${why}</p>` : '';
-    return `
-        <div class="stats-grid ai-unit-cards" style="margin-bottom: 1rem;">${unitCards}</div>
-        ${mismatch}
-        <div class="stats-grid" style="margin-bottom: 1.5rem;">
-            <div class="stat-card">
-                <h3>510(k) list rows</h3>
-                <p class="stat-value">${pathwayCounts['510(k)'].toLocaleString()}</p>
-                <p class="stat-sub">rows, not distinct clearances · ${pctOf(pathwayCounts['510(k)'])} — substantial equivalence to a predicate device</p>
-            </div>
-            <div class="stat-card">
-                <h3>De Novo list rows</h3>
-                <p class="stat-value">${pathwayCounts['De Novo'].toLocaleString()}</p>
-                <p class="stat-sub">rows, not distinct grants — novel devices with no predicate</p>
-            </div>
-            <div class="stat-card">
-                <h3>PMA list rows</h3>
-                <p class="stat-value">${pathwayCounts['PMA'].toLocaleString()}</p>
-                <p class="stat-sub">rows, not distinct approvals — full premarket approval on clinical evidence</p>
-            </div>
-        </div>
-    `;
-}
-
-let aiDevicesStatCounts = null;   // { total, pathwayCounts } of the CSV drawn
 let aiDeviceUnits = null;         // { run, summary } once the device-linkage build is read and checked
 
-function renderAIDevicesStats() {
-    const statsEl = document.getElementById('ai-devices-stats');
-    if (statsEl && aiDevicesStatCounts) statsEl.innerHTML = aiDevicesStatsHTML(aiDevicesStatCounts, aiDeviceUnits);
-}
-
-// Reads data/devices/run.json and summary.json for the unit cards. A missing folder, a failed
-// request or a failed contract leaves the cards on the CSV's row count; nothing else in the
-// pane depends on it. It is asked again on a return to the tab and on every pane switch while
-// the cards lack it (retryAIDeviceUnits); DeviceLinks.loadHead keeps a successful load, so once
-// the evidence pane has read the files this makes no new request.
+// Reads data/devices/run.json and summary.json, which hold the numbers of submissions and product
+// families the Device list pane names. A missing folder, a failed request or a failed contract
+// leaves that pane with its count of entries; nothing else in it depends on them. They are asked
+// for again on a return to the tab and on every pane switch while they are lacking
+// (retryAIDeviceUnits); DeviceLinks.loadHead keeps a successful load, so once the Study links
+// pane has read the files this makes no new request.
 async function loadAIDeviceUnits() {
     if (!window.DeviceLinks || aiDeviceUnits) return;
     try {
@@ -9669,484 +9590,50 @@ async function loadAIDeviceUnits() {
         aiDeviceUnits = { run: head.run, summary: head.summary };
     } catch (e) {
         aiDeviceUnits = null;
-        console.warn('Device-linkage data not used for the unit cards:', e.message);
+        console.warn('Device-linkage data not used for the device list:', e.message);
     }
-    renderAIDevicesStats();
+    if (window.DeviceList) window.DeviceList.setUnits(aiDeviceUnits);
 }
 
 function retryAIDeviceUnits() {
-    if (aiDevicesStatCounts && !aiDeviceUnits) loadAIDeviceUnits();
+    if (aiDevicesLoaded && !aiDeviceUnits) loadAIDeviceUnits();
 }
 
-// The AI Devices tab's two panes: FDA's list as published (the pane already in the tab) and the
-// study links and evidence (device_links.js, a separate artifact family under data/devices/
-// with its own build). The list pane is the default and is left as it was drawn.
+// The AI Devices tab's two panes: FDA's list as published (device_list.js) and the study links
+// (device_links.js, a separate artifact family under data/devices/ with its own build). The list
+// is the default and is left as it was drawn.
 let aiDevicesPane = 'list';
 // pane: 'links', 'list', or null to keep the pane last open.
 function setAIDevicesPane(pane) {
     if (pane) aiDevicesPane = pane === 'links' ? 'links' : 'list';
-    const list = document.getElementById('ai-devices-list-pane');
     const links = document.getElementById('ai-devices-links-pane');
-    if (!list || !links) return;
-    list.hidden = aiDevicesPane !== 'list';
-    links.hidden = aiDevicesPane !== 'links';
-    document.querySelectorAll('#ai-devices-pane-switch .view-btn').forEach(b => {
-        const on = b.dataset.dpane === aiDevicesPane;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (!links) return;
+    for (const name of ['list', 'links']) {
+        for (const part of ['pane', 'meta']) {
+            const el = document.getElementById(`ai-devices-${name}-${part}`);
+            if (el) el.hidden = aiDevicesPane !== name;
+        }
+    }
+    document.querySelectorAll('#ai-devices-pane-switch [data-dpane]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.dpane === aiDevicesPane));
     });
     retryAIDeviceUnits();
     if (aiDevicesPane !== 'links') return;
-    if (window.DeviceLinks) window.DeviceLinks.open(links, { fetchJSON: outcomesFetchJSON });
-    else links.innerHTML = '<p class="note">The study links view did not load (device_links.js).</p>';
+    if (window.DeviceLinks) {
+        window.DeviceLinks.open(links, { fetchJSON: outcomesFetchJSON, meta: document.getElementById('ai-devices-links-meta'), listSha256: aiDevicesSourceSha256 });
+    }
+    else links.innerHTML = '<p class="tab-lead" role="status">The study links view did not load (device_links.js).</p>';
 }
 
 function renderAIDevicesTab() {
-    if (!aiDevicesData) return;
-
-    // Stats: the marketing-authorization pathways are the headline. 510(k)
-    // clearance rides substantial equivalence to a predicate; De Novo and PMA
-    // are where novel evidence gets reviewed — a split that frames how much
-    // clinical scrutiny this young category actually receives.
-    const panelCounts = {};
-    const yearCounts = {};
-    const pathwayCounts = { '510(k)': 0, 'De Novo': 0, 'PMA': 0, 'Other': 0 };
-    aiDevicesData.forEach(d => {
-        const panel = d['Panel (Lead)'] || 'Unknown';
-        panelCounts[panel] = (panelCounts[panel] || 0) + 1;
-        pathwayCounts[aiPathwayOf(d['Submission Number'])] += 1;
-
-        const date = d['Date of Final Decision'];
-        if (date) {
-            let year = date.split('/')[2];
-            if (year && year.length === 2) {
-                year = (parseInt(year) >= 90 ? '19' : '20') + year;
-            }
-            if (year) yearCounts[year] = (yearCounts[year] || 0) + 1;
-        }
-    });
-
-    aiDevicesStatCounts = { total: aiDevicesData.length, pathwayCounts, sha256: aiDevicesSourceSha256 };
-    renderAIDevicesStats();
+    const pane = document.getElementById('ai-devices-list-pane');
+    if (!pane || !aiDevicesData) return;
+    if (!window.DeviceList) {
+        pane.innerHTML = '<p class="tab-lead" role="status">The device list view did not load (device_list.js).</p>';
+        return;
+    }
+    window.DeviceList.open(pane, { rows: aiDevicesData, sha256: aiDevicesSourceSha256, meta: document.getElementById('ai-devices-list-meta') });
     loadAIDeviceUnits();
-
-    // Panel bar chart
-    renderAIPanelChart(panelCounts);
-
-    // Timeline chart, stacked by authorization pathway, plus the De Novo/PMA
-    // detail chart (invisible slivers at the main chart's 510(k) scale).
-    renderAITimelineChart();
-    renderAINonKChart();
-
-    // Initialize table with pagination
-    aiDevicesFiltered = aiDevicesData;
-    aiDevicesPage = 0;
-    applyAIDevicesView();
-
-    // Search + pathway filter compose; both funnel through one recompute.
-    const searchEl = document.getElementById('ai-device-search');
-    if (searchEl) {
-        searchEl.addEventListener('input', applyAIDevicesFilters);
-    }
-    const pathwayBox = document.getElementById('ai-pathway-filter');
-    if (pathwayBox && !pathwayBox.dataset.wired) {
-        pathwayBox.dataset.wired = '1';
-        pathwayBox.querySelectorAll('.view-btn').forEach(btn => btn.addEventListener('click', () => {
-            pathwayBox.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            aiDevicesPathway = btn.dataset.pathway;
-            applyAIDevicesFilters();
-        }));
-    }
-
-    wireRowsControl('ai-devices-rows', n => {
-        aiDevicesPageSize = n;
-        aiDevicesPage = 0;
-        applyAIDevicesView();
-    });
-
-    // Delegated more/less toggle for truncated device names (rows re-render
-    // on every page/filter change, so the listener lives on the tbody).
-    const devTbody = document.getElementById('ai-devices-tbody');
-    if (devTbody && !devTbody.dataset.moreWired) {
-        devTbody.dataset.moreWired = '1';
-        devTbody.addEventListener('click', e => {
-            const btn = e.target.closest('.device-more');
-            if (!btn) return;
-            const cell = btn.closest('td');
-            const shortEl = cell.querySelector('.device-short');
-            const fullEl = cell.querySelector('.device-full');
-            const expanded = fullEl.style.display !== 'none';
-            fullEl.style.display = expanded ? 'none' : '';
-            shortEl.style.display = expanded ? '' : 'none';
-            btn.textContent = expanded ? 'more' : 'less';
-            btn.setAttribute('aria-expanded', String(!expanded));
-        });
-    }
-
-    // Date sort toggle
-    const dateHeader = document.getElementById('ai-date-header');
-    if (dateHeader) {
-        dateHeader.addEventListener('click', () => {
-            if (aiDevicesSortDir === null) aiDevicesSortDir = 'desc';
-            else if (aiDevicesSortDir === 'desc') aiDevicesSortDir = 'asc';
-            else aiDevicesSortDir = null;
-            aiDevicesPage = 0;
-            applyAIDevicesView();
-        });
-    }
-}
-
-// Long marketed-device names (some list every model variant) collapse to
-// their first words with a more/less toggle so the column stays narrow.
-function deviceNameCell(name) {
-    const words = name.split(/\s+/);
-    if (words.length <= 6 && name.length <= 60) return escapeHtml(name);
-    let short = words.slice(0, 6).join(' ');
-    if (short.length > 60) short = short.slice(0, 57).replace(/\s+\S*$/, '');
-    return `<span class="device-short">${escapeHtml(short)}&hellip;</span>`
-        + `<span class="device-full" style="display:none">${escapeHtml(name)}</span> `
-        + `<button type="button" class="device-more" aria-expanded="false">more</button>`;
-}
-
-// Premarket pathway from the submission-number prefix: K = 510(k) clearance,
-// DEN = De Novo grant, P = PMA approval.
-const AI_PATHWAY_COLORS = { '510(k)': '#4A7BA6', 'De Novo': '#52b788', 'PMA': '#C26C8E', 'Other': '#9aa5a0' };
-
-function aiPathwayOf(submissionNumber) {
-    const sn = (submissionNumber || '').trim().toUpperCase();
-    if (sn.startsWith('DEN')) return 'De Novo';
-    if (sn.startsWith('P')) return 'PMA';
-    if (sn.startsWith('K')) return '510(k)';
-    return 'Other';
-}
-
-function getFDAUrl(submissionNumber) {
-    if (!submissionNumber) return null;
-    const sn = submissionNumber.trim().toUpperCase();
-    if (sn.startsWith('DEN')) {
-        return `https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/denovo.cfm?id=${encodeURIComponent(submissionNumber)}`;
-    }
-    if (sn.startsWith('P')) {
-        return `https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id=${encodeURIComponent(submissionNumber)}`;
-    }
-    if (sn.startsWith('K')) {
-        return `https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfPMN/pmn.cfm?ID=${encodeURIComponent(submissionNumber)}`;
-    }
-    // Unknown prefix — no valid link
-    return null;
-}
-
-// AI Devices table state
-let aiDevicesFiltered = [];
-let aiDevicesPage = 0;
-let aiDevicesSortDir = null; // null, 'asc', 'desc'
-let aiDevicesPathway = 'all'; // 'all' | '510(k)' | 'De Novo' | 'PMA'
-
-// Recompute the table's working set from the search box + pathway filter.
-function applyAIDevicesFilters() {
-    if (!aiDevicesData) return;
-    const q = (document.getElementById('ai-device-search')?.value || '').toLowerCase();
-    aiDevicesFiltered = aiDevicesData.filter(d =>
-        (aiDevicesPathway === 'all' || aiPathwayOf(d['Submission Number']) === aiDevicesPathway) &&
-        (!q || Object.values(d).some(v => v.toLowerCase().includes(q))));
-    aiDevicesPage = 0;
-    applyAIDevicesView();
-}
-let aiDevicesPageSize = 15;  // rows per page (15 default, selectable 25/50)
-
-function applyAIDevicesView() {
-    const tbody = document.getElementById('ai-devices-tbody');
-    const countSpan = document.getElementById('ai-device-count');
-    const paginationEl = document.getElementById('ai-devices-pagination');
-    if (!tbody) return;
-
-    let viewData = [...aiDevicesFiltered];
-
-    // Sort by date if active
-    if (aiDevicesSortDir) {
-        viewData.sort((a, b) => {
-            const da = parseAIDate(a['Date of Final Decision']);
-            const db = parseAIDate(b['Date of Final Decision']);
-            return aiDevicesSortDir === 'asc' ? da - db : db - da;
-        });
-    }
-
-    const totalCount = viewData.length;
-    const totalPages = Math.max(1, Math.ceil(totalCount / aiDevicesPageSize));
-    aiDevicesPage = Math.max(0, Math.min(aiDevicesPage, totalPages - 1));
-    const start = aiDevicesPage * aiDevicesPageSize;
-    const pageData = viewData.slice(start, start + aiDevicesPageSize);
-
-    if (countSpan) {
-        countSpan.textContent = `Showing ${start + 1}–${Math.min(start + aiDevicesPageSize, totalCount)} of ${totalCount}`;
-    }
-
-    tbody.innerHTML = pageData.map(d => {
-        const subNum = d['Submission Number'] || '';
-        const fdaUrl = getFDAUrl(subNum);
-        const subCell = fdaUrl
-            ? `<a href="${fdaUrl}" target="_blank" rel="noopener" class="fda-link" title="View the FDA premarket record">${escapeHtml(subNum)}</a>`
-            : escapeHtml(subNum);
-        const pathway = aiPathwayOf(subNum);
-        const pathwayCell = `<span class="ai-pathway" style="color:${AI_PATHWAY_COLORS[pathway]}">${escapeHtml(pathway)}</span>`;
-
-        // Summary Document badge. "PDF Available" requires a cached local copy
-        // (local_pdf_path !== "Not Found"); the badge then links out to the
-        // upstream pdf_url for one-click access. Falls back to "Unavailable"
-        // when either the enriched CSV is not present or the PDF wasn't found.
-        const pdfUrl = d['pdf_url'];
-        const localPath = d['local_pdf_path'];
-        const hasLocalPdf = localPath && localPath !== 'Not Found';
-        const hasPdfUrl = pdfUrl && pdfUrl !== 'Not Found';
-        let pdfCell;
-        if (hasLocalPdf && hasPdfUrl) {
-            pdfCell = `<a href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener" class="pdf-badge pdf-badge-available" title="Open FDA summary PDF">PDF Available</a>`;
-        } else {
-            pdfCell = `<span class="pdf-badge pdf-badge-unavailable" title="Summary PDF has not been cached locally">Unavailable</span>`;
-        }
-
-        return `<tr>
-            <td>${escapeHtml(d['Date of Final Decision'] || '')}</td>
-            <td>${subCell}</td>
-            <td>${pathwayCell}</td>
-            <td class="device-cell">${deviceNameCell(d['Device'] || '')}</td>
-            <td>${escapeHtml(d['Company'] || '')}</td>
-            <td>${escapeHtml(d['Panel (Lead)'] || '')}</td>
-            <td>${escapeHtml(d['Primary Product Code'] || d['Product Code'] || '')}</td>
-            <td>${pdfCell}</td>
-        </tr>`;
-    }).join('');
-
-    // Render pagination
-    if (paginationEl) {
-        if (totalPages <= 1) {
-            paginationEl.innerHTML = '';
-        } else {
-            let phtml = `<button class="page-btn" ${aiDevicesPage === 0 ? 'disabled' : ''} onclick="aiDevicesGoPage(${aiDevicesPage - 1})">&#8592; Previous</button>`;
-            // Show up to 7 page numbers
-            const maxButtons = 7;
-            let startPage = Math.max(0, aiDevicesPage - Math.floor(maxButtons / 2));
-            let endPage = Math.min(totalPages, startPage + maxButtons);
-            if (endPage - startPage < maxButtons) startPage = Math.max(0, endPage - maxButtons);
-            for (let i = startPage; i < endPage; i++) {
-                phtml += `<button class="page-btn ${i === aiDevicesPage ? 'active' : ''}" onclick="aiDevicesGoPage(${i})">${i + 1}</button>`;
-            }
-            phtml += `<button class="page-btn" ${aiDevicesPage >= totalPages - 1 ? 'disabled' : ''} onclick="aiDevicesGoPage(${aiDevicesPage + 1})">Next &#8594;</button>`;
-            paginationEl.innerHTML = phtml;
-        }
-    }
-
-    // Update sort arrow
-    const header = document.getElementById('ai-date-header');
-    if (header) {
-        const arrow = header.querySelector('.sort-arrow');
-        if (arrow) arrow.textContent = aiDevicesSortDir === 'asc' ? ' ▲' : aiDevicesSortDir === 'desc' ? ' ▼' : '';
-    }
-}
-
-function parseAIDate(dateStr) {
-    if (!dateStr) return 0;
-    const parts = dateStr.split('/');
-    if (parts.length === 3) {
-        let year = parts[2];
-        if (year.length === 2) year = (parseInt(year) >= 90 ? '19' : '20') + year;
-        return new Date(year, parseInt(parts[0]) - 1, parseInt(parts[1])).getTime();
-    }
-    return 0;
-}
-
-function aiDevicesGoPage(page) {
-    aiDevicesPage = page;
-    applyAIDevicesView();
-}
-window.aiDevicesGoPage = aiDevicesGoPage;
-
-function renderAIPanelChart(panelCounts) {
-    const ctx = document.getElementById('ai-panel-chart');
-    if (!ctx) return;
-
-    const sorted = Object.entries(panelCounts).sort((a, b) => b[1] - a[1]);
-
-    // Radiology holds 1,104 devices and the smallest panels hold one. Against
-    // a linear axis scaled to 1,104 everything below ten is a hairline, so the
-    // tail is combined into a single labelled row rather than a stack of bars
-    // nobody can see, and every bar carries its own count — which is what
-    // makes a one-pixel bar still readable.
-    const TAIL_BELOW = 10;
-    const head = sorted.filter(([, v]) => v >= TAIL_BELOW);
-    const tail = sorted.filter(([, v]) => v < TAIL_BELOW);
-    const tailTotal = tail.reduce((a, [, v]) => a + v, 0);
-
-    const labels = head.map(e => e[0]);
-    const values = head.map(e => e[1]);
-    const colors = head.map(() => RACE_RAMP[1]);
-    if (tail.length) {
-        labels.push(`${tail.length} panels under ${TAIL_BELOW}`);
-        values.push(tailTotal);
-        colors.push(RACE_RAMP[4]);
-    }
-    const tailNames = tail.map(([k, v]) => `${k} (${v})`).join(', ');
-
-    if (charts.aiPanel) charts.aiPanel.destroy();
-    charts.aiPanel = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels,
-            datasets: [{
-                label: 'List rows',
-                data: values,
-                backgroundColor: colors,
-                borderRadius: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            aspectRatio: CHART_ASPECT_RATIO,
-            indexAxis: 'y',
-            // Room at the right for the value that sits past the bar end.
-            layout: { padding: { right: 40 } },
-            scales: {
-                x: { beginAtZero: true, title: { display: true, text: 'Number of list rows' } },
-                // Chart.js gives the panel names at most a share of the
-                // chart's width; in a narrow window a long one ("Gastro-
-                // enterology-Urology") ran off the left edge. There they
-                // break at a hyphen or space onto two lines.
-                y: {
-                    ticks: {
-                        callback(value) {
-                            const text = String(this.getLabelForValue(value));
-                            if (this.chart.width >= 520 || text.length <= 16) return text;
-                            const cut = Math.max(text.lastIndexOf('-', 16), text.lastIndexOf(' ', 16));
-                            return cut > 0 ? [text.slice(0, cut + (text[cut] === '-' ? 1 : 0)), text.slice(cut + 1)] : text;
-                        }
-                    }
-                }
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: c => c.dataIndex === labels.length - 1 && tail.length
-                            ? ` ${c.parsed.x} list rows across ${tailNames}`
-                            : ` ${c.parsed.x.toLocaleString()} list rows`
-                    }
-                },
-                datalabels: {
-                    display: true,
-                    anchor: 'end',
-                    align: 'end',
-                    offset: 4,
-                    clamp: true,
-                    color: '#495057',
-                    font: { size: 14, weight: '500' },
-                    formatter: v => v.toLocaleString()
-                }
-            }
-        },
-        plugins: [ChartDataLabels]
-    });
-}
-
-function renderAITimelineChart() {
-    const ctx = document.getElementById('ai-timeline-chart');
-    if (!ctx || !aiDevicesData) return;
-
-    // Stacked by premarket pathway on a continuous year axis (empty years
-    // render as gaps rather than being skipped, so the pre-2016 quiet and the
-    // recent surge read at true scale).
-    const byYearPathway = {};
-    let minYear = Infinity, maxYear = -Infinity;
-    aiDevicesData.forEach(d => {
-        const t = parseAIDate(d['Date of Final Decision']);
-        if (!t) return;
-        const y = new Date(t).getFullYear();
-        minYear = Math.min(minYear, y); maxYear = Math.max(maxYear, y);
-        const bucket = byYearPathway[y] = byYearPathway[y] || {};
-        const p = aiPathwayOf(d['Submission Number']);
-        bucket[p] = (bucket[p] || 0) + 1;
-    });
-    if (!isFinite(minYear)) return;
-    const years = [];
-    for (let y = minYear; y <= maxYear; y++) years.push(String(y));
-
-    const pathways = ['510(k)', 'De Novo', 'PMA'];
-    const datasets = pathways.map(p => ({
-        label: p,
-        data: years.map(y => (byYearPathway[y] && byYearPathway[y][p]) || 0),
-        backgroundColor: AI_PATHWAY_COLORS[p]
-    }));
-
-    if (charts.aiTimeline) charts.aiTimeline.destroy();
-    charts.aiTimeline = new Chart(ctx, {
-        type: 'bar',
-        data: { labels: years, datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            aspectRatio: CHART_ASPECT_RATIO,
-            scales: {
-                y: { stacked: true, beginAtZero: true, title: { display: true, text: 'Number of list rows', short: 'List rows' } },
-                x: { stacked: true, title: { display: true, text: 'Year of Final Decision' } }
-            },
-            plugins: {
-                legend: { position: CHART_LEGEND_POSITION, labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
-                tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y} list ${c.parsed.y === 1 ? 'row' : 'rows'}` } },
-                datalabels: { display: false }
-            }
-        }
-    });
-}
-
-// The De Novo + PMA detail: at the main timeline's 510(k) scale these two
-// pathways are invisible slivers, so they get their own chart at their own
-// scale — the slice that carried novel-device or full clinical review.
-function renderAINonKChart() {
-    const ctx = document.getElementById('ai-nonk-chart');
-    if (!ctx || !aiDevicesData) return;
-
-    const byYear = {};
-    let minYear = Infinity, maxYear = -Infinity;
-    aiDevicesData.forEach(d => {
-        const p = aiPathwayOf(d['Submission Number']);
-        if (p !== 'De Novo' && p !== 'PMA') return;
-        const t = parseAIDate(d['Date of Final Decision']);
-        if (!t) return;
-        const y = new Date(t).getFullYear();
-        minYear = Math.min(minYear, y); maxYear = Math.max(maxYear, y);
-        const bucket = byYear[y] = byYear[y] || {};
-        bucket[p] = (bucket[p] || 0) + 1;
-    });
-    if (!isFinite(minYear)) return;
-    const years = [];
-    for (let y = minYear; y <= maxYear; y++) years.push(String(y));
-
-    const datasets = ['De Novo', 'PMA'].map(p => ({
-        label: p,
-        data: years.map(y => (byYear[y] && byYear[y][p]) || 0),
-        backgroundColor: AI_PATHWAY_COLORS[p]
-    }));
-
-    if (charts.aiNonK) charts.aiNonK.destroy();
-    charts.aiNonK = new Chart(ctx, {
-        type: 'bar',
-        data: { labels: years, datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            aspectRatio: CHART_ASPECT_RATIO,
-            scales: {
-                y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Number of list rows', short: 'List rows' } },
-                x: { stacked: true, title: { display: true, text: 'Year of Final Decision' } }
-            },
-            plugins: {
-                legend: { position: CHART_LEGEND_POSITION, labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
-                tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y} list ${c.parsed.y === 1 ? 'row' : 'rows'}` } },
-                datalabels: { display: false }
-            }
-        }
-    });
 }
 
 // ---------------------------------------------------------------------------
@@ -14112,7 +13599,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#geography-pane-switch [data-gpane]').forEach(b => b.addEventListener('click', () => {
         setGeographyPane(b.dataset.gpane);
     }));
-    document.querySelectorAll('#ai-devices-pane-switch .view-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#ai-devices-pane-switch [data-dpane]').forEach(b => b.addEventListener('click', () => {
         setAIDevicesPane(b.dataset.dpane);
     }));
     // ── Industry sponsors ──
