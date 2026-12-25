@@ -24,6 +24,9 @@ const lineAt = (sig) => {
     assert.ok(at >= 0, `app.js lost ${sig}`);
     return app.slice(at, app.indexOf('\n', at) + 1);
 };
+// What a year chart's config is made with: the colors, the font and the year labels.
+const CONFIG_SOURCE = chartColorSource(app) + lineAt('const DEMO_FONT =') + fnAt('function yearTick(value, index, ticks)')
+    + fnAt('function demoConfig(config, spec = {})');
 
 function harness() {
     const context = vm.createContext({
@@ -76,8 +79,7 @@ test('a single series named by its end label keeps a legend on a narrow panel', 
         const context = vm.createContext({
             demoNarrow: () => narrow, demoPattern: () => '#000', demoCompact: (v) => String(v), demoInkPlugin: {},
         });
-        vm.runInContext(chartColorSource(app) + lineAt('const DEMO_FONT =')
-            + fnAt('function demoConfig(config, spec = {})'), context);
+        vm.runInContext(CONFIG_SOURCE, context);
         context.cfg = { type: 'line', data: { datasets: Array.from({ length: n }, (_, i) => ({ label: 'S' + i, data: [1, 2] })) }, options: {} };
         context.spec = spec;
         return vm.runInContext('demoConfig(cfg, spec).options.plugins.legend.display', context);
@@ -169,7 +171,7 @@ test('on a narrow panel a line is named by a piece of that line', () => {
         demoNarrow: () => true, demoPattern: () => '#000', demoCompact: (v) => String(v), demoInkPlugin: {},
         Chart: { defaults: { plugins: { legend: { labels: { generateLabels: (chart) => chart.data.datasets.map((d, i) => ({ text: d.label, datasetIndex: i, strokeStyle: 'the point\'s white edge' })) } } } } },
     });
-    vm.runInContext(chartColorSource(app) + lineAt('const DEMO_FONT =') + fnAt('function demoConfig(config, spec = {})'), context);
+    vm.runInContext(CONFIG_SOURCE, context);
     context.cfg = { type: 'line', data: { datasets: [{ label: 'White', data: [1, 2] }, { label: 'Asian', data: [1, 2] }] }, options: {} };
     context.chart = { data: context.cfg.data };
     const labels = vm.runInContext("demoConfig(cfg, { endLabels: true, colors: { White: '#0B5137', Asian: '#43A57D' }, dashes: { Asian: [2, 3] } }).options.plugins.legend.labels", context);
@@ -186,7 +188,7 @@ test('a stacked chart leaves room for its names and says whether it counts its z
         demoNarrow: () => false, demoPattern: () => '#000', demoCompact: (v) => String(v), demoInkPlugin: {},
         document: { createElement: () => ({ getContext: () => ({ measureText: (t) => ({ width: 8 * t.length }) }) }) },
     });
-    vm.runInContext(chartColorSource(app) + lineAt('const DEMO_FONT =') + fnAt('function demoConfig(config, spec = {})'), context);
+    vm.runInContext(CONFIG_SOURCE, context);
     const made = (spec) => {
         context.cfg = { type: 'bar', data: { datasets: [{ label: 'Reported', data: [1] }, { label: 'Not reported', data: [0] }] }, options: {} };
         context.spec = { endLabels: true, format: (v) => `${v}%`, ...spec };
@@ -196,6 +198,132 @@ test('a stacked chart leaves room for its names and says whether it counts its z
     assert.ok(made({}).layout.padding.right >= 8 * 'Not reported 100%'.length + 28, 'the longest name does not fit beside the bars');
     assert.ok(made({}).layout.padding.top >= 24, 'the year does not fit above the names');
     assert.deepEqual([made({}).plugins.demoInk.zeros, made({ endZeros: true }).plugins.demoInk.zeros], [false, true]);
+});
+
+// The labels under an axis of these years, `width` pixels wide.
+function yearLabels(years, width) {
+    const context = vm.createContext({});
+    vm.runInContext(fnAt('function yearTick(value, index, ticks)'), context);
+    const axis = { width, getLabels: () => years, getLabelForValue: (value) => years[value] };
+    return years.map((_, value) => value).map((value, i, all) => context.yearTick.call(axis, value, i, all.map((v) => ({ value: v })))).filter((label) => label !== null);
+}
+const ALL_YEARS = Array.from({ length: 18 }, (_, i) => String(2009 + i));   // 2009 to 2026
+
+test('the years under a chart are evenly spaced, and name 2017 and the last one', () => {
+    // The widths are those of the axes at 1240px and 320px: the Overview,
+    // bars with names beside them, and a phone.
+    const wide = ['2009', '2011', '2013', '2015', '2017', '2019', '2021', '2023', '2026'];
+    assert.deepEqual(yearLabels(ALL_YEARS, 909), wide);
+    assert.deepEqual(yearLabels(ALL_YEARS, 456), wide);
+    assert.deepEqual(yearLabels(ALL_YEARS, 221), ['2009', '2013', '2017', '2021', '2026']);
+    assert.deepEqual(yearLabels(ALL_YEARS, 192), ['2009', '2017', '2026']);
+    // Without 2017 they are counted from the last year.
+    assert.deepEqual(yearLabels(ALL_YEARS.slice(0, 8), 260), ['2010', '2012', '2014', '2016']);
+    assert.deepEqual(yearLabels(['2010', '2011', '2012', '2013', '2014', '2015', '2016'], 260), ['2010', '2012', '2014', '2016']);
+    assert.deepEqual(yearLabels(['2019', '2020', '2021'], 400), ['2019', '2020', '2021']);
+    assert.deepEqual(yearLabels(['2024'], 400), ['2024']);
+    // A selection can have no trial in some years: the labels keep their distance.
+    assert.deepEqual(yearLabels(['2010', '2011', '2012', '2014', '2016', '2017', '2018', '2019', '2021', '2022', '2023', '2024', '2026'], 456),
+        ['2011', '2014', '2017', '2019', '2022', '2026']);
+    // Any width and any years: at most ten labels, none over another (a year
+    // is 39px wide at 16px), the last year always, 2017 unless it stands
+    // right before the last.
+    for (let width = 160; width <= 1300; width += 19) {
+        for (let from = 0; from < ALL_YEARS.length; from++) for (let to = from + 1; to <= ALL_YEARS.length; to++) {
+            const years = ALL_YEARS.slice(from, to), labels = yearLabels(years, width), at = labels.map((l) => years.indexOf(l));
+            const say = `${years[0]} to ${years.at(-1)} at ${width}px: ${labels.join(' ')}`;
+            assert.equal(labels.at(-1), years.at(-1), say);
+            assert.ok(labels.length <= 10, say);
+            const gaps = at.slice(1).map((x, i) => x - at[i]);
+            assert.ok(gaps.every((gap) => gap * width / years.length >= 40), say);
+            assert.equal(new Set(gaps.slice(0, -1)).size <= 1, true, say);
+            const rule = years.indexOf('2017');
+            if (rule >= 0 && (years.length - 1 - rule) >= 8) assert.ok(labels.includes('2017'), say);
+        }
+    }
+});
+
+// The axes and bars demoConfig makes of a chart.
+function made(config, spec = {}) {
+    const context = vm.createContext({
+        demoNarrow: () => false, demoPattern: (canvas, kind) => `a pattern of ${kind}`, demoCompact: (v) => String(v), demoInkPlugin: {},
+    });
+    vm.runInContext(CONFIG_SOURCE, context);
+    context.cfg = { type: 'bar', options: {}, ...config };
+    context.spec = spec;
+    return { config: vm.runInContext('demoConfig(cfg, spec)', context), ink: vm.runInContext('CHART_INK', context), yearTick: context.yearTick };
+}
+
+test('a year chart has a strong base line, few grid lines and no parts of a trial on its axis', () => {
+    const y = (scale) => made({ data: { labels: ['2025', '2026'], datasets: [{ label: 'Trials', data: [1, 1] }] }, options: { scales: { y: scale } } }).config.options.scales.y;
+    const { ink } = made({ data: { labels: [], datasets: [] } });
+    const line = y({}).grid.color;
+    assert.deepEqual([0, 25, 100].map((value) => line({ tick: { value } })), [ink.ruleStrong, ink.rule, ink.rule]);
+    assert.notEqual(ink.ruleStrong, ink.rule);
+    // "0.2 trials" was on the axis of a selection with one trial a year
+    assert.deepEqual([y({ beginAtZero: true }).ticks.maxTicksLimit, y({ beginAtZero: true }).ticks.precision], [7, 0]);
+    // quarters of 100%, unless the chart gives its own step
+    assert.equal(y({ max: 100 }).ticks.stepSize, 25);
+    assert.equal(y({ max: 100, ticks: { stepSize: 50 } }).ticks.stepSize, 50);
+    const zoomed = y({ max: 1.5, ticks: { stepSize: 0.5 } }).ticks;
+    assert.deepEqual([zoomed.stepSize, zoomed.precision], [0.5, undefined], 'a zoomed axis lost its step');
+});
+
+test('yearTick labels an axis of years, and Chart.js any other', () => {
+    const x = (labels) => made({ data: { labels, datasets: [{ label: 'Trials', data: labels.map(() => 1) }] } });
+    const years = x(['2025', '2026']);
+    assert.equal(years.config.options.scales.x.ticks.callback, years.yearTick);
+    assert.equal(years.config.options.scales.x.ticks.autoSkip, false, 'Chart.js drops labels yearTick chose');
+    assert.equal(x(['Phase 1', 'Phase 2']).config.options.scales.x.ticks.callback, undefined);
+});
+
+test('bars stand close together, and a hatched one has an outline', () => {
+    const data = { labels: ['2025', '2026'], datasets: [{ label: 'White', data: [60, 60] }, { label: 'Not reported', data: [40, 40] }] };
+    const { config, ink } = made({ data }, { colors: { White: '#0B5137' }, textures: { 'Not reported': 'hatch' } });
+    const [white, not] = config.data.datasets;
+    assert.deepEqual([white, not].map((d) => [d.categoryPercentage, d.barPercentage]), [[0.8, 1], [0.8, 1]]);
+    assert.deepEqual([white.backgroundColor, white.borderWidth], ['#0B5137', 0]);
+    assert.deepEqual([not.backgroundColor, not.borderColor, not.borderWidth, not.swatchEdge], ['a pattern of hatch', ink.absent, 1, ink.absent]);
+});
+
+test('a chart draws the textures of the rows, sharp on any screen', () => {
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    // The spacing written in the stylesheet, which the chart's tiles repeat.
+    const spacing = Number(css.match(/--texture-hatch: repeating-linear-gradient\(135deg, var\(--mark-absent\) 0 1\.5px, var\(--background\) 1\.5px (\d+)px\);/)[1]);
+    for (const name of ['dots', 'grid']) assert.match(css, new RegExp(`--texture-${name}: [^;]* / ${spacing}px ${spacing}px;`));
+    const draw = (kind, devicePixelRatio) => {
+        const calls = [], state = {};
+        const pen = new Proxy(state, { get: (t, k) => (k in t ? t[k] : (...a) => calls.push([k, ...a])), set: (t, k, v) => { t[k] = v; return true; } });
+        const tile = { getContext: () => pen };
+        const context = vm.createContext({
+            window: { devicePixelRatio }, document: { createElement: () => tile },
+            DOMMatrix: class { constructor(values) { this.values = values; } },
+        });
+        vm.runInContext(chartColorSource(app) + fnAt('function demoPattern(canvas, kind, color)'), context);
+        context.canvas = { getContext: () => ({ createPattern: (from, how) => ({ from, how, setTransform(m) { this.matrix = [...m.values]; } }) }) };
+        context.kind = kind;
+        const pattern = vm.runInContext("demoPattern(canvas, kind, '#123456')", context);
+        return { pattern, tile, calls, state };
+    };
+    // Lines that lean 45 degrees and stand 5px apart meet a level edge every 7px.
+    const across = { hatch: Math.round(spacing * Math.SQRT2), diagonal: Math.round(spacing * Math.SQRT2), dots: spacing, grid: spacing, horizontal: spacing };
+    for (const [kind, size] of Object.entries(across)) {
+        const plain = draw(kind, 1);
+        assert.deepEqual([plain.pattern.from, plain.pattern.how], [plain.tile, 'repeat'], kind);
+        assert.deepEqual([plain.tile.width, plain.tile.height, plain.pattern.matrix], [size, size, undefined], kind);
+        assert.equal(plain.state.fillStyle, '#123456', `${kind} lost its color`);
+        // Twice the points for the same size: drawn twice as large, shown at half.
+        const dense = draw(kind, 1.5);
+        assert.deepEqual([dense.tile.width, dense.tile.height], [2 * size, 2 * size], kind);
+        assert.deepEqual(dense.pattern.matrix, [0.5, 0, 0, 0.5, 0, 0], kind);
+        assert.deepEqual(dense.calls.filter(([name]) => name === 'scale'), [['scale', 2, 2]], kind);
+        assert.deepEqual(dense.calls.filter(([name]) => name !== 'scale'), plain.calls.filter(([name]) => name !== 'scale'), `${kind} looks different on a sharper screen`);
+    }
+    // Every texture has marks of its own on the paper.
+    const marks = ['hatch', 'dots', 'grid', 'horizontal'].map((kind) => draw(kind, 1).calls.slice(2));
+    assert.ok(marks.every((calls) => calls.some(([name]) => ['stroke', 'fill', 'fillRect'].includes(name))), 'a texture has no marks');
+    assert.equal(new Set(marks.map((calls) => JSON.stringify(calls))).size, 4);
+    assert.deepEqual(draw('diagonal', 1).calls, draw('hatch', 1).calls);
 });
 
 // Safari, 2026-11-18: in a table of middling width the bar was ~80px and the

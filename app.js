@@ -1126,40 +1126,40 @@ const DEMO_COLORS = {
     gender: { female: '#A8346A', male: '#2A88B8', diverse: CHART_COLORS.c5, diverse2: '#8F6AD9', diverse3: '#5B3A9E', bars: CHART_COLORS.c5 }
 };
 
-// Absence keeps one grey and is told apart by texture, never by hue:
-// Explicit Unknown is diagonal hatching, Uninformative is dots, Not Reported
-// (Missing) is a grid. The same three textures are CSS classes on the rows.
+// A chart's texture: diagonal lines, dots, a grid or level lines. Absence keeps
+// one grey and is told apart by texture, never by hue: on the Sex tab Explicit
+// Unknown is diagonal lines, Uninformative dots and Not reported a grid. The
+// marks and their 5px spacing are those of the rows' textures (styles.css).
 function demoPattern(canvas, kind, color) {
     const ink = color || CHART_INK.absent;
     if (!kind || kind === 'solid') return ink;
     try {
-        const target = canvas && canvas.getContext && canvas.getContext('2d');
-        const tile = document.createElement('canvas');
-        tile.width = tile.height = 6;
-        const g = tile.getContext('2d');
-        if (!target || !g) return ink;
+        const tile = document.createElement('canvas'), g = tile.getContext('2d');
+        // Diagonal lines 5px apart repeat every 7px across.
+        const diagonal = kind === 'hatch' || kind === 'diagonal', size = diagonal ? 7 : 5;
+        // Drawn at the screen's density: a tile scaled up is a blur.
+        const dense = Math.max(1, Math.ceil(window.devicePixelRatio || 1));
+        tile.width = tile.height = size * dense;
+        g.scale(dense, dense);
         g.fillStyle = CHART_INK.paper;
-        g.fillRect(0, 0, 6, 6);
-        g.strokeStyle = ink;
-        g.fillStyle = ink;
-        if (kind === 'hatch') {
-            g.lineWidth = 1.6;
+        g.fillRect(0, 0, size, size);
+        g.fillStyle = g.strokeStyle = ink;
+        if (diagonal) {
+            g.lineWidth = 1.5;
             g.beginPath();
-            g.moveTo(-1, 7); g.lineTo(7, -1);
-            g.moveTo(-1, 1); g.lineTo(1, -1);
-            g.moveTo(5, 7); g.lineTo(7, 5);
+            for (const x of [0, size, 2 * size]) { g.moveTo(x + 1, -1); g.lineTo(x - size - 1, size + 1); }
             g.stroke();
         } else if (kind === 'dots') {
-            g.beginPath(); g.arc(3, 3, 1.3, 0, Math.PI * 2); g.fill();
+            g.beginPath(); g.arc(2.5, 2.5, 1.2, 0, Math.PI * 2); g.fill();
         } else if (kind === 'grid') {
-            g.lineWidth = 1;
-            g.beginPath();
-            g.moveTo(0, 0.5); g.lineTo(6, 0.5);
-            g.moveTo(0.5, 0); g.lineTo(0.5, 6);
-            g.stroke();
+            g.fillRect(0, 0, size, 1); g.fillRect(0, 0, 1, size);
+        } else if (kind === 'horizontal') {
+            g.fillRect(0, 0, size, 2);
         }
-        return target.createPattern(tile, 'repeat') || ink;
-    } catch (e) { return ink; }
+        const pattern = canvas.getContext('2d').createPattern(tile, 'repeat');
+        if (dense > 1) pattern.setTransform(new DOMMatrix([1 / dense, 0, 0, 1 / dense, 0, 0]));
+        return pattern;
+    } catch (e) { return ink; }   // a context-less environment keeps the colour
 }
 
 // Is this chart drawn narrow? End labels need about 190px beside the plot;
@@ -1297,6 +1297,18 @@ const demoInkPlugin = {
     }
 };
 
+// The year labels under a chart: as many as fit, up to ten, evenly spaced and
+// counted from 2017, the year of the dashed line (from the last year where the
+// selection has no 2017). The last year is always named, because the values
+// beside the chart are its. A Chart.js tick callback: `this` is the axis, and
+// null draws nothing.
+function yearTick(value, index, ticks) {
+    const count = ticks.length, last = count - 1, rule = this.getLabels().map(String).indexOf('2017');
+    const step = [1, 2, 4].find(n => count <= 10 * n && n * this.width / count >= 48) || 8;   // 48px holds a year at 16px
+    const named = index === last || (last - index >= step && (index - (rule < 0 ? last : rule)) % step === 0);
+    return named ? this.getLabelForValue(value) : null;
+}
+
 /**
  * Restyle a finished Chart.js config in the Demographics tabs' type.
  *
@@ -1340,21 +1352,28 @@ function demoConfig(config, spec = {}) {
                 pointStyle: 'circle', pointBorderColor: CHART_INK.paper, pointBorderWidth: 1.5
             });
         } else if (tex) {
-            Object.assign(d, { backgroundColor: demoPattern(spec.canvas, tex), borderColor: CHART_INK.absent, borderWidth: 0.6, swatchEdge: CHART_INK.absent });
+            Object.assign(d, { backgroundColor: demoPattern(spec.canvas, tex), borderColor: CHART_INK.absent, borderWidth: 1, swatchEdge: CHART_INK.absent });
         } else if (color) {
             Object.assign(d, { backgroundColor: color, borderColor: color, borderWidth: 0 });
         }
+        if (config.type === 'bar') Object.assign(d, { categoryPercentage: 0.8, barPercentage: 1 });
     });
     o.scales = o.scales || {};
+    const byYear = (config.data.labels || []).every(l => /^\d{4}$/.test(l));
     for (const key of ['x', 'y']) {
         const s = o.scales[key] || (o.scales[key] = {});
         s.ticks = Object.assign({}, s.ticks, { font, color: CHART_INK.muted });
-        s.grid = Object.assign({}, s.grid, key === 'x' ? { display: false } : { color: CHART_INK.rule });
-        if (key === 'x') Object.assign(s.ticks, { maxRotation: 0, autoSkipPadding: 18 });
+        s.grid = Object.assign({}, s.grid, key === 'x' ? { display: false }
+            : { color: (c) => (c.tick?.value === 0 ? CHART_INK.ruleStrong : CHART_INK.rule) });   // the base line is the stronger one
+        if (key === 'x') Object.assign(s.ticks, { maxRotation: 0 }, byYear ? { autoSkip: false, callback: yearTick } : { autoSkipPadding: 18 });
         // The y title is drawn above the plot; the x axis is years and says so.
         s.title = Object.assign({}, s.title, { display: false });
     }
     const y = o.scales.y;
+    // Few grid lines: quarters of 100% unless the chart sets its step, and at
+    // most six steps, of whole numbers, on an axis of counts.
+    if (y.max === 100) y.ticks.stepSize = y.ticks.stepSize || 25;
+    else if (!y.ticks.stepSize) Object.assign(y.ticks, { maxTicksLimit: 7, precision: 0 });
     if (spec.yTicks === 'pct') y.ticks.callback = (v) => (v === (y.max || 100) ? `${v}%` : v);
     else if (spec.yTicks === 'compact') y.ticks.callback = (v) => demoCompact(v);
     o.plugins = o.plugins || {};
@@ -7268,7 +7287,7 @@ function renderReportingTrends(filtered, counted) {
             layout: { padding: narrow ? { top: 4, right: 4 } : { top: 28, right: 212 } },
             interaction: { mode: 'index', intersect: false },
             scales: {
-                x: { ticks: { font: tickFont, color: INK.muted, maxRotation: 0, autoSkipPadding: 18 } },
+                x: { ticks: { font: tickFont, color: INK.muted, maxRotation: 0, autoSkip: false, callback: yearTick } },
                 y: {
                     beginAtZero: true,
                     max: 100,
@@ -9206,43 +9225,6 @@ const SG_FILTER_IDS = ['sg-status', 'sg-reported-sex', 'sg-reported-gender', 'sg
 // or by a reader who cannot separate the hues. The legend swatch uses the
 // same pattern, since Chart.js paints it with the dataset's background.
 const SG_STATE_TEXTURES = { reported: 'solid', explicit_unknown_only: 'diagonal', uninformative: 'dots', not_reported: 'grid', parse_error: 'grid' };
-const SG_BUCKET_TEXTURES = { female: 'solid', male: 'diagonal', gender_diverse: 'dots', ambiguous: 'grid', explicit_unknown: 'horizontal' };
-
-function sgTexture(canvas, color, kind) {
-    if (!kind || kind === 'solid') return color;
-    try {
-        const target = canvas && canvas.getContext && canvas.getContext('2d');
-        const tile = document.createElement('canvas');
-        tile.width = tile.height = 8;
-        const g = tile.getContext('2d');
-        if (!target || !g) return color;
-        // Ink on paper: the marks carry the colour, the ground is the page.
-        g.fillStyle = CHART_INK.paper;
-        g.fillRect(0, 0, 8, 8);
-        g.strokeStyle = color;
-        g.fillStyle = color;
-        g.lineWidth = 1.5;
-        if (kind === 'diagonal') {
-            g.beginPath();
-            g.moveTo(-2, 6); g.lineTo(6, -2);
-            g.moveTo(2, 10); g.lineTo(10, 2);
-            g.stroke();
-        } else if (kind === 'dots') {
-            g.beginPath(); g.arc(4, 4, 1.7, 0, Math.PI * 2); g.fill();
-        } else if (kind === 'grid') {
-            g.beginPath();
-            g.moveTo(0, 4); g.lineTo(8, 4);
-            g.moveTo(4, 0); g.lineTo(4, 8);
-            g.stroke();
-        } else if (kind === 'horizontal') {
-            g.beginPath();
-            g.moveTo(0, 2); g.lineTo(8, 2);
-            g.moveTo(0, 6); g.lineTo(8, 6);
-            g.stroke();
-        }
-        return target.createPattern(tile, 'repeat') || color;
-    } catch (e) { return color; }   // a context-less environment keeps the colour
-}
 
 // Where a parameter can be. The routing stubs bounce /sex/?sg=v2 to
 // /#sex?sg=v2, which moves the query into the hash — the same place
@@ -9905,7 +9887,9 @@ function sgShareChart(chartKey, canvasId, years, series, opts = {}) {
     if (!ctx) return;
     const labels = Object.keys(years).sort();
     const pct = (y, k) => (years[y].total > 0 ? (100 * (years[y][k] || 0)) / years[y].total : 0);
-    const { max, ...ticks } = opts.max ? { max: opts.max } : sgZoomScale(Math.max(0, ...labels.map(y => series.reduce((a, x) => a + pct(y, x.key), 0))));
+    // Texture or paper alone does not show where a bar ends, so those get an outline.
+    const edge = x => x.outline || (x.texture && x.texture !== 'solid' ? x.color : null);
+    const { max, ...ticks } = opts.max ? { max: opts.max, stepSize: opts.max / 2 } : sgZoomScale(Math.max(0, ...labels.map(y => series.reduce((a, x) => a + pct(y, x.key), 0))));
     const digits = opts.digits == null ? 1 : opts.digits;
     if (charts[chartKey]) charts[chartKey].destroy();
     charts[chartKey] = new Chart(ctx, demoConfig({
@@ -9914,9 +9898,9 @@ function sgShareChart(chartKey, canvasId, years, series, opts = {}) {
             labels,
             datasets: series.map(x => ({
                 label: x.label, data: labels.map(y => pct(y, x.key)),
-                backgroundColor: x.texture && x.texture !== 'solid' ? sgTexture(ctx, x.color, x.texture) : x.color,
-                borderColor: x.outline || CHART_INK.paper, borderWidth: x.outline ? 1 : 0.5,
-                swatchEdge: x.outline || (x.texture && x.texture !== 'solid' ? x.color : null)
+                backgroundColor: demoPattern(ctx, x.texture, x.color),
+                borderColor: edge(x) || CHART_INK.paper, borderWidth: edge(x) ? 1 : 0.5,
+                swatchEdge: edge(x)
             }))
         },
         options: {

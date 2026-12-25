@@ -279,6 +279,7 @@ const SITE = [
     fnSource('function renderDashboard()'),
     fnSource('function escapeHtml('),
     fnSource('function renderReportingTrends('),
+    fnSource('function yearTick(value, index, ticks)'),
     fnSource('function setDataPulledDate(iso)'),
     fnSource('function sgQueryParams(hash, search)'),
     // The archive selector's dates (history.json).
@@ -854,12 +855,18 @@ test('with no trials on screen no share is given and every count is 0, from the 
     }
 });
 
-test('the trend chart stands on a stronger base line and names each line with its last share', () => {
+test('the trend chart stands on a stronger base line, labels its last year and names each line with its last share', () => {
     const p = page();
     p.loadRecords(syntheticRecordsWithSg());
     const { data, options, plugins } = p.trendCharts().at(-1).config;
     const [base, line] = [0, 25].map((value) => options.scales.y.grid.color({ tick: { value } }));
     assert.ok(base && line && base !== line);
+    // Its years are labeled as on the other year charts, the last one always.
+    const axis = { width: 909, getLabels: () => data.labels, getLabelForValue: (i) => data.labels[i] };
+    const labels = data.labels.map((_, i, all) => options.scales.x.ticks.callback.call(axis, i, i, all));
+    assert.equal(options.scales.x.ticks.autoSkip, false);
+    assert.equal(labels.at(-1), data.labels.at(-1));
+    assert.ok(labels.includes(null) === data.labels.length > 10 && labels.filter(Boolean).length <= 10);
     const words = [];
     const pen = { save() {}, restore() {}, measureText: () => ({ width: 10 }), fillText: (text) => words.push(text) };
     plugins[0].afterDatasetsDraw({ ctx: pen, data, chartArea: { left: 0, right: 900, top: 28, bottom: 400 },

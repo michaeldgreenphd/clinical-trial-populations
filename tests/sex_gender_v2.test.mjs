@@ -39,6 +39,7 @@ const fnAt = (sig) => {
 const datasetBaseSrc = 'let NEWEST_PUBLISHED = null;\nlet DATA_RUN_DATE = null;\nasync function newestPublishedReady() { return NEWEST_PUBLISHED; }\n'
     + fnAt('function servedFromData(date)') + fnAt('function datasetKey(date)') + fnAt('function datasetBase(key)');
 // The Studies table's check and dash, which its Sex and Gender columns share.
+const textureSrc = fnAt('function demoPattern(canvas, kind, color)');
 const marksSrc = app.slice(app.indexOf('const REPORTED_DIMENSIONS = ['), app.indexOf('];', app.indexOf('const REPORTED_DIMENSIONS = [')) + 3)
     + fnAt('function reportedMark(field, open, tip)') + fnAt("function notReportedMark(tip = 'Not reported', words = 'Not reported')");
 
@@ -67,7 +68,7 @@ function harness(opts = {}) {
     });
     // keyedFetch and fetchChecked are tests/data_cache_key.test.mjs's; here
     // they only add the key, through the stub fetch.
-    vm.runInContext(popupSource(app) + "async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + marksSrc + block, context);
+    vm.runInContext(popupSource(app) + "async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + marksSrc + textureSrc + block, context);
     // Values cross the vm realm boundary as plain JSON, so deepEqual compares
     // structure rather than realm-specific prototypes.
     const run = (src) => {
@@ -758,7 +759,6 @@ test('the stacked states carry a texture as well as a colour', () => {
     // both year charts ask for them, so a state looks the same in each
     const render = block.slice(block.indexOf('function sgRenderQualityByYear'), block.indexOf('function sgRenderPercentFemale'));
     assert.ok(render.includes('color: SG_STATE_COLORS[st], texture: SG_STATE_TEXTURES[st]'), 'the year charts dropped the state textures');
-    assert.ok(render.includes('sgTexture(ctx, x.color, x.texture)'), 'the stacked bars are painted with flat colour');
     // the reporting-status rows name the same texture as CSS classes
     const horizontal = block.slice(block.indexOf('function sgRenderQuality('), block.indexOf('function sgStatusByYear'));
     assert.ok(horizontal.includes('texture: SG_ROW_TEXTURES[SG_STATE_TEXTURES[r.key]]'), 'the status rows use a different encoding from the stacked bars');
@@ -766,10 +766,17 @@ test('the stacked states carry a texture as well as a colour', () => {
     assert.equal(new Set(rowTex).size, 4, 'two status rows share a texture');
     for (const t of rowTex.filter((x) => x !== 'solid')) assert.ok(styles.includes(`.demo-tex-${t}`), `styles.css has no .demo-tex-${t}`);
     // and a context-less environment degrades to the colour rather than throwing
-    assert.equal(h.run("sgTexture(null, '#0F7A4F', 'dots')"), '#0F7A4F');
-    assert.equal(h.run("sgTexture(null, '#0F7A4F', 'solid')"), '#0F7A4F');
+    assert.equal(h.run("demoPattern(null, 'dots', '#0F7A4F')"), '#0F7A4F');
+    assert.equal(h.run("demoPattern(null, 'solid', '#0F7A4F')"), '#0F7A4F');
+    // the bars are painted with it, and a textured bar has an outline in its
+    // own color, on the chart and beside its name: dots alone show no edge
+    h.run(`var made; Chart = function (ctx, config) { made = config; this.destroy = () => {}; }; demoConfig = (config) => config;
+        demoPattern = (canvas, kind, color) => (!kind || kind === 'solid' ? color : kind + ' in ' + color);`);
+    const bars = h.run(`sgShareChart('k', 'c', { 2026: { total: 10, a: 5, b: 3, c: 2 } }, [{ key: 'a', label: 'A', color: '#111111', texture: 'solid' },
+        { key: 'b', label: 'B', color: '#222222', texture: 'dots' }, { key: 'c', label: 'C', color: CHART_INK.paper, outline: '#333333' }], { max: 100 });
+        ({ paper: CHART_INK.paper, sets: made.data.datasets.map(d => [d.backgroundColor, d.borderColor, d.borderWidth, d.swatchEdge]) })`);
+    assert.deepEqual(bars.sets, [['#111111', bars.paper, 0.5, null], ['dots in #222222', '#222222', 1, '#222222'], [bars.paper, '#333333', 1, '#333333']]);
     // the names beside the bars show each texture, a state that is zero included
-    assert.ok(render.includes('swatchEdge: x.outline || (x.texture'), 'a textured swatch lost its edge');
     assert.match(render, /\{ canvas: ctx, endLabels: true, endZeros: true, format: /, 'the year charts lost the names that show the textures');
 });
 
@@ -788,7 +795,7 @@ test('a zoomed year chart has even steps on its axis, up to the first one above 
     const y = (opts) => h.run(`sgShareChart('k', 'c', { 2025: { total: 1000, a: 9, b: 5 }, 2026: { total: 1000, a: 2, b: 4 } },
         [{ key: 'a', label: 'A', color: '#000' }, { key: 'b', label: 'B', color: '#111' }], ${JSON.stringify(opts)}); made.options.scales.y`);
     assert.deepEqual(y({ digits: 2 }), { stacked: true, beginAtZero: true, max: 1.5, ticks: { stepSize: 0.5 } });
-    assert.deepEqual(y({ max: 100 }), { stacked: true, beginAtZero: true, max: 100, ticks: {} });
+    assert.deepEqual(y({ max: 100 }), { stacked: true, beginAtZero: true, max: 100, ticks: { stepSize: 50 } });
 });
 
 test('the bucket compositions are named rows, with Explicit Unknown set apart as absence', () => {
@@ -814,7 +821,7 @@ test('the bucket compositions are named rows, with Explicit Unknown set apart as
         assert.ok(src.includes('demoRowsHtml(sgBucketRows('), `${fn} no longer draws named rows`);
     }
     // the textures still degrade to the colour without a canvas
-    assert.equal(h.run("sgTexture(null, '#C2477E', 'horizontal')"), '#C2477E');
+    assert.equal(h.run("demoPattern(null, 'horizontal', '#C2477E')"), '#C2477E');
     assert.ok(styles.includes('.demo-tex-hatch'));
 });
 
