@@ -81,7 +81,7 @@ test('corners and shadows are the shared ones', () => {
 });
 
 test('a gradient is a texture or the lines behind a bar', () => {
-    const drawn = /^(?:#overview \.rate-bar|\.demo-bar|\.rs-[\w-]+|\.st-[\w-]+)$/;
+    const drawn = /^(?:\.demo-bar|\.rs-[\w-]+|\.st-[\w-]+)$/;
     assert.equal(say(rules.filter((d) => /gradient\(/.test(d.value) && !drawn.test(d.selector))), '');
 });
 

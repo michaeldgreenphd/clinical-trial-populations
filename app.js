@@ -1834,10 +1834,8 @@ function overviewOnScreen() {
 // The Overview from a firstView block: the tiles as renderDashboard writes
 // them, then its own finding, tile-context and trend-chart painters with
 // the block's counts. Each percentage is a block count over the count the
-// block names as its denominator. years: the [first, last] results year
-// the total tile names, on a phone (renderOverviewTileContext); the
-// desktop's names its year controls, as the records' render does.
-function paintOverviewFromBlock(b, years) {
+// block names as its denominator.
+function paintOverviewFromBlock(b) {
     const total = b.trials;
     const race = b.trials_reporting_race;
     const eth = b.trials_reporting_ethnicity;
@@ -1848,7 +1846,7 @@ function paintOverviewFromBlock(b, years) {
     document.getElementById('ethnicity-reporting').textContent = share('trials_reporting_ethnicity');
     document.getElementById('both-reporting').textContent = share('trials_reporting_race_and_ethnicity');
     renderOverviewFinding(total, race, eth, both);
-    renderOverviewTileContext(total, race, eth, both, years);
+    renderOverviewTileContext(total, race, eth, both);
     // The parser's counts, when the block has them (all four, each a count of
     // its trials); a block without them (one from before the engine wrote
     // them, or a week whose trials do not all have the parser's row) paints
@@ -2231,7 +2229,7 @@ function renderPhoneScope() {
 function phoneOverview() {
     if (!isMobileDevice || !dashboardSummary) return;
     const fv = phoneFirstViewOnScreen();
-    if (fv) paintOverviewFromBlock(fv.block, [fv.block.filter.results_year_from, fv.block.newest_results_year]);
+    if (fv) paintOverviewFromBlock(fv.block);
     renderPhoneScope();
 }
 
@@ -5471,34 +5469,18 @@ function hideDashboardSpinner() {
     if (el) el.style.display = 'none';
 }
 
-// Each Overview tile says what its figure counts. The percentages get their
-// own numerator, which is the number a reader reaches for next; the total
-// gets the year window it was drawn from.
-// years: the [first, last] results year the total covers, when the caller
-// knows it rather than the controls (a phone's Overview from the firstView
-// block, paintOverviewFromBlock).
-function renderOverviewTileContext(total, raceCount, ethCount, bothCount, years) {
-    const set = (id, text) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = text;
-    };
-    const y0 = document.getElementById('year-start');
-    const y1 = document.getElementById('year-end');
-    set('stat-sub-total', years
-        ? `results posted ${years[0]}\u2013${years[1]}`
-        : y0 && y1 && !dashboardSummary
-        ? `results posted ${y0.value}\u2013${y1.value}`
-        : 'trials with results posted');
-    const n = (c) => `${c.toLocaleString()} of ${total.toLocaleString()} trials`;
-    set('stat-sub-race', total ? n(raceCount) : '\u2014');
-    set('stat-sub-ethnicity', total ? n(ethCount) : '\u2014');
-    set('stat-sub-both', total ? n(bothCount) : '\u2014');
-    // Each row's bar: its rate, drawn (a nonzero count is never a zero-width bar).
-    for (const [bar, c] of [['race', raceCount], ['ethnicity', ethCount], ['both', bothCount]]) {
-        const fill = document.getElementById(`rate-bar-${bar}`);
+// The Overview's race and ethnicity rows: the count of trials at the end of
+// each, and the bar, which is the row's share of the total drawn (a nonzero
+// count is never a bar of no width).
+function renderOverviewTileContext(total, raceCount, ethCount, bothCount) {
+    for (const [row, n] of [['race', raceCount], ['ethnicity', ethCount], ['both', bothCount]]) {
+        const count = document.getElementById(`stat-sub-${row}`);
+        if (count) count.textContent = n.toLocaleString();
+        const fill = document.getElementById(`rate-bar-${row}`);
         if (!fill) continue;
-        fill.style.width = total ? `${(c / total) * 100}%` : '0';
-        fill.style.minWidth = total && c > 0 ? '3px' : '0';
+        fill.hidden = !total;   // no share, no bar
+        fill.style.width = total ? `${(n / total) * 100}%` : '0';
+        fill.style.minWidth = total && n > 0 ? '3px' : '0';
     }
 }
 
@@ -5509,7 +5491,8 @@ function renderOverviewTileContext(total, raceCount, ethCount, bothCount, years)
 // above, so each rate is a count over the total beside it. Every count is
 // null when the trials on screen do not all carry the parser's row (an
 // archive from before it, a summary without these counts): the row then
-// shows a dash and says so, never 0%. The engine's firstView counts the same
+// shows a dash and says so, never 0%. With no trials on screen every share
+// is a dash too, and every count 0. The engine's firstView counts the same
 // rows by the same rule (civicsample-engine src/first_view.py).
 function renderOverviewSexGender(total, sex, gender, sexGender, allFour) {
     const rows = [['sex', 'sex-reporting', 'stat-sub-sex', sex], ['gender', 'gender-reporting', 'stat-sub-gender', gender],
@@ -5520,12 +5503,10 @@ function renderOverviewSexGender(total, sex, gender, sexGender, allFour) {
         const value = document.getElementById(valueId);
         const sub = document.getElementById(subId);
         const fill = document.getElementById(`rate-bar-${bar}`);
-        if (value) value.textContent = absent ? '\u2014' : total > 0 ? `${((n / total) * 100).toFixed(1)}%` : '0%';
-        if (sub) {
-            sub.textContent = absent ? 'not in this dataset'
-                : total ? `${n.toLocaleString()} of ${total.toLocaleString()} trials` : '\u2014';
-        }
+        if (value) value.textContent = !absent && total > 0 ? `${((n / total) * 100).toFixed(1)}%` : '\u2014';
+        if (sub) sub.textContent = absent ? 'not in this dataset' : n.toLocaleString();
         if (fill) {
+            fill.hidden = absent || !total;
             fill.style.width = !absent && total > 0 ? `${(n / total) * 100}%` : '0';
             fill.style.minWidth = !absent && n > 0 ? '3px' : '0';
         }
@@ -5569,8 +5550,8 @@ function renderOverviewFinding(total, raceCount, ethCount, bothCount) {
             `${total.toLocaleString()} trials ${verb(raceCount)} race; ` +
             `<strong>${bothCount.toLocaleString()}</strong> ${verb(bothCount)} ` +
             'race and ethnicity together.';
-        ctx.textContent = `Too few trials to state a rate — under ${HEADLINE_MIN_TRIALS}, ` +
-            'counts are reported instead. Widen the filters for a percentage.';
+        ctx.textContent = `Under ${HEADLINE_MIN_TRIALS} trials, the headline gives counts, not percentages. ` +
+            'Widen the filters for a percentage.';
         box.hidden = false;
         return;
     }
@@ -5826,11 +5807,11 @@ function renderDashboard() {
         const t = s.totalStudies;
         document.getElementById('total-studies').textContent = t.toLocaleString();
         document.getElementById('race-reporting').textContent =
-            t > 0 ? `${((s.cards.raceCount / t) * 100).toFixed(1)}%` : '0%';
+            t > 0 ? `${((s.cards.raceCount / t) * 100).toFixed(1)}%` : '\u2014';
         document.getElementById('ethnicity-reporting').textContent =
-            t > 0 ? `${((s.cards.ethCount / t) * 100).toFixed(1)}%` : '0%';
+            t > 0 ? `${((s.cards.ethCount / t) * 100).toFixed(1)}%` : '\u2014';
         document.getElementById('both-reporting').textContent =
-            t > 0 ? `${((s.cards.bothCount / t) * 100).toFixed(1)}%` : '0%';
+            t > 0 ? `${((s.cards.bothCount / t) * 100).toFixed(1)}%` : '\u2014';
         renderOverviewFinding(t, s.cards.raceCount, s.cards.ethCount, s.cards.bothCount);
         renderOverviewTileContext(t, s.cards.raceCount, s.cards.ethCount, s.cards.bothCount);
         // The parser's counts over the same studies, when this summary has them
@@ -5905,11 +5886,11 @@ function renderDashboard() {
     const bothCount = filtered.filter(s => s.race?.reported && s.ethnicity?.reported).length;
 
     document.getElementById('race-reporting').textContent =
-        filtered.length > 0 ? `${((raceCount / filtered.length) * 100).toFixed(1)}%` : '0%';
+        filtered.length > 0 ? `${((raceCount / filtered.length) * 100).toFixed(1)}%` : '\u2014';
     document.getElementById('ethnicity-reporting').textContent =
-        filtered.length > 0 ? `${((ethCount / filtered.length) * 100).toFixed(1)}%` : '0%';
+        filtered.length > 0 ? `${((ethCount / filtered.length) * 100).toFixed(1)}%` : '\u2014';
     document.getElementById('both-reporting').textContent =
-        filtered.length > 0 ? `${((bothCount / filtered.length) * 100).toFixed(1)}%` : '0%';
+        filtered.length > 0 ? `${((bothCount / filtered.length) * 100).toFixed(1)}%` : '\u2014';
     renderOverviewFinding(filtered.length, raceCount, ethCount, bothCount);
     renderOverviewTileContext(filtered.length, raceCount, ethCount, bothCount);
     // The parser's flags, === true, and only when every trial here has its row.
@@ -7242,7 +7223,7 @@ function renderReportingTrends(filtered, counted) {
                 const pts = chart.getDatasetMeta(i).data;
                 const pt = pts[pts.length - 1];
                 const v = d.data[d.data.length - 1];
-                return pt && Number.isFinite(v) ? { y: pt.y, label: d.label, value: v.toFixed(1) } : null;
+                return pt && Number.isFinite(v) ? { y: pt.y, label: d.label, value: `${v.toFixed(1)}%` } : null;
             }).filter(Boolean).sort((a, b) => a.y - b.y);
             // Labels at least 20px apart, pushed down in order, then back up
             // as a block if the last would fall below the plot.
@@ -7284,7 +7265,7 @@ function renderReportingTrends(filtered, counted) {
             ...(fromFirstView || redesign ? { animation: false } : {}),
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: narrow ? { top: 4, right: 4 } : { top: 28, right: 200 } },
+            layout: { padding: narrow ? { top: 4, right: 4 } : { top: 28, right: 212 } },
             interaction: { mode: 'index', intersect: false },
             scales: {
                 x: { ticks: { font: tickFont, color: INK.muted, maxRotation: 0, autoSkipPadding: 18 } },

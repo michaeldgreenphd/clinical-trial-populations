@@ -110,10 +110,15 @@ test('the shared sans stack puts the figures ahead of DM Sans', () => {
 test('the Overview rate cells share one rem line box and rem baseline offsets', () => {
   const cell = css.match(/#overview \.overview-rates > \* \{([^}]*)\}/)[1];
   assert.match(cell, /line-height:\s*[\d.]+rem/, 'a line-height relative to each cell\'s own size splits the baselines');
-  assert.match(cell, /padding:\s*[\d.]+rem 0/);
-  const offsets = css.match(/#overview \.overview-rates \.rate-label,\s*#overview \.overview-rates \.rate-group,\s*#overview \.overview-rates \.rate-count \{([^}]*)\}/);
-  assert.ok(offsets, 'label, group and count are set down together');
-  assert.match(offsets[1], /padding-top:\s*[\d.]+rem/);
+  const own = +cell.match(/padding:\s*([\d.]+)rem 0/)[1];
+  const label = css.match(/#overview \.overview-rates \.rate-label,\s*#overview \.overview-rates \.rate-group,\s*#overview \.overview-rates \.rate-heading,\s*#overview \.overview-rates \.rate-count \{([^}]*)\}/);
+  assert.ok(label, 'label, group, heading and count are set down together');
+  const total = css.match(/#overview \.overview-rates \.rate-total \{([^}]*)\}/);
+  const [labels, count] = [label, total].map((rule) => ['top', 'bottom'].map((side) => +rule[1].match(new RegExp(`padding-${side}:\\s*([\\d.]+)rem`))[1]));
+  // The larger the text, the less it is set down.
+  assert.ok(labels[0] > count[0] && count[0] > own);
+  // What is added above is taken away below, so every cell of a row is as high.
+  assert.deepEqual([labels, count].map(([top, bottom]) => top + bottom), [2 * own, 2 * own]);
 });
 
 test('charts lay out and draw again when a DM Sans face finishes loading', async () => {

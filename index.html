@@ -13,17 +13,17 @@
     <meta property="og:title" content="Civic Sample - Clinical Trial Demographics Dashboard">
     <meta property="og:description" content="Tracking diversity and representation in clinical trials: race, ethnicity, sex, gender, and geography reporting across more than 70,000 studies, updated weekly from ClinicalTrials.gov.">
     <meta property="og:url" content="https://civicsample.com/">
-    <meta property="og:image" content="https://civicsample.com/og-preview.png?v=20261225-header">
+    <meta property="og:image" content="https://civicsample.com/og-preview.png?v=20261225-overview">
     <meta property="og:image:width" content="2400">
     <meta property="og:image:height" content="1260">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Civic Sample - Clinical Trial Demographics Dashboard">
     <meta name="twitter:description" content="Tracking diversity and representation in clinical trials, updated weekly from ClinicalTrials.gov.">
-    <meta name="twitter:image" content="https://civicsample.com/og-preview.png?v=20261225-header">
+    <meta name="twitter:image" content="https://civicsample.com/og-preview.png?v=20261225-overview">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261225-filters">
+    <link rel="stylesheet" href="styles.css?v=20261225-overview">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -418,47 +418,41 @@
                 <p class="finding-context" id="finding-context"></p>
             </div>
 
-            <!-- The reporting rates: one row per dimension, grouped. Each value
-                 is a published count over the row's own denominator (named in
-                 its count line); a row the data cannot fill shows "—".
-                 Bars are drawn from the same counts (renderOverviewTileContext,
-                 renderOverviewSexGender) and carry no meaning of their own. -->
-            <div class="overview-rates num" role="group" aria-label="Reporting rates">
+            <!-- The reporting rates: one row per dimension, grouped. A row is its
+                 label, its share of the total in the first row, and its count of
+                 studies. The share is written at the end of a bar of that length,
+                 both from the same counts (renderOverviewTileContext,
+                 renderOverviewSexGender); a row the data cannot fill shows "—".
+                 The engine's weekly check reads each id here, the heading's too
+                 (scripts/first_view_parity.mjs). -->
+            <div class="overview-rates num" role="group" aria-label="Reporting rates: share of total studies, then number of studies">
                 <span class="rate-group-spacer"></span>
-                <span class="rate-label rate-top">Total Studies</span>
-                <span class="rate-value rate-top" id="total-studies">-</span>
-                <span class="rate-count rate-top" id="stat-sub-total">&nbsp;</span>
-                <span class="rate-bar rate-scale rate-top" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></span>
+                <span class="rate-label rate-top">Total studies</span>
+                <span class="rate-count rate-total rate-top" id="total-studies">-</span>
+                <span class="rate-heading rate-top" id="stat-sub-total">Share of total studies</span>
                 <span class="rate-group rate-start">Race/Ethnicity</span>
-                <span class="rate-label rate-start">Report Race</span>
-                <span class="rate-value rate-start" id="race-reporting">-</span>
+                <span class="rate-label rate-start">Report race</span>
+                <span class="rate-bar rate-start"><span class="rate-fill rate-fill-race" id="rate-bar-race"></span><span class="rate-value" id="race-reporting">-</span></span>
                 <span class="rate-count rate-start" id="stat-sub-race">&nbsp;</span>
-                <span class="rate-bar rate-start" aria-hidden="true"><span class="rate-fill rate-fill-race" id="rate-bar-race"></span></span>
-                <span class="rate-label">Report Ethnicity</span>
-                <span class="rate-value" id="ethnicity-reporting">-</span>
+                <span class="rate-label">Report ethnicity</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-ethnicity" id="rate-bar-ethnicity"></span><span class="rate-value" id="ethnicity-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-ethnicity">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-ethnicity" id="rate-bar-ethnicity"></span></span>
-                <span class="rate-label">Report Race and Ethnicity</span>
-                <span class="rate-value" id="both-reporting">-</span>
+                <span class="rate-label">Report race and ethnicity</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-both" id="rate-bar-both"></span><span class="rate-value" id="both-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-both">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-both" id="rate-bar-both"></span></span>
                 <span class="rate-group rate-start">Sex/Gender</span>
-                <span class="rate-label rate-start">Report Sex</span>
-                <span class="rate-value rate-start" id="sex-reporting">-</span>
+                <span class="rate-label rate-start">Report sex</span>
+                <span class="rate-bar rate-start"><span class="rate-fill rate-fill-sex" id="rate-bar-sex"></span><span class="rate-value" id="sex-reporting">-</span></span>
                 <span class="rate-count rate-start" id="stat-sub-sex">&nbsp;</span>
-                <span class="rate-bar rate-start" aria-hidden="true"><span class="rate-fill rate-fill-sex" id="rate-bar-sex"></span></span>
-                <span class="rate-label">Report Gender</span>
-                <span class="rate-value" id="gender-reporting">-</span>
+                <span class="rate-label">Report gender</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-gender" id="rate-bar-gender"></span><span class="rate-value" id="gender-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-gender">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-gender" id="rate-bar-gender"></span></span>
-                <span class="rate-label">Report Sex and Gender</span>
-                <span class="rate-value" id="sex-gender-reporting">-</span>
+                <span class="rate-label">Report sex and gender</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-sex-gender" id="rate-bar-sex-gender"></span><span class="rate-value" id="sex-gender-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-sex-gender">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-sex-gender" id="rate-bar-sex-gender"></span></span>
-                <span class="rate-label rate-start rate-all">Report Race, Ethnicity, Sex, and Gender</span>
-                <span class="rate-value rate-start rate-all" id="all-four-reporting">-</span>
-                <span class="rate-count rate-start rate-all" id="stat-sub-all-four">&nbsp;</span>
-                <span class="rate-bar rate-start rate-all" aria-hidden="true"><span class="rate-fill rate-fill-all-four" id="rate-bar-all-four"></span></span>
+                <span class="rate-label rate-start rate-all">Report race, ethnicity, sex, and gender</span>
+                <span class="rate-bar rate-start"><span class="rate-fill rate-fill-all-four" id="rate-bar-all-four"></span><span class="rate-value" id="all-four-reporting">-</span></span>
+                <span class="rate-count rate-start" id="stat-sub-all-four">&nbsp;</span>
             </div>
 
             <div class="chart-container overview-trends">
@@ -1442,6 +1436,6 @@
     <script defer src="device_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="paper_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="approval_queue.js?v=20261225-all-tabs"></script>
-    <script defer src="app.js?v=20261225-filters"></script>
+    <script defer src="app.js?v=20261225-overview"></script>
 </body>
 </html>

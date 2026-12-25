@@ -2958,11 +2958,11 @@ footer p {
 }
 #overview .num, #overview .overview-rates, #overview .finding-headline { font-variant-numeric: lining-nums tabular-nums; }
 
-#overview .overview-finding { padding-bottom: 0.9rem; border-bottom: 0; }
+#overview .panel-hero.overview-finding { padding-bottom: 1.25rem; border-bottom: 0; }
 #overview .finding-headline {
     font-size: var(--fs-headline);
-    max-width: 40ch;
     line-height: 1.25;
+    text-wrap: pretty;
     font-weight: 600;
     letter-spacing: 0;
 }
@@ -2974,56 +2974,61 @@ footer p {
     margin-top: 0.35rem;
 }
 
+/* Four columns: group, label, bar with its share, count. Each part of a row
+   names its column, and the grid fills the gaps (dense), so the page can
+   hold a row in the order it is read: label, share, count. */
 #overview .overview-rates {
     display: grid;
-    /* Stack when the available measure is too small for these five columns.
-       The rem container query also follows an enlarged root text size. */
-    grid-template-columns: minmax(120px, 150px) minmax(200px, 1.3fr) minmax(76px, 0.4fr) minmax(170px, 0.9fr) minmax(140px, 1.8fr);
-    column-gap: 20px;
+    /* Stack when the available measure is too small for these columns. The
+       rem container query also follows an enlarged root text size. */
+    grid-template-columns: minmax(7.5rem, 9.375rem) minmax(12.5rem, 1.2fr) minmax(17.5rem, 2.4fr) minmax(8rem, 0.5fr);
+    grid-auto-flow: row dense;
+    column-gap: 1.5rem;
     align-items: stretch;       /* every cell spans its row, so the rules line up */
     margin: 0 0 2rem;
     border-bottom: 1px solid var(--rule-row);
 }
-/* One line box for every cell, so the 24px value, 16px label and 14px count
+/* One line box for every cell, so the 24px share, 16px label and 14px count
    can share a baseline: in it the smaller text sits higher, so the label,
-   group and count are set down 0.1875rem more than the value (measured in
-   Chromium: all three baselines level). A line-height relative to each cell's
-   own font size gives each a different line box and dropped the value about
-   7px below its label. In rem, the line box and offsets grow with enlarged
-   text. */
+   group, heading and count are set down 0.1875rem more than the share, and
+   the 20px total 0.0625rem (measured in Chromium: all baselines level). A
+   line-height relative to each cell's own font size gives each a different
+   line box and dropped the share about 7px below its label. In rem, the line
+   box and offsets grow with enlarged text. */
 #overview .overview-rates > * { padding: 0.3125rem 0; border-top: 1px solid var(--rule-row); line-height: 1.875rem; }
 #overview .overview-rates .rate-label,
 #overview .overview-rates .rate-group,
-#overview .overview-rates .rate-count { padding-top: 0.5rem; }
+#overview .overview-rates .rate-heading,
+#overview .overview-rates .rate-count { padding-top: 0.5rem; padding-bottom: 0.125rem; }
+#overview .overview-rates .rate-total { padding-top: 0.375rem; padding-bottom: 0.25rem; }
 #overview .overview-rates .rate-top { border-top-color: var(--ink); }
 #overview .overview-rates .rate-group-spacer { border-top-color: var(--ink); }
 #overview .overview-rates .rate-start { border-top-color: var(--rule-strong); }
 #overview .rate-group { grid-row: span 3; align-self: stretch; font-weight: 600; color: var(--ink-2); }
+#overview .rate-label { grid-column: 2; }
 #overview .rate-label.rate-all { grid-column: 1 / 3; }
-#overview .rate-value { font-size: var(--fs-xl); font-weight: 600; }
+#overview .rate-label.rate-top { color: var(--ink-2); }
+#overview .rate-heading,
+#overview .rate-bar { grid-column: 3; }
+#overview .rate-count { grid-column: 4; text-align: right; }
+#overview .rate-heading,
 #overview .rate-count { font-size: var(--fs-small); color: var(--ink-muted); }
-#overview .rate-bar {
-    position: relative;
-    min-height: 14px;
-    background: linear-gradient(to right, var(--rule) 0 1px, transparent 1px) 0 0 / 25% 100% repeat-x;
-    background-clip: content-box;
-    background-origin: content-box;
-}
-#overview .rate-bar::before {
-    content: '';
-    position: absolute;
-    left: 0; right: 0; top: 50%;
-    height: 1px;
-    background: var(--rule);
-}
+#overview .rate-total { font-size: var(--fs-lead); font-weight: 600; color: var(--ink); }
+/* The bar, its share at the bar's end, and a thin line on to 100%. The room
+   kept after that holds the longest share, "100.0%". A row without a share
+   has no bar (its fill is hidden) and no line, only the dash. */
+#overview .rate-bar { display: flex; padding-right: 6rem; }
 #overview .rate-fill {
-    position: absolute;
-    left: 0; top: 50%;
-    transform: translateY(-50%);
+    flex: none;
+    align-self: center;
     width: 0;
     height: 12px;
     border-radius: 0 var(--radius-mark) var(--radius-mark) 0;
 }
+#overview .rate-value { flex: 1 0 auto; display: flex; align-items: center; gap: 0.5rem; padding-left: 0.625rem; font-size: var(--fs-xl); font-weight: 600; }
+#overview .rate-value::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
+#overview .rate-fill[hidden] + .rate-value { padding-left: 0; }
+#overview .rate-fill[hidden] + .rate-value::after { content: none; }
 #overview .rate-fill-race { background: var(--series-race); }
 #overview .rate-fill-ethnicity { background: var(--series-ethnicity); }
 #overview .rate-fill-both { background: var(--series-race-ethnicity); }
@@ -3031,14 +3036,6 @@ footer p {
 #overview .rate-fill-gender { background: var(--series-gender); }
 #overview .rate-fill-sex-gender { background: var(--series-sex-gender); }
 #overview .rate-fill-all-four { background: var(--series-all-four); }
-#overview .rate-scale { background: none; font-size: var(--fs-small); color: var(--ink-muted); }
-#overview .rate-scale::before { display: none; }
-#overview .rate-scale > span { position: absolute; top: 9px; line-height: 1.5; }
-#overview .rate-scale > span:nth-child(1) { left: 0; }
-#overview .rate-scale > span:nth-child(2) { left: 25%; transform: translateX(-50%); }
-#overview .rate-scale > span:nth-child(3) { left: 50%; transform: translateX(-50%); }
-#overview .rate-scale > span:nth-child(4) { left: 75%; transform: translateX(-50%); }
-#overview .rate-scale > span:nth-child(5) { right: 0; }
 
 /* app.js renderReportingTrends sets this box's aspect-ratio; the chart
    fills it (maintainAspectRatio: false). The explicit min-height: an
@@ -3046,21 +3043,22 @@ footer p {
    the canvas drawn at the wider size would hold it open as the window
    narrows. */
 #overview .overview-trends-canvas { position: relative; width: 100%; min-height: 0; }
-#overview .overview-trends h3 { font-family: inherit; font-size: var(--fs-xl); line-height: 1.3; font-weight: 600; margin: 0 0 0.25rem; }
+#overview .overview-trends h3 { font-family: inherit; font-size: var(--fs-xl); line-height: 1.3; font-weight: 600; margin: 0 0 0.25rem; padding-bottom: 0; border-bottom: 0; }
 #overview .overview-trends-key:not([hidden]) { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0.2rem 0 0.4rem; font-size: var(--fs-small); color: var(--ink-2); }
 #overview .trend-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 #overview .overview-trends .chart-footnote { font-family: inherit; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-muted); margin-top: 0.4rem; }
 
-/* Narrow windows or enlarged text: stack each row's name and value over
-   its count and bar; group names become row headings. */
+/* Narrow windows or enlarged text: each row is its label and count over its
+   bar; group names become row headings. */
 @container overview (max-width: 52rem) {
-    #overview .overview-rates { grid-template-columns: 1fr auto; column-gap: 12px; }
+    #overview .overview-rates { grid-template-columns: 1fr auto; column-gap: 0; }   /* one rule over both */
     #overview .overview-rates .rate-group-spacer { display: none; }
-    #overview .rate-group, #overview .rate-label.rate-all { grid-column: 1 / -1; grid-row: auto; }
-    #overview .overview-rates .rate-count,
+    #overview .rate-group { grid-column: 1 / -1; grid-row: auto; }
+    #overview .rate-label,
+    #overview .rate-label.rate-all { grid-column: 1; }
+    #overview .rate-count { grid-column: 2; padding-left: 0.75rem; }
+    #overview .overview-rates .rate-heading,
     #overview .overview-rates .rate-bar { grid-column: 1 / -1; border-top: 0; padding-top: 0; }
-    #overview .rate-label.rate-all + .rate-value { grid-column: 1 / -1; border-top: 0; padding-top: 0; }
-    #overview .rate-scale { display: none; }
 }
 @media (max-width: 720px) {
     #overview { font-size: var(--fs-body); }
