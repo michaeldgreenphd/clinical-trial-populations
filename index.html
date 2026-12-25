@@ -6,23 +6,24 @@
     <title>Civic Sample - Clinical Trials Demographics Dashboard</title>
     <meta name="description" content="Tracking diversity and representation in clinical trials: race, ethnicity, sex, gender, and geography reporting across more than 70,000 studies with posted results on ClinicalTrials.gov, updated weekly.">
     <!-- Link previews (iMessage, Slack, social): show the dashboard home page,
-         not the first image on the page. og:image must be an absolute URL. -->
+         not the first image on the page. og:image must be an absolute URL, with
+         a new key when the picture changes: these services keep it by address. -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Civic Sample">
     <meta property="og:title" content="Civic Sample - Clinical Trial Demographics Dashboard">
     <meta property="og:description" content="Tracking diversity and representation in clinical trials: race, ethnicity, sex, gender, and geography reporting across more than 70,000 studies, updated weekly from ClinicalTrials.gov.">
     <meta property="og:url" content="https://civicsample.com/">
-    <meta property="og:image" content="https://civicsample.com/og-preview.png">
+    <meta property="og:image" content="https://civicsample.com/og-preview.png?v=20261225-overview">
     <meta property="og:image:width" content="2400">
     <meta property="og:image:height" content="1260">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Civic Sample - Clinical Trial Demographics Dashboard">
     <meta name="twitter:description" content="Tracking diversity and representation in clinical trials, updated weekly from ClinicalTrials.gov.">
-    <meta name="twitter:image" content="https://civicsample.com/og-preview.png">
+    <meta name="twitter:image" content="https://civicsample.com/og-preview.png?v=20261225-overview">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261224-industry">
+    <link rel="stylesheet" href="styles.css?v=20261225-five-sizes">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -49,7 +50,7 @@
             <p class="loading-lede">Loading every study on ClinicalTrials.gov with posted results, and the race, ethnicity, sex and gender its participants reported.</p>
             <figure class="loading-figure" id="loading-figure">
                 <figcaption>
-                    <span class="loading-figure-title">Trials that report race, and race with ethnicity</span>
+                    <span class="loading-figure-title">Studies that report race, and race with ethnicity</span>
                     <span class="loading-figure-note" id="loading-figure-note"></span>
                 </figcaption>
                 <div class="loading-figure-plot" id="loading-figure-plot"></div>
@@ -114,7 +115,7 @@
          wait would bring them back disabled with nothing to open them. -->
     <!-- The filter panel states its selection in words and stays closed
          until asked for; the panel itself is unchanged behind it. -->
-    <nav class="tabs">
+    <nav class="tabs" aria-label="Sections">
         <button class="tab active" data-tab="overview">Overview</button>
 
         <details class="nav-group" id="nav-demographics">
@@ -158,7 +159,7 @@
              no accent rail. The panel below it stays closed until asked for,
              so a tab opens on its data rather than on its controls. -->
         <div id="filter-summary" class="filter-summary">
-            <span class="filter-summary-label">Showing</span>
+            <span class="sr-only">Showing</span>
             <span class="filter-summary-text" id="filter-summary-text">the full dataset</span>
             <button type="button" class="filter-summary-toggle" id="filter-summary-toggle"
                     aria-expanded="false" aria-controls="filters" autocomplete="off">Filters</button>
@@ -238,14 +239,14 @@
 
             <div class="filter-row">
                 <div class="filter-group">
-                    <label for="fda-status">FDA Regulatory Status:</label>
+                    <label for="fda-status">FDA-regulated product:</label>
                     <select id="fda-status">
-                        <option value="all">All Statuses</option>
-                        <option value="drug">FDA Regulated Drug</option>
-                        <option value="device">FDA Regulated Device</option>
-                        <option value="unapproved">Unapproved Device</option>
-                        <option value="non-regulated">Non-Regulated</option>
-                        <option value="unreported">Oversight Not Reported</option>
+                        <option value="all">All</option>
+                        <option value="drug">Drug</option>
+                        <option value="device">Device</option>
+                        <option value="unapproved">Device not yet approved</option>
+                        <option value="non-regulated">None</option>
+                        <option value="unreported">No answer</option>
                     </select>
                 </div>
             </div>
@@ -368,7 +369,7 @@
                             <option value="reported">Reported</option>
                             <option value="explicit_unknown_only">Explicit Unknown</option>
                             <option value="uninformative">Uninformative</option>
-                            <option value="not_reported">Not Reported (Missing)</option>
+                            <option value="not_reported">Not reported</option>
                             <option value="parse_error">Parse error</option>
                         </select>
                     </div>
@@ -417,54 +418,48 @@
                 <p class="finding-context" id="finding-context"></p>
             </div>
 
-            <!-- The reporting rates: one row per dimension, grouped. Each value
-                 is a published count over the row's own denominator (named in
-                 its count line); a row the data cannot fill shows "—".
-                 Bars are drawn from the same counts (renderOverviewTileContext,
-                 renderOverviewSexGender) and carry no meaning of their own. -->
-            <div class="overview-rates num" role="group" aria-label="Reporting rates">
+            <!-- The reporting rates: one row per dimension, grouped. A row is its
+                 label, its share of the total in the first row, and its count of
+                 studies. The share is written at the end of a bar of that length,
+                 both from the same counts (renderOverviewTileContext,
+                 renderOverviewSexGender); a row the data cannot fill shows "—".
+                 The engine's weekly check reads each id here, the heading's too
+                 (scripts/first_view_parity.mjs). -->
+            <div class="overview-rates num" role="group" aria-label="Reporting rates: share of total studies, then number of studies">
                 <span class="rate-group-spacer"></span>
-                <span class="rate-label rate-top">Total Studies</span>
-                <span class="rate-value rate-top" id="total-studies">-</span>
-                <span class="rate-count rate-top" id="stat-sub-total">&nbsp;</span>
-                <span class="rate-bar rate-scale rate-top" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></span>
+                <span class="rate-label rate-top">Total studies</span>
+                <span class="rate-count rate-total rate-top" id="total-studies">-</span>
+                <span class="rate-heading rate-top" id="stat-sub-total">Share of total studies</span>
                 <span class="rate-group rate-start">Race/Ethnicity</span>
-                <span class="rate-label rate-start">Report Race</span>
-                <span class="rate-value rate-start" id="race-reporting">-</span>
+                <span class="rate-label rate-start">Report race</span>
+                <span class="rate-bar rate-start"><span class="rate-fill rate-fill-race" id="rate-bar-race"></span><span class="rate-value" id="race-reporting">-</span></span>
                 <span class="rate-count rate-start" id="stat-sub-race">&nbsp;</span>
-                <span class="rate-bar rate-start" aria-hidden="true"><span class="rate-fill rate-fill-race" id="rate-bar-race"></span></span>
-                <span class="rate-label">Report Ethnicity</span>
-                <span class="rate-value" id="ethnicity-reporting">-</span>
+                <span class="rate-label">Report ethnicity</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-ethnicity" id="rate-bar-ethnicity"></span><span class="rate-value" id="ethnicity-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-ethnicity">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-ethnicity" id="rate-bar-ethnicity"></span></span>
-                <span class="rate-label">Report Race and Ethnicity</span>
-                <span class="rate-value" id="both-reporting">-</span>
+                <span class="rate-label">Report race and ethnicity</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-both" id="rate-bar-both"></span><span class="rate-value" id="both-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-both">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-both" id="rate-bar-both"></span></span>
                 <span class="rate-group rate-start">Sex/Gender</span>
-                <span class="rate-label rate-start">Report Sex</span>
-                <span class="rate-value rate-start" id="sex-reporting">-</span>
+                <span class="rate-label rate-start">Report sex</span>
+                <span class="rate-bar rate-start"><span class="rate-fill rate-fill-sex" id="rate-bar-sex"></span><span class="rate-value" id="sex-reporting">-</span></span>
                 <span class="rate-count rate-start" id="stat-sub-sex">&nbsp;</span>
-                <span class="rate-bar rate-start" aria-hidden="true"><span class="rate-fill rate-fill-sex" id="rate-bar-sex"></span></span>
-                <span class="rate-label">Report Gender</span>
-                <span class="rate-value" id="gender-reporting">-</span>
+                <span class="rate-label">Report gender</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-gender" id="rate-bar-gender"></span><span class="rate-value" id="gender-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-gender">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-gender" id="rate-bar-gender"></span></span>
-                <span class="rate-label">Report Sex and Gender</span>
-                <span class="rate-value" id="sex-gender-reporting">-</span>
+                <span class="rate-label">Report sex and gender</span>
+                <span class="rate-bar"><span class="rate-fill rate-fill-sex-gender" id="rate-bar-sex-gender"></span><span class="rate-value" id="sex-gender-reporting">-</span></span>
                 <span class="rate-count" id="stat-sub-sex-gender">&nbsp;</span>
-                <span class="rate-bar" aria-hidden="true"><span class="rate-fill rate-fill-sex-gender" id="rate-bar-sex-gender"></span></span>
-                <span class="rate-label rate-start rate-all">Report Race, Ethnicity, Sex, and Gender</span>
-                <span class="rate-value rate-start rate-all" id="all-four-reporting">-</span>
-                <span class="rate-count rate-start rate-all" id="stat-sub-all-four">&nbsp;</span>
-                <span class="rate-bar rate-start rate-all" aria-hidden="true"><span class="rate-fill rate-fill-all-four" id="rate-bar-all-four"></span></span>
+                <span class="rate-label rate-start rate-all">Report race, ethnicity, sex, and gender</span>
+                <span class="rate-bar rate-start"><span class="rate-fill rate-fill-all-four" id="rate-bar-all-four"></span><span class="rate-value" id="all-four-reporting">-</span></span>
+                <span class="rate-count rate-start" id="stat-sub-all-four">&nbsp;</span>
             </div>
 
             <div class="chart-container overview-trends">
                 <h3>Reporting Trends Over Time</h3>
                 <p class="overview-trends-key" id="reporting-trends-key" hidden></p>
                 <div class="overview-trends-canvas"><canvas id="reporting-trends-chart"></canvas></div>
-                <p class="chart-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see the FAQ entry on FDAAA for the policy history.</p>
+                <p class="chart-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>.</p>
             </div>
         </section>
 
@@ -473,6 +468,7 @@
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Race Distribution (NIH/OMB Categories)</h3>
+                    <p class="note">Participants in the trials that report race.</p>
                     <label class="ai-toggle-label race-mena-toggle" for="race-mena-toggle">
                         <input type="checkbox" id="race-mena-toggle" aria-describedby="race-mena-note">
                         <span class="ai-toggle-text">Show Middle Eastern or North African apart from White (2024 OMB category)</span>
@@ -482,23 +478,22 @@
                 </div>
                 <div class="chart-container">
                     <h3>Race Over Time</h3>
-                    <p class="note">Proportion among studies that reported race (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Its total includes participants of unknown race.</p>
                     <canvas id="race-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Race Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported race data per year (excludes "Unknown" and studies without race data).</p>
+                    <p class="note">Participants of unknown race are left out.</p>
                     <canvas id="race-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="race-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return openFaqEntry('faq-missing')">what “Not reported” and “Explicit unknown” mean</a>.</p>
         </section>
 
         <!-- Ethnicity Tab -->
@@ -506,28 +501,27 @@
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Ethnicity Distribution</h3>
-                    <p class="note">Note: The "Unknown or Not Reported" category is large because many studies do not collect ethnicity data or participants decline to report. This reflects limitations in data collection practices across clinical trials.</p>
+                    <p class="note">Participants in the trials that report ethnicity.</p>
                     <div id="ethnicity-distribution-chart" class="demo-rows"></div>
                 </div>
                 <div class="chart-container">
                     <h3>Ethnicity Over Time</h3>
-                    <p class="note">Proportion among studies that reported ethnicity (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Its total includes participants of unknown ethnicity.</p>
                     <canvas id="ethnicity-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Ethnicity Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported ethnicity data per year (excludes "Unknown" and studies without ethnicity data).</p>
+                    <p class="note">Participants of unknown ethnicity are left out.</p>
                     <canvas id="ethnicity-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="ethnicity-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return openFaqEntry('faq-missing')">what “Not reported” and “Explicit unknown” mean</a>.</p>
         </section>
 
         <!-- Sex Tab -->
@@ -540,7 +534,7 @@
                  paper), as designed on the canvas's Sex board; the legacy
                  blocks below show only for a snapshot without them. -->
             <div id="sg-sex-v2" class="sg-v2 sg-hidden">
-                <div class="stats-grid" id="sg-sex-tiles"></div>
+                <div class="sg-tiles" id="sg-sex-tiles"></div>
                 <p class="note sg-tiles-note">Participants, across trials that posted sex as participant counts.</p>
                 <div class="chart-row">
                     <div class="chart-container">
@@ -564,38 +558,34 @@
                         <canvas id="sg-quality-year-chart"></canvas>
                     </div>
                 </div>
-                <p class="note sg-footer">How sex and gender are counted: <a href="#faq" onclick="return sgOpenMethods()">see the FAQ</a>.</p>
-                <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+                <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return sgOpenMethods()">how sex and gender are counted</a>.</p>
             </div>
 
             <div class="sg-legacy">
-            <div class="methodology-disclaimer">
-                <p><strong>Disclaimer:</strong> This is currently an unstructured approach to wrangling this data, presented for demonstration purposes. Our refined approach is described in <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">our preprint</a>.</p>
-            </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Sex Distribution</h3>
+                    <p class="note">Participants in the trials that posted a table labeled sex.</p>
                     <div id="sex-distribution-chart" class="demo-rows"></div>
                 </div>
                 <div class="chart-container">
                     <h3>Sex Ratio Over Time</h3>
-                    <p class="note">Proportion among studies that reported sex (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Its total includes participants of unknown sex.</p>
                     <canvas id="sex-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Sex Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported sex data per year (excludes "Unknown" and studies without sex data).</p>
+                    <p class="note">Participants of unknown sex are left out.</p>
                     <canvas id="sex-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="sex-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>.</p>
             </div>
         </section>
 
@@ -632,38 +622,34 @@
                 </div>
                 <h3 class="sg-labels-heading">Labels behind the buckets</h3>
                 <div id="sg-gender-labels" class="sg-label-columns"></div>
-                <p class="note sg-footer">How sex and gender are counted: <a href="#faq" onclick="return sgOpenMethods()">see the FAQ</a>.</p>
+                <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return sgOpenMethods()">how sex and gender are counted</a>.</p>
             </div>
 
             <div class="sg-legacy">
-            <div class="methodology-disclaimer">
-                <p><strong>Disclaimer:</strong> This is currently an unstructured approach to wrangling this data, presented for demonstration purposes. Our refined approach is described in <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">our preprint</a>.</p>
-            </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Gender Distribution</h3>
-                    <p class="note">Note: Gender identity is rarely reported separately from biological sex in clinical trials.</p>
+                    <p class="note">Participants in the trials that posted a table labeled gender.</p>
                     <div id="gender-distribution-chart" class="demo-rows"></div>
                 </div>
                 <div class="chart-container">
                     <h3>Gender Over Time</h3>
-                    <p class="note">Proportion of reported gender identities across years (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Participants of unknown gender are left out.</p>
                     <canvas id="gender-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Gender Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported gender identity data per year (excludes "Unknown" and studies without gender data).</p>
+                    <p class="note">Participants of unknown gender are left out.</p>
                     <canvas id="gender-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="gender-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>.</p>
             </div>
         </section>
 
@@ -672,24 +658,30 @@
             <!-- The table draws at once from the core fields; the status row
                  below its controls follows the Studies-tab extras (app.js
                  renderExtrasStatus). -->
-            <div id="studies-ready-content" class="studies-ready-content">
-            <div class="chart-container">
-                <h3>Study Details</h3>
-                <p class="note">
-                    Click on any NCT ID to view the full trial on ClinicalTrials.gov.
-                    Click column headers to sort. Click checkmarks to view detailed demographic breakdowns.
-                </p>
+            <article>
+                <div class="tab-title"><h2>Studies</h2><p id="studies-date"></p></div>
+                <h3 class="tab-headline" id="studies-headline" aria-live="polite">Studies with posted results</h3>
+                <p class="tab-lead">A check means that the study reported it. Press a check for the counts behind it, or a title for the study’s full record. <span id="studies-limit"></span></p>
 
-                <div class="table-controls">
-                    <input type="text" id="study-table-search" placeholder="Search studies by title, ID, or condition..." />
-                    <div class="rows-per-page" id="studies-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
+                <div class="study-controls">
+                    <label class="study-search"><span id="study-search-label">Search by title, NCT number or condition</span>
+                        <input type="search" id="study-table-search" class="text-field" autocomplete="off"></label>
+                    <label class="study-sort">Order
+                        <select id="studies-sort" class="text-field">
+                            <option value="results_date:desc">Newest results</option>
+                            <option value="results_date:asc">Oldest results</option>
+                            <option value="brief_title:asc">Title, A to Z</option>
+                            <option value="enrollment:desc">Most enrolled</option>
+                            <option value="enrollment:asc">Fewest enrolled</option>
+                            <option value="completion_to_report_days:desc">Longest wait for results</option>
+                            <option value="completion_to_report_days:asc">Shortest wait for results</option>
+                        </select></label>
                     <details class="column-picker" id="column-picker">
-                        <summary>Add columns</summary>
+                        <summary>Choose columns</summary>
                         <div class="column-picker-menu" id="column-picker-menu">
                             <!-- checkboxes generated in app.js from STUDY_COLUMNS -->
                         </div>
                     </details>
-                    <span id="study-count" class="study-count"></span>
                 </div>
 
                 <div id="studies-extras-status" class="extras-status" hidden>
@@ -697,48 +689,42 @@
                     <p class="extras-status-line" tabindex="-1"><span class="extras-status-text" aria-live="polite"></span><span class="extras-status-bytes" aria-hidden="true"></span> <button type="button" class="detail-action extras-status-action" onclick="studiesExtrasAction()" hidden>Try again</button></p>
                 </div>
 
-                <div class="table-scroll-container">
-                    <div class="table-drag-bar" id="table-drag-bar">
-                        <span class="drag-bar-icon">&#9776;</span>
-                        <span class="drag-bar-label">Drag to scroll</span>
-                        <span class="drag-bar-icon">&#9776;</span>
-                    </div>
-                    <button class="table-scroll-btn table-scroll-left" id="table-scroll-left" aria-label="Scroll table left" title="Scroll left">&#9664;</button>
-                    <div class="table-wrapper" id="studies-table-wrapper">
-                        <table id="studies-table" class="studies-table" tabindex="-1">
-                            <thead>
-                                <tr>
-                                    <th data-sort="nct_id" class="sortable col-nct">NCT ID</th>
-                                    <th data-sort="brief_title" class="sortable col-title">Title</th>
-                                    <th data-sort="results_date" class="sortable col-results-date">Results Reported</th>
-                                    <th class="text-center col-reported" title="Which of the five dimensions this trial reports">Reported</th>
-                                    <th data-sort="completion_to_report_days" class="sortable col-time-to-report">Time to Report</th>
-                                    <th class="text-center col-details">Details</th>
-                                    <th class="text-center col-race">Race</th>
-                                    <th class="text-center col-ethnicity">Ethnicity</th>
-                                    <th class="text-center col-sex">Sex</th>
-                                    <th class="text-center col-gender">Gender</th>
-                                    <th class="text-center col-geography">Geography</th>
-                                    <th data-sort="enrollment" class="sortable text-right col-enrollment">Participants</th>
-                                    <th data-sort="start_date" class="sortable col-start">Study Start Date</th>
-                                    <th data-sort="primary_completion_date" class="sortable col-end">Study End Date</th>
-                                    <th data-sort="phase" class="sortable col-phase">Phase</th>
-                                    <th class="text-center sortable col-fda-drug" data-sort="is_fda_regulated_drug">FDA Drug</th>
-                                    <th class="text-center sortable col-fda-device" data-sort="is_fda_regulated_device">FDA Device</th>
-                                    <th class="text-center sortable col-unapproved" data-sort="is_unapproved_device">Unapproved Device</th>
-                                    <th class="col-publications">Publications</th>
-                                </tr>
-                            </thead>
-                            <tbody id="studies-table-body">
-                                <!-- Populated by JavaScript -->
-                            </tbody>
-                        </table>
-                    </div>
-                    <button class="table-scroll-btn table-scroll-right" id="table-scroll-right" aria-label="Scroll table right" title="Scroll right">&#9654;</button>
+                <p class="tab-note" id="studies-wide-note" hidden>These columns are wider than the page. Scroll the table sideways to see them all.</p>
+                <div class="study-table-box" id="studies-table-wrapper" role="region" aria-label="Table of studies">
+                    <table id="studies-table" class="plain-table study-list" role="table" aria-labelledby="studies-headline" tabindex="-1">
+                        <thead role="rowgroup">
+                            <tr class="study-group" role="row"><td role="cell" class="col-title"></td><th role="columnheader" scope="colgroup" colspan="5" aria-colspan="5">Reported by the study</th></tr>
+                            <tr role="row">
+                                <th role="columnheader" scope="col" class="col-title" data-sort="brief_title"><button type="button"><span>Study</span></button></th>
+                                <th role="columnheader" scope="col" class="text-center col-race">Race</th>
+                                <th role="columnheader" scope="col" class="text-center col-ethnicity">Ethnicity</th>
+                                <th role="columnheader" scope="col" class="text-center col-sex">Sex</th>
+                                <th role="columnheader" scope="col" class="text-center col-gender">Gender</th>
+                                <th role="columnheader" scope="col" class="text-center col-geography">Geography</th>
+                                <th role="columnheader" scope="col" class="col-results-date" data-sort="results_date"><button type="button"><span>Results posted</span></button></th>
+                                <th role="columnheader" scope="col" class="num col-enrollment" data-sort="enrollment"><button type="button"><span>Enrolled</span></button></th>
+                                <th role="columnheader" scope="col" class="col-phase" data-sort="phase"><button type="button"><span>Phase</span></button></th>
+                                <th role="columnheader" scope="col" class="col-start" data-sort="start_date"><button type="button"><span>Started</span></button></th>
+                                <th role="columnheader" scope="col" class="col-end" data-sort="primary_completion_date"><button type="button"><span>Primary completion</span></button></th>
+                                <th role="columnheader" scope="col" class="col-time-to-report" data-sort="completion_to_report_days"><button type="button"><span>Completion to results</span></button></th>
+                                <th role="columnheader" scope="col" class="col-fda-drug" data-sort="is_fda_regulated_drug"><button type="button"><span>FDA-regulated drug</span></button></th>
+                                <th role="columnheader" scope="col" class="col-fda-device" data-sort="is_fda_regulated_device"><button type="button"><span>FDA-regulated device</span></button></th>
+                                <th role="columnheader" scope="col" class="col-unapproved" data-sort="is_unapproved_device"><button type="button"><span>Device not yet approved</span></button></th>
+                                <th role="columnheader" scope="col" class="col-publications">Publications</th>
+                            </tr>
+                        </thead>
+                        <tbody id="studies-table-body" role="rowgroup">
+                            <!-- Populated by JavaScript -->
+                        </tbody>
+                    </table>
                 </div>
-                <div id="pagination"></div>
-            </div>
-            </div> <!-- end studies-ready-content -->
+                <p class="tab-note" id="studies-fm-note" hidden>F/M only: the study’s gender table lists only female and male, so the site counts it as sex.</p>
+                <div class="tab-pager" id="pagination">
+                    <p id="study-count" role="status"></p>
+                    <div class="text-switch" id="studies-rows" role="group" aria-label="Rows per page"><span aria-hidden="true">Rows</span><button type="button" data-rows="15" aria-pressed="true">15</button><button type="button" data-rows="25" aria-pressed="false">25</button><button type="button" data-rows="50" aria-pressed="false">50</button></div>
+                    <div><button type="button" class="outline-btn" id="studies-previous"></button><button type="button" class="outline-btn" id="studies-next"></button></div>
+                </div>
+            </article>
         </section>
 
         <!-- Geography Tab -->
@@ -830,292 +816,74 @@
             <p class="sr-only" id="geo-status" role="status"></p>
         </section>
 
-        <!-- FDA Oversight Tab -->
+        <!-- FDA Oversight tab. renderFdaOversight (app.js) fills the date, the headline and the
+             line under it, the rows, and the count of devices; the other text is here. -->
         <section id="fda-oversight" class="tab-content">
-            <div class="stats-grid" id="fda-stats-grid">
-                <div class="stat-card">
-                    <h3>Trials of FDA-Regulated Products</h3>
-                    <p class="stat-value" id="fda-regulated-count">-</p>
-                    <p class="stat-sub" id="fda-regulated-sub"></p>
-                </div>
-                <div class="stat-card">
-                    <h3>FDA-Regulated Drug Trials</h3>
-                    <p class="stat-value" id="fda-drug-count">-</p>
-                    <p class="stat-sub" id="fda-drug-sub"></p>
-                </div>
-                <div class="stat-card">
-                    <h3>FDA-Regulated Device Trials</h3>
-                    <p class="stat-value" id="fda-device-count">-</p>
-                    <p class="stat-sub" id="fda-device-sub"></p>
-                </div>
-                <div class="stat-card">
-                    <h3>No FDA-Regulated Product</h3>
-                    <p class="stat-value" id="fda-nonregulated-count">-</p>
-                    <p class="stat-sub" id="fda-nonregulated-sub"></p>
-                </div>
+            <div class="tab-title">
+                <h2>FDA oversight</h2>
+                <p id="fda-date"></p>
             </div>
-
-            <div class="fda-pathway-note">
-                <p class="note">A trial counts as <strong>FDA-regulated</strong> when its sponsor reports studying a drug or device product subject to U.S. FDA oversight &mdash; the product is on the regulatory pathway, typically under an IND (drugs) or IDE (devices). Trials with <strong>no FDA-regulated product</strong> are registered studies whose intervention sits outside FDA product jurisdiction: behavioral programs, procedures, products not bound for the U.S. market. Within device trials, the <strong>unapproved device</strong> flag marks pre-market evidence generation &mdash; the device has not yet been approved or cleared by the FDA. Comparing demographic reporting across these classes shows where the regulatory pathway is and isn't producing representative evidence.</p>
-            </div>
-
-            <div class="chart-container">
-                <h3>Sex, Race &amp; Ethnicity Reporting by Regulatory Status</h3>
-                <p class="note">Share of trials in each regulatory class that report each demographic. Classes are mutually exclusive; group sizes are in the axis labels.</p>
-                <div class="fda-reporting-canvas" id="fda-reporting-wrap"><canvas id="fda-reporting-chart"></canvas></div>
-                <p class="note" id="fda-chart-absent" hidden>This archive did not record FDA regulatory status, so there is no chart for it. The latest data and the other archives carry it.</p>
-            </div>
+            <h3 class="tab-headline" id="fda-headline"></h3>
+            <p class="tab-lead" id="fda-lead"></p>
+            <table class="plain-table fda-table" id="fda-table" role="table" aria-label="Reporting of race, ethnicity and sex, by whether FDA regulates what is studied" hidden>
+                <colgroup><col class="fda-col-name"><col class="fda-col-n"><col span="3"></colgroup>
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader" rowspan="2">FDA-regulated product</th>
+                        <th scope="col" role="columnheader" rowspan="2" class="num" id="fda-count-head">Trials</th>
+                        <th scope="colgroup" role="columnheader" colspan="3" class="fda-share fda-over">Share of the row&rsquo;s <span id="fda-share-noun">trials</span> that report it<span class="fda-narrow">, by the FDA-regulated product they study</span></th>
+                    </tr>
+                    <tr role="row">
+                        <th scope="col" role="columnheader" class="fda-share fda-race"><span class="fda-rate"><span class="fda-measure">Race</span><span class="fda-scale" aria-hidden="true"><span>0</span><span>50</span><span>100%</span></span></span></th>
+                        <th scope="col" role="columnheader" class="fda-share fda-ethnicity"><span class="fda-rate"><span class="fda-measure">Ethnicity</span><span class="fda-scale" aria-hidden="true"><span>0</span><span>50</span><span>100%</span></span></span></th>
+                        <th scope="col" role="columnheader" class="fda-share fda-sex"><span class="fda-rate"><span class="fda-measure">Sex</span><span class="fda-scale" aria-hidden="true"><span>0</span><span>50</span><span>100%</span></span></span></th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup" id="fda-rows"></tbody>
+            </table>
+            <section class="tab-section" aria-labelledby="fda-notes-title">
+                <h3 id="fda-notes-title">Before you use these figures</h3>
+                <dl class="labeled-notes fda-notes">
+                    <div><dt>What a gap means</dt><dd>The rows differ in more than FDA&rsquo;s role. Their trials also started in different years and ran in different countries, so a gap between two rows is not the effect of FDA oversight.</dd></div>
+                    <div><dt>FDA-regulated</dt><dd>The sponsor answered yes: the trial studies a drug or device that falls under FDA&rsquo;s authority (<a href="https://www.ecfr.gov/current/title-42/chapter-I/subchapter-A/part-11/subpart-A/section-11.10" target="_blank" rel="noopener">42 CFR 11.10</a>). Vaccines and other biological products count as drugs. It does not mean that FDA has approved the product.</dd></div>
+                    <div><dt>None</dt><dd>The sponsor answered no. Behavioral programs and procedures are here. So is a trial with no US site, no FDA application to test its product and no product exported from the United States, <a href="https://support.nlm.nih.gov/knowledgebase/article/KA-03734/en-us" target="_blank" rel="noopener">even if FDA has approved that product</a>.</dd></div>
+                    <div><dt>No answer</dt><dd>An answer is required only for trials that started on or after 18 January 2017 (<a href="https://www.law.cornell.edu/cfr/text/42/11.28" target="_blank" rel="noopener">42 CFR 11.28</a>). Nearly all of these trials are older, and older trials report race and ethnicity less often in every row. That is part of why this row is low.</dd></div>
+                    <div id="fda-unapproved" hidden><dt>Devices not yet approved</dt><dd id="fda-unapproved-count"></dd></div>
+                </dl>
+            </section>
         </section>
 
         <!-- AI Devices Tab -->
         <section id="ai-devices" class="tab-content">
-            <!-- Two views of FDA's list: the list itself (rows, charts and table below, counted by
-                 list row), and the evidence that joins its submissions to registered studies
-                 (device_links.js, data/devices/, a build the engine writes by hand). app.js
-                 switches between them (setAIDevicesPane). -->
-            <div class="geography-view-toggle ai-devices-pane-switch" id="ai-devices-pane-switch" role="group" aria-label="AI Devices view">
-                <button type="button" class="view-btn active" data-dpane="list" aria-pressed="true">Device list</button>
-                <button type="button" class="view-btn" data-dpane="links" aria-pressed="false">Study links and evidence</button>
+            <!-- Two views of FDA's list: the list itself (device_list.js, counted by entry), and the
+                 evidence that joins its submissions to registered studies (device_links.js,
+                 data/devices/, a build the engine writes by hand). app.js switches between them
+                 (setAIDevicesPane); each view writes its own half of the title line. -->
+            <div class="tab-title">
+                <h2>AI devices</h2>
+                <p><span id="ai-devices-list-meta"></span><span id="ai-devices-links-meta" hidden></span></p>
             </div>
-            <div class="chart-container device-links-pane" id="ai-devices-links-pane" hidden></div>
-            <div class="chart-container" id="ai-devices-list-pane">
-                <div class="ai-devices-header">
-                    <h3>FDA-Authorized AI/ML-Enabled Medical Devices</h3>
-                    <p class="note">Data source: <a href="https://www.fda.gov/medical-devices/software-medical-device-samd/artificial-intelligence-enabled-medical-devices" target="_blank">FDA Artificial Intelligence-Enabled Medical Devices</a> &middot; Last updated March 5, 2026</p>
-                </div>
-
-                <div class="ai-devices-stats" id="ai-devices-stats"></div>
-
-                <div class="fda-pathway-note">
-                    <p class="note">Everything on this page holds <strong>FDA marketing authorization</strong> &mdash; these are products that completed a premarket pathway, not registered trials. Devices arrive by three routes: <strong>510(k) clearance</strong> (substantial equivalence to an already-marketed predicate device), <strong>De Novo</strong> (novel devices of low-to-moderate risk without a predicate), and <strong>PMA</strong> (full premarket approval on clinical evidence, the most stringent review). AI/ML is a young regulatory category &mdash; authorizations climbed from a handful per year before 2017 to hundreds per year now, and the overwhelming majority arrive through the 510(k) predicate route rather than PMA-level clinical review. The FDA does not systematically publish demographic data for these devices' validation studies; the (Beta) AI Demographic Extraction tab mines the public 510(k)/De Novo/PMA summary PDFs for what was reported, and demographic results for these devices will populate here in a future update.</p>
-                </div>
-
-                <div class="ai-devices-charts">
-                    <div class="chart-row">
-                        <div class="chart-container">
-                            <h3>List Rows by Medical Panel</h3>
-                            <p class="note ai-row-unit">Counted by list row.</p>
-                            <canvas id="ai-panel-chart"></canvas>
-                        </div>
-                        <div class="chart-container">
-                            <h3>List Rows per Year, by Pathway</h3>
-                            <p class="note ai-row-unit">Counted by list row.</p>
-                            <canvas id="ai-timeline-chart"></canvas>
-                            <p class="chart-footnote">Markers: FDA’s 2017 Digital Health Innovation Action Plan and the 2019 proposed regulatory framework for AI/ML-based software as a medical device (SaMD).</p>
-                        </div>
-                    </div>
-                    <div class="chart-row">
-                        <div class="chart-container">
-                            <h3>De Novo &amp; PMA List Rows per Year</h3>
-                            <p class="note">The non-510(k) slice at its own scale &mdash; next to the 510(k) volume above, these pathways read as invisible slivers. This is the small set of AI/ML devices whose authorization carried novel-device (De Novo) or full clinical (PMA) review. <span class="ai-row-unit">Counted by list row.</span></p>
-                            <canvas id="ai-nonk-chart"></canvas>
-                            <p class="chart-footnote">Markers: FDA’s 2017 Digital Health Innovation Action Plan and the 2019 proposed regulatory framework for AI/ML-based software as a medical device (SaMD).</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="ai-devices-table-wrapper">
-                    <p class="note ai-row-unit" id="ai-devices-table-unit">One table row per row of FDA's list; the table is counted by list row. A submission number that stands on two list rows appears twice.</p>
-                    <div class="table-controls">
-                        <div class="geography-view-toggle industry-mini-toggle" id="ai-pathway-filter" title="Filter the table by premarket pathway">
-                            <button type="button" class="view-btn active" data-pathway="all">All Pathways</button>
-                            <button type="button" class="view-btn" data-pathway="510(k)">510(k)</button>
-                            <button type="button" class="view-btn" data-pathway="De Novo">De Novo</button>
-                            <button type="button" class="view-btn" data-pathway="PMA">PMA</button>
-                        </div>
-                        <input type="text" id="ai-device-search" class="table-search" placeholder="Search devices, companies, panels...">
-                        <div class="rows-per-page" id="ai-devices-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
-                        <span id="ai-device-count" class="study-count"></span>
-                    </div>
-                    <div class="table-scroll">
-                        <table class="studies-table" id="ai-devices-table">
-                            <thead>
-                                <tr>
-                                    <th class="sortable" data-sort="date" id="ai-date-header" style="cursor:pointer">Date of Final Decision <span class="sort-arrow"></span></th>
-                                    <th>Submission #</th>
-                                    <th>Pathway</th>
-                                    <th>Device</th>
-                                    <th>Company</th>
-                                    <th>Panel</th>
-                                    <th>Product Code</th>
-                                    <th>Summary Document</th>
-                                </tr>
-                            </thead>
-                            <tbody id="ai-devices-tbody"></tbody>
-                        </table>
-                    </div>
-                    <div id="ai-devices-pagination" class="pagination-controls"></div>
-                </div>
+            <div class="text-switch" id="ai-devices-pane-switch" role="group" aria-label="AI devices view">
+                <button type="button" data-dpane="list" aria-pressed="true">Device list</button>
+                <button type="button" data-dpane="links" aria-pressed="false">Study links</button>
             </div>
+            <div id="ai-devices-list-pane"><p class="tab-lead" role="status">Loading FDA&rsquo;s list&hellip;</p></div>
+            <div id="ai-devices-links-pane" hidden></div>
         </section>
 
-        <!-- (Beta) AI Demographic Extraction Tab -->
+        <!-- (Beta) AI Demographic Extraction Tab: device_pilot.js draws it on the first visit. -->
         <section id="fda-extraction" class="tab-content">
-            <div class="chart-container">
-                <h2>(Beta) AI Demographic Extraction</h2>
-                <p class="note">Who was in the validation studies behind the products on the <strong>AI Devices</strong> tab? The FDA does not publish that systematically &mdash; so this pipeline has Claude read each device's public 510(k)/De Novo/PMA summary PDF and extract the demographics of its clinical validation, surfacing information about these authorized devices that is not available anywhere else on the dashboard. Where a matched manuscript exists, its numbers are shown alongside the FDA summary's for the same device.</p>
-
-                <div class="fda-pathway-note">
-                    <p class="note">Every document is run through <strong>three Claude models independently</strong> &mdash; agreement between them is a first signal of extraction reliability, and the pilot comparison below tracks what a full-scale run would cost. Columns for socioeconomic status, disability, and household measures are already reserved in the schema; the extraction prompts for those fields are being finalized and will populate in a future update. Everything on this tab is raw model output shown before curator review &mdash; confirmed values graduate through the Approval Queue.</p>
-                </div>
-
-                <div class="extraction-cost-banner" id="fda-cost-banner">
-                    <h3>Pilot Run &mdash; Three Models Compared</h3>
-                    <p class="note" style="margin-bottom: 1rem;">Each document is processed through all three models. Compare cost, speed, and extraction quality side by side.</p>
-                    <div class="model-comparison-grid" id="fda-model-cards">
-                        <!-- Populated by JS: one card per model -->
-                    </div>
-                    <p class="note" id="fda-pilot-summary" style="margin-top: 1rem; margin-bottom: 0.5rem;">—</p>
-                    <div class="cost-grid" style="margin-top: 1rem;">
-                        <div class="cost-card">
-                            <span class="cost-label">Documents Processed</span>
-                            <span class="cost-value" id="fda-pilot-size">—</span>
-                            <span class="cost-unit">successfully extracted</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Pages Processed</span>
-                            <span class="cost-value" id="fda-pages-processed">—</span>
-                            <span class="cost-unit">total pages across docs</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Remaining Docs</span>
-                            <span class="cost-value" id="fda-remaining">—</span>
-                            <span class="cost-unit">to be processed</span>
-                        </div>
-                    </div>
-                </div>
-
-                <h3>Demographic Reporting Frequency</h3>
-                <div class="reporting-freq-grid" id="fda-reporting-freq"></div>
-
-                <h3>Extracted FDA Demographics (Pilot Sample)</h3>
-                <p class="note">Fields marked <span class="not-reported-badge">Not Reported</span> highlight the gap in FDA demographic disclosure. The <span class="agreement-badge agreement-yes">Agree</span> column indicates whether all 3 models returned the same value.</p>
-                <div class="model-selector" id="fda-model-selector">
-                    <label>View model:</label>
-                    <!-- Populated by JS -->
-                </div>
-                <p class="note">Each demographic cell is split <strong>FDA Summary</strong> (top) vs. <strong>Matched Manuscript</strong> (bottom). Manuscripts are linked by FDA Submission #.</p>
-                <div class="table-controls">
-                    <div class="rows-per-page" id="fda-ext-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
-                </div>
-                <div class="ai-devices-table-wrapper">
-                    <div class="table-scroll table-responsive">
-                        <table class="studies-table" id="fda-extraction-table">
-                            <thead>
-                                <tr>
-                                    <th>Submission #</th>
-                                    <th>Date of Final Decision</th>
-                                    <th>Device Name</th>
-                                    <th>Details</th>
-                                    <th>Panel</th>
-                                    <th>Matched Manuscript</th>
-                                    <th class="text-right">Total Participants</th>
-                                    <th>Age</th>
-                                    <th>Sex</th>
-                                    <th>Gender</th>
-                                    <th>Race (NIH/OMB)</th>
-                                    <th>Ethnicity</th>
-                                    <th>Geography</th>
-                                    <th>SES — Income / Education / Wealth</th>
-                                    <th>Disability</th>
-                                    <th>Household</th>
-                                </tr>
-                            </thead>
-                            <tbody id="fda-extraction-tbody"></tbody>
-                        </table>
-                    </div>
-                    <div id="fda-ext-pagination" class="pagination-controls"></div>
-                </div>
-            </div>
+            <div id="device-pilot"><p class="tab-lead" role="status">Loading the pilot&hellip;</p></div>
         </section>
 
-        <!-- (Beta) Paper Data Extraction Tab -->
+        <!-- (Beta) Paper Data Extraction Tab: paper_pilot.js draws it on the first visit. -->
         <section id="lit-extraction" class="tab-content">
-            <div class="chart-container">
-                <h2>(Beta) Paper Data Extraction</h2>
-                <p class="note">Published manuscripts often report more demographic detail than sponsors enter into the registry. This pipeline links each open-access trial publication (via Unpaywall) to its ClinicalTrials.gov record by <strong>NCT ID</strong>, has Claude extract the paper's demographic tables, and compares the two sources field by field &mdash; <strong>confirming</strong> what the registry already says, <strong>adding</strong> what the paper reports but the registry lacks, or <strong>flagging conflicts</strong> where they disagree.</p>
-
-                <div class="fda-pathway-note">
-                    <p class="note">Every manuscript is run through <strong>three Claude models independently</strong> &mdash; agreement between them is a first signal of extraction reliability, and the pilot comparison below tracks what a full-scale run would cost. Columns for socioeconomic status, disability, and household measures are already reserved in the schema; the extraction prompts for those fields are being finalized and will populate in a future update. Everything on this tab is raw model output shown before curator review &mdash; confirmed additions and resolved conflicts graduate through the Approval Queue.</p>
-                </div>
-
-                <div class="extraction-cost-banner" id="lit-cost-banner">
-                    <h3>Pilot Run &mdash; Three Models Compared</h3>
-                    <p class="note" style="margin-bottom: 1rem;">Each manuscript is processed through all three models. Compare cost, speed, and extraction quality side by side.</p>
-                    <div class="model-comparison-grid" id="lit-model-cards">
-                        <!-- Populated by JS: one card per model -->
-                    </div>
-                    <p class="note" id="lit-pilot-summary" style="margin-top: 1rem; margin-bottom: 0.5rem;">—</p>
-                    <div class="cost-grid" style="margin-top: 1rem;">
-                        <div class="cost-card">
-                            <span class="cost-label">Documents Processed</span>
-                            <span class="cost-value" id="lit-pilot-size">—</span>
-                            <span class="cost-unit">successfully extracted</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Pages Processed</span>
-                            <span class="cost-value" id="lit-pages-processed">—</span>
-                            <span class="cost-unit">total pages across docs</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Remaining Docs</span>
-                            <span class="cost-value" id="lit-remaining">—</span>
-                            <span class="cost-unit">to be processed</span>
-                        </div>
-                    </div>
-                </div>
-
-                <h3>Manuscript Discrepancy Engine (Pilot Sample)</h3>
-                <p class="note">For each manuscript the LLM-extracted values are compared against the ClinicalTrials.gov record for the linked NCT ID. Each field is flagged
-                    <span class="disc-badge disc-match">Match</span>
-                    <span class="disc-badge disc-addition">Addition</span>
-                    or
-                    <span class="disc-badge disc-conflict">Conflict</span>.
-                    Curators confirm or deny additions and conflicts; the action is gated by a curator password.</p>
-                <div class="model-selector" id="lit-model-selector">
-                    <label>View model:</label>
-                    <!-- Populated by JS -->
-                </div>
-                <div class="table-controls">
-                    <div class="rows-per-page" id="lit-ext-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
-                </div>
-                <div class="ai-devices-table-wrapper">
-                    <div class="table-scroll table-responsive">
-                        <table class="studies-table" id="lit-extraction-table">
-                            <thead>
-                                <tr>
-                                    <th>Linked NCT ID</th>
-                                    <th>Date Results Reported</th>
-                                    <th>Trial Name</th>
-                                    <th>Details</th>
-                                    <th>Manuscript Title / DOI</th>
-                                    <th>Total Participants</th>
-                                    <th>Age</th>
-                                    <th>Sex</th>
-                                    <th>Gender</th>
-                                    <th>Race (NIH/OMB)</th>
-                                    <th>Ethnicity</th>
-                                    <th>Geography</th>
-                                    <th>SES — Income / Education / Wealth</th>
-                                    <th>Disability</th>
-                                    <th>Household</th>
-                                </tr>
-                            </thead>
-                            <tbody id="lit-extraction-tbody"></tbody>
-                        </table>
-                    </div>
-                    <div id="lit-ext-pagination" class="pagination-controls"></div>
-                </div>
-            </div>
+            <div id="paper-pilot"><p class="tab-lead" role="status">Loading the pilot&hellip;</p></div>
         </section>
 
-        <!-- (Beta) Approval Queue Tab — unified triage inbox (React + Tailwind island, lazy-mounted by app.js) -->
+        <!-- (Beta) Approval Queue Tab: approval_queue.js draws it on the first visit. -->
         <section id="approval-queue" class="tab-content">
-            <div class="chart-container">
-                <h2>(Beta) Approval Queue</h2>
-                <p class="note">The last gate before AI-extracted values reach the public dashboard. Records produced by the two extraction pipelines &mdash; FDA summary-PDF demographics and manuscript comparisons &mdash; land here for a curator to approve or reject one by one; nothing extracted by a model is published without a human decision. Decisions are recorded in a local, in-session ledger &mdash; the source extraction files are never modified.</p>
-                <div id="approval-queue-root"></div>
-            </div>
+            <div id="approval-queue-root"><p class="tab-lead" role="status">Loading the queue&hellip;</p></div>
         </section>
 
         <!-- (Gated) Industry Sponsor Representation — Tools › Industry Sponsors,
@@ -1314,372 +1082,297 @@
 
         <!-- FAQ Tab -->
         <section id="faq" class="tab-content">
-            <div class="chart-container">
-                <h3>Frequently Asked Questions</h3>
+            <div class="tab-title"><h2>Frequently asked questions</h2></div>
+            <h3 class="tab-headline">The trial numbers here come from results that sponsors posted on ClinicalTrials.gov.</h3>
+            <p class="tab-lead">We extract them again every Sunday. Device counts come from the FDA, and population benchmarks from the Census Bureau.</p>
 
-                <!-- Priority questions first -->
-                <details class="faq-section">
-                    <summary><h4>What led you to do this?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Many people claim that trials are not diverse. There are also many ongoing initiatives to increase diversity in clinical trials. There are not many publicly available tools to assess the progress of those initiatives, or get a holistic view of trial diversity. We thought this would be a great start.</p>
-                    </div>
-                </details>
+            <div class="faq-columns">
+                <nav class="faq-jump" aria-label="Groups of questions">
+                    <p>Jump to</p>
+                    <ul>
+                        <li><a href="#faq" onclick="return openFaqEntry('faq-about')">About this project</a></li>
+                        <li><a href="#faq" onclick="return openFaqEntry('faq-coverage')">What the data cover</a></li>
+                        <li><a href="#faq" onclick="return openFaqEntry('faq-demographics')">Race, ethnicity, sex and gender</a></li>
+                        <li><a href="#faq" onclick="return openFaqEntry('faq-fields')">Conditions, sponsors and other fields</a></li>
+                        <li><a href="#faq" onclick="return openFaqEntry('faq-beta')">Reading papers with AI</a></li>
+                    </ul>
+                </nav>
+                <div class="faq-groups">
+                    <section id="faq-about">
+                        <h3 tabindex="-1">About this project</h3>
+                        <details class="fold">
+                            <summary>What led you to do this?</summary>
+                            <div class="faq-text">
+                                <p>Many people claim that trials are not diverse. There are also many ongoing initiatives to increase diversity in clinical trials. There are not many publicly available tools to assess the progress of those initiatives, or get a holistic view of trial diversity. We thought this would be a great start.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>Where do you get this data from?</summary>
+                            <div class="faq-text">
+                                <p>We use the ClinicalTrials.gov API. It is a great resource and should be more widely used, as should programs like the Aggregate Analysis of ClinicalTrials.gov (AACT) database from the Clinical Trials Transformation Initiative. The demographic variables we display here are more difficult to parse than the more standardized variables, such as trial phase and total participants.</p>
+                                <p>We designed this dashboard based on our experience parsing race and ethnicity (<a href="https://bmjopenquality.bmj.com/content/15/2/e003801" target="_blank" rel="noopener">published in BMJ Open Quality</a>) and sex and gender (<a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">preprint on medRxiv</a>), and on an ongoing project examining geography.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>Does the dashboard contain any individual participant data?</summary>
+                            <div class="faq-text">
+                                <p>No. Everything shown here is built from aggregate counts that sponsors post publicly to ClinicalTrials.gov, for example the number of participants in each race, ethnicity, sex or gender category of a trial’s baseline table. The dashboard contains no individual-level or identifiable participant data, and we collect none ourselves.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>Is this work currently funded?</summary>
+                            <div class="faq-text">
+                                <p>We received an API credit grant through Anthropic PBC in May 2026. So far the elements of this initiative that the API credits will enhance have not been implemented, but we expect to begin to roll them out. We are open to conversations about supporting this work in other ways alongside suggestions you have for our approach. Shoot us an email: <a href="mailto:info@civicsample.com">info@civicsample.com</a>.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>What about searching for specific trials and summarizing the information in other ways?</summary>
+                            <div class="faq-text">
+                                <p>This project is currently focused on demographics surrounding clinical trials. There are other tools that do a great job at searching unstructured data from ClinicalTrials.gov. There is a great connector for Claude built by the company deepsense.ai: <a href="https://claude.com/marketplace/connectors/clinical-trials" target="_blank" rel="noopener">the ClinicalTrials.gov connector</a>.</p>
+                            </div>
+                        </details>
+                    </section>
 
-                <details class="faq-section">
-                    <summary><h4>Where do you get this data from?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">We use the ClinicalTrials.gov API &mdash; it is a great resource and should be more widely used, as should programs like the Aggregate Analysis of ClinicalTrials.gov (AACT) database from the Clinical Trials Transformation Initiative. The demographic variables we display here are more difficult to parse than the more standardized variables (e.g., trial phase, total participants). We designed this dashboard based on our experience parsing these sociodemographic characteristics &mdash; namely race and ethnicity (published <a href="https://bmjopenquality.bmj.com/content/15/2/e003801">here</a>) and sex and gender (preprint <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113">here</a>) &mdash; and an ongoing project examining geography.</p>
-                    </div>
-                </details>
+                    <section id="faq-coverage">
+                        <h3 tabindex="-1">What the data cover</h3>
+                        <details class="fold">
+                            <summary>Which studies are included?</summary>
+                            <div class="faq-text">
+                                <p>Studies registered on ClinicalTrials.gov that have posted results, from the first postings in 2009 to now. The dashboard opens on interventional studies, and the Study Type filter adds observational ones. The Year Range filter goes by the date results were first posted, not by when the study ran.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How often is the data updated?</summary>
+                            <div class="faq-text">
+                                <p>Every Sunday we extract the full dataset again from the ClinicalTrials.gov API. “Last updated” in the header is the date of the latest extraction. The Geography and AI Devices tabs are updated separately, and each gives its own date.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>What are snapshots, and how far back do they go?</summary>
+                            <div class="faq-text">
+                                <p>A snapshot is the dashboard as it stood on a past date, to see how reporting changes over time. Choose one under “View snapshot” in the header.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Last five to six weeks</dt><dd>The latest data and three earlier extractions, about two weeks apart. All filters and the full study table work.</dd></div>
+                                    <div><dt>Older months</dt><dd>One snapshot a month, with its charts but without filters or the full study table. Those made since October 2026 also keep the records of their 500 most recent studies.</dd></div>
+                                </dl>
+                                <p>We do not list every week, because a complete snapshot takes about 160 MB and the site is served as static files. Every weekly extraction is kept, though: if you need a date that is not listed, <a href="mailto:info@civicsample.com">email us</a>.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>Why does the phone version show fewer features?</summary>
+                            <div class="faq-text">
+                                <p>The full study records take more than 150 MB, which is too much for a phone. A phone loads a small summary instead, so the charts cover the whole dataset, the filters are off, and the Studies tab lists the 500 most recently posted studies.</p>
+                            </div>
+                        </details>
+                    </section>
 
-                <details class="faq-section">
-                    <summary><h4>Which studies are included in the dashboard?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">The dashboard covers studies registered on ClinicalTrials.gov that have <strong>posted results</strong>, from the first results postings in 2009 through the present. The Year Range filter is based on the date results were <em>first posted</em>, not on when the study was conducted. By default the dashboard shows interventional studies; the Study Type filter can switch to observational studies or all studies.</p>
-                        <p class="note" style="margin-top: 0.5rem;">The four summary cards on the Overview tab describe the set of studies matching your current filters: the total number of studies, and the share that explicitly reported race data, ethnicity data, or both.</p>
-                    </div>
-                </details>
+                    <section id="faq-demographics">
+                        <h3 tabindex="-1">Race, ethnicity, sex and gender</h3>
+                        <details class="fold">
+                            <summary>What race and ethnicity categories are used?</summary>
+                            <div class="faq-text">
+                                <p>The NIH and OMB categories that sponsors use when they post results to ClinicalTrials.gov. Labels that fit none of them count as Other.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Race</dt><dd>American Indian or Alaska Native, Asian, Black or African American, Native Hawaiian or Pacific Islander, White, More than one race, and Unknown or not reported</dd></div>
+                                    <div><dt>Ethnicity</dt><dd>Hispanic or Latino, Not Hispanic or Latino, and Unknown or not reported</dd></div>
+                                </dl>
+                                <p>Some sponsors report finer labels, such as specific Asian subgroups. The charts count those people in the larger group. On a computer, a study’s race and ethnicity counts on the Studies tab also quote the finer labels. We do not infer or impute anyone’s race or ethnicity.</p>
+                            </div>
+                        </details>
+                        <details class="fold" id="faq-missing">
+                            <summary>What do “Not reported” and “Explicit unknown” mean?</summary>
+                            <div class="faq-text">
+                                <p>On the Race and Ethnicity tabs, both are participants without a race or ethnicity.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Not reported</dt><dd>Total enrollment minus everyone counted in a race or ethnicity table. It includes every participant of a trial that posted no table.</dd></div>
+                                    <div><dt>Explicit unknown</dt><dd>Participants the sponsor listed as unknown or not reported, and participants a trial counted in total but left out of its race or ethnicity rows.</dd></div>
+                                </dl>
+                                <p>With the reported groups they add up to 100% of enrollment. If the counts reported in a year exceed that year’s enrollment, the larger number is the denominator. The Sex and Gender tabs count trials instead: see <a href="#faq" onclick="return openFaqEntry('methods-sex-gender')">how sex and gender are counted</a>.</p>
+                            </div>
+                        </details>
+                        <details class="fold" id="methods-sex-gender">
+                            <summary>How are sex and gender counted?</summary>
+                            <div class="faq-text">
+                                <h4>Where do these numbers come from?</h4>
+                                <p>Each trial’s baseline table on ClinicalTrials.gov, read by the parser from our <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">sex and gender preprint</a>. The composition rows count participants; the reporting charts count trials.</p>
+                                <h4>When does a trial report sex?</h4>
+                                <p>When it posts at least one female or male participant. The Sex tab’s Reporting status rows give the share for the trials shown.</p>
+                                <h4>What do Explicit Unknown, Uninformative and Not reported mean?</h4>
+                                <dl class="faq-rows">
+                                    <div><dt>Explicit Unknown</dt><dd>The trial’s sex or gender table lists participants only as Unknown (or Missing, Not reported, Prefer not to answer).</dd></div>
+                                    <div><dt>Uninformative</dt><dd>A sex or gender table was posted but holds no usable counts, for example empty or all zero.</dd></div>
+                                    <div><dt>Not reported</dt><dd>The trial posted no sex or gender table at all.</dd></div>
+                                </dl>
+                                <p>A trial that lists Unknown beside female or male counts is Reported.</p>
+                                <h4>When does a trial report gender?</h4>
+                                <p>Only when it lists a gender-diverse or cis/trans-qualified category with at least one participant. A table titled “Gender” that lists only female and male is counted as sex.</p>
+                                <h4>Why are there two lines for percent female?</h4>
+                                <dl class="faq-rows">
+                                    <div><dt>Solid line</dt><dd>The average of each trial’s percent female, so every trial counts once.</dd></div>
+                                    <div><dt>Dashed line</dt><dd>All female participants over all female and male participants, so large trials count more.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How did older snapshots count sex and gender?</summary>
+                            <div class="faq-text">
+                                <p>Snapshots from before October 2026 use an earlier method, and a note on their Sex and Gender tabs says so. It read a table labeled sex and a table labeled gender separately, and never mapped one to the other.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Sex</dt><dd>Female, Male, and Unknown or not reported</dd></div>
+                                    <div><dt>Gender</dt><dd>Woman, Man, Non-binary, Transgender, Other, and Unknown or not reported</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                    </section>
 
-                <details class="faq-section">
-                    <summary><h4>How often is the data updated, and what are snapshots?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">An automated pipeline re-extracts the full dataset from the ClinicalTrials.gov API <strong>weekly</strong> (Sundays at 6&nbsp;AM UTC). The "Last updated" date in the header reflects the most recent extraction.</p>
-                        <p class="note" style="margin-top: 0.5rem;">About every second weekly extraction is archived as a dated <strong>snapshot</strong> when the next week&rsquo;s data replaces it. The "View snapshot" selector in the header loads the dashboard exactly as it stood on a past extraction date, which is useful for tracking how reporting evolves over time.</p>
-                    </div>
-                </details>
+                    <section id="faq-fields">
+                        <h3 tabindex="-1">Conditions, sponsors and other fields</h3>
+                        <details class="fold">
+                            <summary>How are conditions categorized?</summary>
+                            <div class="faq-text">
+                                <p>Each condition a sponsor lists is placed in a broad category and a narrower one. “Congenital heart defect” and “congenital heart disease” both go to Cardiovascular, Congenital Heart Disease.</p>
+                                <ol>
+                                    <li>We look for keywords in the condition, longest first, so “heart failure” is found before “heart”.</li>
+                                    <li>If no keyword is found, a fuzzy match catches misspellings, such as “Hypertention”.</li>
+                                </ol>
+                                <p>A study can be in several categories. A filter shows every study with at least one condition in the category you choose.</p>
+                                <p>These are the broad categories, with examples of the narrower ones:</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Cardiovascular</dt><dd>Heart Failure, Coronary Artery Disease, Arrhythmia, Hypertension, Congenital Heart Disease, Valvular Heart Disease, Cardiomyopathy, Peripheral Vascular Disease</dd></div>
+                                    <div><dt>Oncology</dt><dd>Breast Cancer, Lung Cancer, Colorectal Cancer, Prostate Cancer, Hematologic Malignancy, Brain and CNS Tumors, Skin Cancer, Sarcoma</dd></div>
+                                    <div><dt>Neurology</dt><dd>Alzheimer’s Disease and Dementia, Parkinson’s Disease, Epilepsy and Seizure Disorders, Multiple Sclerosis, Stroke and Cerebrovascular, Headache and Migraine</dd></div>
+                                    <div><dt>Respiratory</dt><dd>COPD, Asthma, Pulmonary Fibrosis, Pneumonia, Pulmonary Hypertension, Sleep Apnea</dd></div>
+                                    <div><dt>Mental Health</dt><dd>Depression, Anxiety Disorders, Bipolar Disorder, Schizophrenia and Psychotic Disorders, PTSD and Trauma, ADHD, Autism Spectrum, Eating Disorders</dd></div>
+                                    <div><dt>Endocrine and Metabolic</dt><dd>Type 1 Diabetes, Type 2 Diabetes, Obesity, Thyroid Disorders, Lipid Disorders</dd></div>
+                                    <div><dt>Infectious Disease</dt><dd>HIV/AIDS, Hepatitis, COVID-19, Tuberculosis, Influenza, Bacterial Infections, Parasitic Diseases</dd></div>
+                                    <div><dt>Autoimmune and Inflammatory</dt><dd>Rheumatoid Arthritis, Systemic Lupus Erythematosus, Inflammatory Bowel Disease, Psoriasis and Psoriatic Arthritis, Vasculitis</dd></div>
+                                    <div><dt>Gastrointestinal</dt><dd>GERD and Esophageal, Liver Disease, Irritable Bowel Syndrome, Pancreatic Disorders</dd></div>
+                                    <div><dt>Kidney and Urological</dt><dd>Chronic Kidney Disease, End-Stage Renal Disease, Glomerular Diseases, Kidney Transplant, Urological Disorders</dd></div>
+                                    <div><dt>Musculoskeletal</dt><dd>Osteoarthritis, Osteoporosis, Back and Spine, Fibromyalgia, Gout, Fractures and Trauma</dd></div>
+                                    <div><dt>Dermatology</dt><dd>Eczema and Dermatitis, Psoriasis, Acne and Rosacea, Wound and Ulcer, Hair and Nail Disorders</dd></div>
+                                    <div><dt>Substance Use Disorders</dt><dd>Alcohol Use Disorder, Opioid Use Disorder, Tobacco and Nicotine</dd></div>
+                                    <div><dt>Hematology</dt><dd>Anemia, Coagulation Disorders, Thrombosis</dd></div>
+                                    <div><dt>Ophthalmology</dt><dd>Macular Degeneration, Glaucoma, Diabetic Eye Disease</dd></div>
+                                    <div><dt>Reproductive and Sexual Health</dt><dd>Infertility, Pregnancy Complications, Menopause and Hormonal</dd></div>
+                                    <div><dt>Transplant and Immunology</dt><dd>Solid Organ Transplant, Bone Marrow Transplant, Allergy</dd></div>
+                                    <div><dt>Rare Diseases</dt><dd>Cystic Fibrosis, Amyloidosis, Lysosomal Storage Disorders</dd></div>
+                                    <div><dt>Pain</dt><dd>Chronic Pain, Acute Pain, Cancer Pain</dd></div>
+                                    <div><dt>Other</dt><dd>Conditions that match nothing above</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How are sponsors and funding sources classified?</summary>
+                            <div class="faq-text">
+                                <p>The Sponsor filter uses the lead sponsor’s class as registered: NIH, Industry, Federal (Non-NIH), Other or Network. Funding Source, in a study’s details, also looks at the collaborators. The first line that fits applies.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Industry</dt><dd>The lead sponsor is industry.</dd></div>
+                                    <div><dt>NIH</dt><dd>The lead sponsor is NIH, or is neither industry nor federal and has an NIH collaborator.</dd></div>
+                                    <div><dt>Other U.S. Federal</dt><dd>The lead sponsor is federal, or is not industry and has a federal collaborator.</dd></div>
+                                    <div><dt>Other</dt><dd>Everything else.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How is geography determined?</summary>
+                            <div class="faq-text">
+                                <p>From the study sites that each trial lists on ClinicalTrials.gov. The Country filter shows every trial with a site in the country you choose. The Geography tab is stricter, so that each place’s figures describe people enrolled there: a state counts only trials with every site in that state, and a country only trials registered in that country alone.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How is time to report calculated?</summary>
+                            <div class="faq-text">
+                                <p>It is the number of days from the primary completion date, when the last participant was examined for the primary outcome, to the date results were first posted. A trial without a primary completion date uses its study completion date. A negative number means the results were posted before that date.</p>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>What does “FDA-regulated product” mean?</summary>
+                            <div class="faq-text">
+                                <p>It is the sponsor’s own answer on ClinicalTrials.gov about whether the FDA regulates what the trial studies. It does not mean that the FDA has approved it. A trial of both a drug and a device is under each.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Drug</dt><dd>The trial studies a drug or biological product that is subject to FDA regulation.</dd></div>
+                                    <div><dt>Device</dt><dd>The trial studies a medical device that is subject to FDA regulation.</dd></div>
+                                    <div><dt>Device not yet approved</dt><dd>At least one device in the trial has not been approved or cleared by the FDA.</dd></div>
+                                    <div><dt>None</dt><dd>The sponsor answered no.</dd></div>
+                                    <div><dt>No answer</dt><dd>The sponsor gave no answer. This is the largest group.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How are AI studies identified?</summary>
+                            <div class="faq-text">
+                                <p>“AI Studies Only” shows a study when its title, primary endpoint, conditions or condition categories contain one of these terms. A study that describes AI in other words, or elsewhere in its record, is missed.</p>
+                                <p>Artificial intelligence, machine learning, deep learning, neural network, large language model, LLM, natural language processing, computer vision, reinforcement learning, generative AI, chatbot, predictive algorithm, clinical decision support algorithm, algorithm-based, algorithm-driven, AI-based, AI-driven, AI-powered, ML-based, ML-driven</p>
+                            </div>
+                        </details>
+                        <details class="fold" id="faq-fdaaa">
+                            <summary>What is FDAAA, and what changed in 2017?</summary>
+                            <div class="faq-text">
+                                <p>The <a href="https://www.fda.gov/regulatory-information/selected-amendments-fdc-act/food-and-drug-administration-amendments-act-fdaaa-2007" target="_blank" rel="noopener">Food and Drug Administration Amendments Act of 2007 (FDAAA)</a> is the law behind most of the data on this dashboard. Its Section 801 requires that “applicable clinical trials” of drugs, biologics and devices be registered on ClinicalTrials.gov, and that sponsors submit basic results, including participant demographics, generally within 12 months of the primary completion date.</p>
+                                <p>The law left key terms open, and results reporting lagged for a decade. The <a href="https://www.federalregister.gov/documents/2016/09/21/2016-22129/clinical-trials-registration-and-results-information-submission" target="_blank" rel="noopener">Final Rule (42 CFR Part 11)</a> was published in September 2016 and took effect on 18 January 2017. It says which trials are covered, including trials of unapproved products; what must be submitted, such as age, sex and, when collected, race and ethnicity; the deadlines; and the penalties, which are fines and, for federally funded trials, suspended grants. An NIH policy set the same expectations for all NIH-funded trials on the same date.</p>
+                                <p>That is why charts over time carry a dashed line at 2017. Keep the change in mind when you compare years on either side of it. ClinicalTrials.gov has a summary: <a href="https://clinicaltrials.gov/policy/fdaaa-801-final-rule" target="_blank" rel="noopener">FDAAA 801 and the Final Rule</a>.</p>
+                            </div>
+                        </details>
+                    </section>
 
-                <details class="faq-section">
-                    <summary><h4>How far back does the historical snapshot log go?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Snapshots follow a tiered retention schedule: the <strong>latest extraction and three earlier ones about two weeks apart</strong> (reaching back five to six weeks) are kept as complete datasets, and beyond that <strong>one snapshot per calendar month</strong> is kept as an aggregate archive &mdash; every chart renders exactly as extracted on that date, and aggregate archives made from October 2026 on also keep the records of their 500 most recent studies for the study pop-ups, while the interactive filters and the full study-level table are available only on the latest data and the complete snapshots. The live dashboard always reflects the newest weekly extraction regardless of retention.</p>
-                        <p class="note" style="margin-top: 0.5rem;">The pruning runs automatically alongside the weekly extraction, and the "View snapshot" selector lists exactly the retained dates. We keep the log tiered rather than unlimited because each snapshot is roughly 140&nbsp;MB and the dashboard is served as a static site: an unbounded archive makes deployments slow and unreliable long before it adds analytical value. If you need a specific historical extraction that has aged out of the log, <a href="mailto:info@civicsample.com">email us</a> &mdash; full weekly extractions are kept in the site&rsquo;s history, and from 2026-08-28 on as releases of the data pipeline.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>Is this work currently funded?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">We received an API credit grant through Anthropic PBC in May 2026. So far the elements of this initiative that the API credits will enhance have not been implemented, but we expect to begin to roll them out. We are open to conversations about supporting this work in other ways alongside suggestions you have for our approach. Shoot us an email <a href="mailto:info@civicsample.com">info@civicsample.com</a></p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How is Funding Source derived?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Funding source is categorized based on sponsor information:</p>
-                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-                            <li><strong>Industry:</strong> Lead Sponsor is Industry</li>
-                            <li><strong>NIH:</strong> Lead Sponsor is NIH, OR (Lead Sponsor is Other/Network AND any Collaborator is NIH)</li>
-                            <li><strong>Other U.S. Federal:</strong> Lead Sponsor is Federal, OR (Lead Sponsor is Other/Network AND any Collaborator is Federal)</li>
-                            <li><strong>Other:</strong> All other cases</li>
-                        </ul>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How are conditions categorized?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Conditions are categorized using a standardized medical hierarchy. We group specific conditions (e.g., "Congenital Heart Disease") into broader <strong>Primary Categories</strong> (e.g., "Cardiovascular"), with more granular <strong>Secondary Categories</strong> underneath. This reduces redundancy from synonyms (e.g., "congenital heart defect" and "congenital heart disease" map to the same secondary category) and allows for both broad and granular filtering.</p>
-
-                        <p class="note">The classification uses a two-step process:</p>
-                        <ol class="note" style="margin-left: 1.5rem; margin-bottom: 1rem;">
-                            <li><strong>Exact/Substring Match:</strong> Each condition is checked against a curated list of keywords and synonyms, matched longest-first so specific terms (e.g., "heart failure") take priority over general ones (e.g., "heart").</li>
-                            <li><strong>Fuzzy Match:</strong> If no exact match is found, lightweight fuzzy string matching (via rapidfuzz) catches typos and minor variations (e.g., "Type II Diabetes" vs "Type 2 Diabetes").</li>
-                        </ol>
-
-                        <table class="faq-mapping-table">
-                            <thead>
-                                <tr>
-                                    <th>Primary Category</th>
-                                    <th>Example Secondary Categories</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>Cardiovascular</strong></td>
-                                    <td>Heart Failure, Coronary Artery Disease, Arrhythmia, Hypertension, Congenital Heart Disease, Valvular Heart Disease, Cardiomyopathy, Peripheral Vascular Disease</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Oncology</strong></td>
-                                    <td>Breast Cancer, Lung Cancer, Colorectal Cancer, Prostate Cancer, Hematologic Malignancy, Brain and CNS Tumors, Skin Cancer, Sarcoma</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Neurology</strong></td>
-                                    <td>Alzheimer's Disease and Dementia, Parkinson's Disease, Epilepsy and Seizure Disorders, Multiple Sclerosis, Stroke and Cerebrovascular, Headache and Migraine</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Respiratory</strong></td>
-                                    <td>COPD, Asthma, Pulmonary Fibrosis, Pneumonia, Pulmonary Hypertension, Sleep Apnea</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Mental Health</strong></td>
-                                    <td>Depression, Anxiety Disorders, Bipolar Disorder, Schizophrenia and Psychotic Disorders, PTSD and Trauma, ADHD, Autism Spectrum, Eating Disorders</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Endocrine and Metabolic</strong></td>
-                                    <td>Type 1 Diabetes, Type 2 Diabetes, Obesity, Thyroid Disorders, Lipid Disorders</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Infectious Disease</strong></td>
-                                    <td>HIV/AIDS, Hepatitis, COVID-19, Tuberculosis, Influenza, Bacterial Infections, Parasitic Diseases</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Autoimmune and Inflammatory</strong></td>
-                                    <td>Rheumatoid Arthritis, Systemic Lupus Erythematosus, Inflammatory Bowel Disease, Psoriasis and Psoriatic Arthritis, Vasculitis</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Gastrointestinal</strong></td>
-                                    <td>GERD and Esophageal, Liver Disease, Irritable Bowel Syndrome, Pancreatic Disorders</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Kidney and Urological</strong></td>
-                                    <td>Chronic Kidney Disease, End-Stage Renal Disease, Glomerular Diseases, Kidney Transplant, Urological Disorders</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Musculoskeletal</strong></td>
-                                    <td>Osteoarthritis, Osteoporosis, Back and Spine, Fibromyalgia, Gout, Fractures and Trauma</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Dermatology</strong></td>
-                                    <td>Eczema and Dermatitis, Psoriasis, Acne and Rosacea, Wound and Ulcer, Hair and Nail Disorders</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Substance Use Disorders</strong></td>
-                                    <td>Alcohol Use Disorder, Opioid Use Disorder, Tobacco and Nicotine</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Hematology</strong></td>
-                                    <td>Anemia, Coagulation Disorders, Thrombosis</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Ophthalmology</strong></td>
-                                    <td>Macular Degeneration, Glaucoma, Diabetic Eye Disease</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Reproductive and Sexual Health</strong></td>
-                                    <td>Infertility, Pregnancy Complications, Menopause and Hormonal</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Transplant and Immunology</strong></td>
-                                    <td>Solid Organ Transplant, Bone Marrow Transplant, Allergy</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Rare Diseases</strong></td>
-                                    <td>Cystic Fibrosis, Amyloidosis, Lysosomal Storage Disorders</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Pain</strong></td>
-                                    <td>Chronic Pain, Acute Pain, Cancer Pain</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Other</strong></td>
-                                    <td>Any condition not matching the above categories</td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <p class="note" style="margin-top: 1rem;"><strong>Note:</strong> A study may have conditions spanning multiple categories. The dashboard filters show studies that match ANY of the keywords for the selected primary and/or secondary category. You can filter by primary category alone for broad analysis, or drill down to a specific secondary category for more targeted results.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How is the "Not Reported (Missing)" category calculated?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note sg-v2 sg-hidden sg-faq-retired"><strong>This describes the earlier method.</strong> Race and Ethnicity still use it. The Sex and Gender tabs count differently: <a href="#faq" onclick="return sgOpenMethods()">see how sex and gender are counted</a>.</p>
-                        <p class="note">In the "Full Distribution with Data Quality" charts, the light "Not Reported (Missing)" layer is calculated as:</p>
-                        <p><code>Not Reported = Total Enrollment - Sum(All Reported Categories)</code></p>
-                        <p class="note">"Explicitly Unknown" is different: it is a category sponsors actively reported (see "What is the difference between 'Not Reported' and 'Explicit Unknown'?" below). Together the layers sum to 100% of enrollment, providing a complete picture of data completeness. In rare years where reported counts exceed registered enrollment &mdash; a registry data-quality quirk &mdash; the larger of the two is used as the denominator so percentages never exceed 100%.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How is Geography determined?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Geography comes from each trial's registered <strong>study sites</strong> (the facility city, state, and country listed on ClinicalTrials.gov). Trials are classified as <strong>single-site</strong> or <strong>multi-site</strong>, and as "Location Not Reported" when no sites are listed. The U.S. view aggregates sites by state and by U.S. Census region.</p>
-                        <p class="note" style="margin-top: 0.5rem;">Note that a multi-site trial is counted in <em>every</em> state or country where it has a site, so map and regional totals can exceed the total number of trials.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>What about searching for specific trials and summarizing the information in other ways?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">This project is currently focused on demographics surrounding clinical trials. There are other tools that do a great job at searching unstructured data from ClinicalTrials.gov. There is a great connector for Claude Code built by the company deepsense.ai. More information on that connector is <a href="https://claude.com/solutions/healthcare">here</a>.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How do you count trial sponsors?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Sponsor information appears in three places on the dashboard, and each works slightly differently:</p>
-                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-                            <li><strong>The Sponsor filter</strong> (filter bar) matches the <strong>lead sponsor's class</strong> as registered on ClinicalTrials.gov: NIH, Industry, Federal (non-NIH), Other, or Network.</li>
-                            <li><strong>Funding Source</strong> (study detail view) is derived from the lead sponsor <em>and</em> collaborators together &mdash; see "How is Funding Source derived?" above.</li>
-                            <li><strong>The sponsor dropdown on the Geography tab</strong> takes a broad approach: an organization is counted if it is listed as either the <strong>Lead Sponsor</strong> or a <strong>Collaborator</strong>, to capture the full ecosystem of organizations supporting a trial rather than just the primary administrative entity.</li>
-                        </ul>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>What race and ethnicity categories are used?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">We standardize to the NIH/OMB reporting categories that sponsors use when posting results to ClinicalTrials.gov. <strong>Race:</strong> American Indian/Alaska Native, Asian, Black/African American, Native Hawaiian/Pacific Islander, White, More than one race, Other, and Unknown/Not Reported. <strong>Ethnicity:</strong> Hispanic/Latino, Not Hispanic/Latino, and Unknown/Not Reported.</p>
-                        <p class="note" style="margin-top: 0.5rem;">Sponsors often report more granular labels (e.g., specific Asian subgroups); where available these are preserved and shown in the subcategory charts on the Race and Ethnicity tabs. All values reflect what sponsors reported to the registry &mdash; we do not infer or impute demographic categories.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How are Sex and Gender defined on this dashboard?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note sg-v2 sg-hidden sg-faq-retired"><strong>This describes the earlier method.</strong> Race and Ethnicity still use it. The Sex and Gender tabs count differently: <a href="#faq" onclick="return sgOpenMethods()">see how sex and gender are counted</a>.</p>
-                        <p class="note">They are extracted separately and never cross-mapped. <strong>Sex</strong> refers to biological sex as reported in a trial's baseline characteristics, standardized to Female, Male, and Unknown or Not Reported. <strong>Gender</strong> refers to gender identity, standardized to Woman, Man, Non-binary, Transgender, Other, and Unknown or Not Reported &mdash; and is only parsed from baseline tables explicitly labeled as gender.</p>
-                        <p class="note" style="margin-top: 0.5rem;">Because the pipeline keeps these strictly decoupled (a "Female" label is never counted as "Woman", and vice versa), the Gender tab reflects only trials that genuinely collected gender identity &mdash; which remains rare in the registry.</p>
-                    </div>
-                </details>
-
-                <!-- The FAQ entry from the canvas's FAQ board. -->
-                <details class="faq-section" id="methods-sex-gender">
-                    <summary><h4>How are sex and gender counted?</h4></summary>
-                    <div class="faq-answer">
-                        <h5>Where do these numbers come from?</h5>
-                        <p class="note">Each trial’s baseline table on ClinicalTrials.gov, read by the parser from our <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113">sex and gender preprint</a>. The composition rows count participants; the reporting charts count trials.</p>
-                        <h5>When does a trial report sex?</h5>
-                        <p class="note">When it posts at least one female or male participant. The Sex tab’s Reporting status rows give the share for the trials shown.</p>
-                        <h5>What do Explicit Unknown, Uninformative and Not reported mean?</h5>
-                        <p class="note">Explicit Unknown: the trial’s sex or gender table lists participants only as Unknown (or Missing, Not reported, Prefer not to answer). Uninformative: a sex or gender table was posted but holds no usable counts, for example empty or all zero. Not reported: the trial posted no sex or gender table at all. A trial that lists Unknown beside female or male counts is Reported.</p>
-                        <h5>When does a trial report gender?</h5>
-                        <p class="note">Only when it lists a gender-diverse or cis/trans-qualified category with at least one participant. A table titled “Gender” that lists only female and male is counted as sex.</p>
-                        <h5>Why are there two lines for percent female?</h5>
-                        <p class="note">Solid: the average of each trial’s percent female, so every trial counts once. Dashed: all female participants over all female and male participants, so large trials count more.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How is time to report calculated?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Time to report is calculated as the difference in days between when the study results were first posted and the study's <strong>primary completion date</strong> (the date the final participant was examined for the primary outcome). If a primary completion date is not available, the overall study completion date is used instead.</p>
-                        <p><code>Time to Report = Results First Posted Date - Primary Completion Date</code></p>
-                        <p class="note">A positive number (red/orange bar) indicates the results were posted after the study's primary completion. A negative number (blue bar) indicates results were posted early, before the primary completion date.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>What do the FDA regulatory status fields mean?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">These fields indicate the level of U.S. Food and Drug Administration (FDA) oversight for a given clinical trial, as reported by the trial sponsor to ClinicalTrials.gov.</p>
-                        <ul>
-                            <li><strong>FDA Regulated Drug:</strong> Indicates the trial is studying a drug or biological product subject to FDA regulations.</li>
-                            <li><strong>FDA Regulated Device:</strong> Indicates the trial is studying a medical device subject to FDA regulations.</li>
-                            <li><strong>Unapproved Device:</strong> Indicates that at least one device being studied has not been previously approved or cleared by the FDA for any use.</li>
-                            <li><strong>Non-Regulated / Unflagged:</strong> The trial does not have these specific FDA flags set to true. This bucket contains the majority of studies, including behavioral interventions, surgical technique comparisons, international trials without a U.S. IND, and older legacy trials conducted before these fields were mandated.</li>
-                        </ul>
-                        <p class="note"><strong>Note:</strong> These fields indicate regulatory jurisdiction over the trial itself. They do not mean the FDA has ultimately approved the drug or device for public market availability.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>Does the dashboard contain any individual participant data?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">No. Everything shown here is built from <strong>aggregate counts</strong> that sponsors post publicly to ClinicalTrials.gov &mdash; for example, the number of participants in each race, ethnicity, sex, or gender category from a trial's baseline characteristics table. The dashboard contains no individual-level or identifiable participant data, and we collect none ourselves.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>Why does the mobile version show fewer features?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">The full per-study dataset is roughly 136&nbsp;MB compressed &mdash; too heavy for phones. Mobile browsers instead load a small pre-computed summary: the charts show aggregates over the whole dataset (the filters don't apply), the Studies table is limited to the 500 most recently posted studies, and the filter bar and Geography tab (which need the full per-study data) are desktop-only.</p>
-                    </div>
-                </details>
-
-                <h3 style="margin-top: 2rem;">Beta Data Extraction &amp; Curation</h3>
-
-                <details class="faq-section">
-                    <summary><h4>How does the pipeline select which manuscript to download?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">For every trial, the pipeline queries manuscript APIs (EuropePMC, Unpaywall) using the NCT ID and receives a list of candidate papers. Rather than taking the first hit, each candidate is passed through an adjusted scoring function:</p>
-                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-                            <li><strong>Title-Based Penalty:</strong> Candidates whose titles contain tokens like <em>protocol</em>, <em>secondary analysis</em>, <em>retrospective</em>, <em>observational</em>, <em>survey</em>, <em>post-hoc</em>, <em>design</em>, or <em>rationale</em> receive a heavy score deduction &mdash; these are almost never the primary-results paper we want.</li>
-                            <li><strong>Temporal Bonus:</strong> Candidates published 0&ndash;24 months after the trial's <code>primary_completion_date</code> (or <code>completion_date</code> as a fallback) receive a score boost, since primary-results manuscripts typically appear within that window.</li>
-                            <li><strong>Selection:</strong> All candidates are sorted by adjusted score (ties broken by newer publication date) and the highest-scoring paper is chosen as the PDF to download and extract.</li>
-                        </ul>
-                        <p class="note" style="margin-top: 0.5rem;">This replaces the naive "first result wins" heuristic and materially reduces the number of design/protocol papers that leak into the extraction set.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>What are the Manuscript Match Tiers?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">Because ClinicalTrials.gov does not always explicitly link to published results, our pipeline uses a 3-tier system to find manuscripts:</p>
-                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-                            <li><strong>Tier 1 (Explicit Match):</strong> The manuscript explicitly contains the NCT ID. However, this still requires curation! Researchers often link secondary analyses, protocols, or observational spin-offs to their primary NCT ID. While the link is explicit, the paper might not contain the primary trial demographics.</li>
-                            <li><strong>Tier 2 (High-Confidence Fuzzy Match):</strong> The pipeline found a paper where the authors, publication year, and keywords strongly align with the trial's metadata.</li>
-                            <li><strong>Tier 3 (Low-Confidence Fuzzy Match):</strong> A broad keyword search match. These require strict manual curation, as the search may pull in loosely related papers.</li>
-                        </ul>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How does the Discrepancy Engine work?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">AI models can hallucinate or extract data from improperly matched papers (e.g., a Tier 1 protocol paper instead of the results paper). To ensure data integrity, our engine compares every LLM-extracted demographic value against the original ClinicalTrials.gov API baseline. It flags fields as a <strong>Match</strong>, an <strong>Addition</strong> (finding data the registry missed), or a <strong>Conflict</strong> (contradicting the registry). Curators must manually verify Additions and Conflicts.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>What is the difference between "Not Reported" and "Explicit Unknown"?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">In clinical trial demographics, missing data and "unknown" classifications are fundamentally different categories. <strong>"Not Reported"</strong> means the trial investigators completely failed to mention the demographic variable. <strong>"Explicit Unknown"</strong> means the researchers actively collected the data, but the specific demographic identity of certain participants could not be determined or was declined by the participant. Our dashboard explicitly visually separates these two states.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>What AI Models are being compared in the Beta?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">We are running a 3-way model comparison to evaluate cost, speed, and extraction quality using Anthropic's Claude family:</p>
-                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-                            <li><strong>Haiku 4.5:</strong> The fastest and most cost-effective model.</li>
-                            <li><strong>Sonnet 4.6:</strong> The balanced baseline for speed and intelligence.</li>
-                            <li><strong>Opus 4.8:</strong> The highest quality model for complex reasoning and navigating dense clinical methodologies.</li>
-                        </ul>
-                    </div>
-                </details>
-
-                <details class="faq-section">
-                    <summary><h4>How are AI studies identified?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">A study is flagged as AI-related if any of its text fields contain one or more keywords associated with artificial intelligence or machine learning. The fields searched are: <strong>brief title</strong>, <strong>primary endpoint</strong>, <strong>conditions</strong>, <strong>primary condition category</strong>, and <strong>secondary condition category</strong>.</p>
-                        <p class="note" style="margin-top: 0.75rem;">The keyword list includes:</p>
-                        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-                            <li>artificial intelligence, machine learning, deep learning</li>
-                            <li>neural network, large language model, LLM</li>
-                            <li>natural language processing, computer vision</li>
-                            <li>reinforcement learning, generative AI, chatbot</li>
-                            <li>predictive algorithm, clinical decision support algorithm</li>
-                            <li>algorithm-based, algorithm-driven, AI-based, AI-driven, AI-powered, ML-based, ML-driven</li>
-                        </ul>
-                        <p class="note" style="margin-top: 0.75rem;">Matching is <strong>case-insensitive</strong> and uses <strong>whole-word boundary</strong> matching to avoid false positives (e.g., "algorithm-based" is matched, but "algorithm" appearing inside "logarithm" is not). This approach is intentionally broad to capture the evolving vocabulary around AI in clinical research, while still being precise enough to avoid spurious matches.</p>
-                    </div>
-                </details>
-
-                <details class="faq-section" id="faq-fdaaa">
-                    <summary><h4>What is FDAAA, and what changed in 2017?</h4></summary>
-                    <div class="faq-answer">
-                        <p class="note">The <a href="https://www.fda.gov/regulatory-information/selected-amendments-fdc-act/food-and-drug-administration-amendments-act-fdaaa-2007" target="_blank" rel="noopener">Food and Drug Administration Amendments Act of 2007 (FDAAA)</a> is the law behind most of the data on this dashboard. Its Section 801 created the legal requirement that "applicable clinical trials" of drugs, biologics, and devices be registered on ClinicalTrials.gov and — for the first time — that sponsors submit <strong>basic results</strong>, including participant demographics, generally within 12 months of the trial's primary completion date.</p>
-                        <p class="note" style="margin-top: 0.75rem;">For its first decade the statute left key terms ambiguous and results reporting lagged. The <a href="https://www.federalregister.gov/documents/2016/09/21/2016-22129/clinical-trials-registration-and-results-information-submission" target="_blank" rel="noopener">Final Rule (42 CFR Part 11)</a>, published September 2016 and <strong>effective January 18, 2017</strong>, resolved that: it spelled out exactly which trials are covered (including trials of unapproved products), what must be submitted (baseline demographics such as age, sex, and — when collected — race and ethnicity; outcomes; adverse events), the deadlines, and the penalties for non-compliance (civil monetary fines and, for federally funded trials, grant suspension). A companion NIH policy applied the same expectations to all NIH-funded trials on the same date. ClinicalTrials.gov maintains a summary at <a href="https://clinicaltrials.gov/policy/fdaaa-801-final-rule" target="_blank" rel="noopener">FDAAA 801 and the Final Rule</a>.</p>
-                        <p class="note" style="margin-top: 0.75rem;">This is why several time-series charts on this dashboard carry a dashed marker at 2017: reporting behavior before and after that line reflects two different enforcement regimes, and comparisons that span it should keep the rule change in mind.</p>
-                    </div>
-                </details>
-
+                    <section id="faq-beta">
+                        <h3 tabindex="-1">Reading papers with AI <small>Beta</small></h3>
+                        <details class="fold">
+                            <summary>How is a paper chosen for each trial?</summary>
+                            <div class="faq-text">
+                                <p>We search Europe PMC and Unpaywall for the trial’s NCT number, score each paper found, and take the highest score. A tie goes to the newer paper.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Scores lower</dt><dd>A title with a word such as protocol, secondary analysis, retrospective, observational, survey, post-hoc, design or rationale. These are rarely the main results paper.</dd></div>
+                                    <div><dt>Scores higher</dt><dd>A paper published within 24 months after the primary completion date, when most main results papers appear.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>What do the match tiers mean?</summary>
+                            <div class="faq-text">
+                                <p>ClinicalTrials.gov does not always link to a trial’s published results, so each paper gets a tier that says how it was matched.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Tier 1</dt><dd>The paper names the trial’s NCT number. It can still be a protocol or a secondary analysis, so a person checks it.</dd></div>
+                                    <div><dt>Tier 2</dt><dd>Its authors, year and keywords closely fit the trial’s record.</dd></div>
+                                    <div><dt>Tier 3</dt><dd>It matched a broad keyword search. A person must check it before use.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>How are the AI’s numbers checked?</summary>
+                            <div class="faq-text">
+                                <p>An AI model can misread a paper, or read the wrong one. Each value it extracts is compared with the trial’s record on ClinicalTrials.gov, and a person checks every addition and conflict.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Match</dt><dd>The paper and the registry agree.</dd></div>
+                                    <div><dt>Addition</dt><dd>The paper gives a value that the registry lacks.</dd></div>
+                                    <div><dt>Conflict</dt><dd>The two differ.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                        <details class="fold">
+                            <summary>Which AI models are compared?</summary>
+                            <div class="faq-text">
+                                <p>Three of Anthropic’s Claude models, on cost and on quality.</p>
+                                <dl class="faq-rows">
+                                    <div><dt>Haiku 4.5</dt><dd>The fastest and least expensive.</dd></div>
+                                    <div><dt>Sonnet 4.6</dt><dd>In between.</dd></div>
+                                    <div><dt>Opus 4.7</dt><dd>The most capable, and the most expensive.</dd></div>
+                                </dl>
+                            </div>
+                        </details>
+                    </section>
+                </div>
             </div>
         </section>
 
         <!-- About Tab -->
         <section id="about" class="tab-content">
-            <div class="about-container">
-                <div class="about-intro">
-                    <p>Civic Sample is a tool created to investigate the demographic characteristics of participants in clinical trials. Centered on the ideal that diversity and representation in trials is important to prevent sample bias and improve study generalizability. This mission starts with understanding who is involved in studies, so we can move towards strategizing methods to improve representation.</p>
-                </div>
+            <article>
+                <div class="tab-title"><h2>About</h2></div>
+                <h3 class="tab-headline">Civic Sample shows who takes part in clinical trials.</h3>
+                <p class="tab-lead about-lead">Diversity and representation in trials help prevent sample bias and make results apply to more people. The first step is to understand who is involved in studies, so that we can work on ways to improve representation.</p>
 
-                <div class="about-team">
+                <div class="tab-section">
                     <h3>Who built this</h3>
                     <div class="team-grid">
                         <div class="team-member">
@@ -1699,15 +1392,19 @@
                     </div>
                 </div>
 
-                <div class="about-mission">
-                    <p>Both hope to advance work to first establish a clear platform for accountability and transparency around the state of diversity in clinical trials, and second assist trial sponsors, investigators, and companies with approaches to diversify their trial population to strive for a representative trial.</p>
+                <div class="tab-section">
+                    <h3>What we hope to do</h3>
+                    <dl class="labeled-notes about-aims">
+                        <div><dt>Show the state of diversity</dt><dd>Establish a clear platform for accountability and transparency around diversity in clinical trials.</dd></div>
+                        <div><dt>Help those who run trials</dt><dd>Assist trial sponsors, investigators and companies with approaches to diversify their trial population and strive for a representative trial.</dd></div>
+                    </dl>
                 </div>
-            </div>
+            </article>
         </section>
     </main>
 
     <footer>
-        <p>Data source: <a href="https://clinicaltrials.gov">ClinicalTrials.gov</a><span id="footer-extracted" class="footer-extracted"></span></p>
+        <p>Data source: <a href="https://clinicaltrials.gov">ClinicalTrials.gov</a><span id="footer-extracted"></span></p>
         <p>Methodology based on: <a href="https://bmjopenquality.bmj.com/content/15/2/e003801" target="_blank">Aziz et al. Racial and ethnic diversity in clinical studies reported to ClinicalTrials.gov, 2009–2024.</a></p>
         <p>Sex and gender methodology based on: <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">Green et al. Sex and gender reporting and female participation relative to disease burden in ClinicalTrials.gov.</a> Preprint.</p>
     </footer>
@@ -1730,11 +1427,15 @@
     <script defer src="geo/geo_reader.js?v=20260811"></script>
     <script defer src="geo/geo_render.js?v=20261224-geography"></script>
     <script defer src="geo/geo_data.js?v=20260811"></script>
-    <script defer src="geo/geo_ui.js?v=20261224-geography"></script>
+    <script defer src="geo/geo_ui.js?v=20261225-tokens"></script>
     <script defer src="industry_comparison.js?v=20261224-industry"></script>
-    <script defer src="industry_outcomes.js?v=20261213-results-structure12-person-sponsors"></script>
+    <script defer src="industry_outcomes.js?v=20261225-results-structure13"></script>
     <script defer src="census_benchmarks.js?v=20261114-census6"></script>
-    <script defer src="device_links.js?v=20261114-device-links6"></script>
-    <script defer src="app.js?v=20261224-industry"></script>
+    <script defer src="device_list.js?v=20261225-all-tabs"></script>
+    <script defer src="device_links.js?v=20261225-all-tabs"></script>
+    <script defer src="device_pilot.js?v=20261225-all-tabs"></script>
+    <script defer src="paper_pilot.js?v=20261225-all-tabs"></script>
+    <script defer src="approval_queue.js?v=20261225-all-tabs"></script>
+    <script defer src="app.js?v=20261225-five-sizes"></script>
 </body>
 </html>

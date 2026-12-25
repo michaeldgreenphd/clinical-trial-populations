@@ -7,22 +7,25 @@
  * stub document: a small tree built from the markup written to an overlay's
  * innerHTML, enough of the DOM for focus (activeElement, focus, contains,
  * closest, querySelector(All) with simple selectors, tabIndex, disabled,
- * getClientRects, isConnected). Hidden elements have no client rects, and
- * replacing or hiding the markup that holds focus sends focus to the page, as
- * in a browser. It is not a browser: what is pinned is which element gets
- * focus, not how the focus ring looks.
+ * getClientRects, checkVisibility, isConnected). Hidden elements have no client
+ * rects, what a closed <details> holds has them but is not visible (as in
+ * Chrome), and replacing or hiding the markup that holds focus sends focus to
+ * the page, as in a browser. It is not a browser: what is pinned is which
+ * element gets focus, not how the focus ring looks.
  *
  * What is pinned: opening a pop-up moves focus to the dialog, which is named
- * by its heading; Tab and Shift+Tab go round the dialog's own controls and
- * never reach the page behind; Escape closes it; closing it (Escape, its Close
- * button, a click outside) puts focus back on what opened it, or on the same
- * control after the Studies table redrew; and a redraw in place keeps focus
- * where it was rather than moving it again.
+ * by its heading; Tab and Shift+Tab go round the dialog's own controls, pass
+ * over a list that is folded away, and never reach the page behind; Escape
+ * closes it; closing it (Escape, its Close button, a click outside) puts focus
+ * back on what opened it, or on the same control after the Studies table
+ * redrew; and a redraw in place keeps focus where it was, and an opened list
+ * open, rather than moving it again.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { popupSource } from './popup_source.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -97,6 +100,8 @@ function makeDoc() {
             get textContent() { return n.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); },
             get disabled() { return 'disabled' in n.attrs; },
             get open() { return 'open' in n.attrs; },
+            set open(v) { if (v) n.attrs.open = ''; else delete n.attrs.open; },
+            get parentElement() { return n.parent; },
             get tabIndex() {
                 if ('tabindex' in n.attrs) return Number(n.attrs.tabindex);
                 if (NATIVE_STOPS.has(tag) || (tag === 'a' && 'href' in n.attrs)) return 0;
@@ -141,6 +146,13 @@ function makeDoc() {
                 }
                 return [{}];
             },
+            // Not in a closed <details> either, unless it is its summary.
+            checkVisibility() {
+                for (let p = n; p.parent; p = p.parent) {
+                    if (p.parent.tagName === 'DETAILS' && !p.parent.open && p.tagName !== 'SUMMARY') return false;
+                }
+                return n.getClientRects().length > 0;
+            },
             focus() { doc.activeElement = n; },
             // What a click on the element would run: the inline onclick
             // handler, as the browser runs it (with event and this).
@@ -170,9 +182,11 @@ function makeDoc() {
     }
 
     // Simple selectors and lists of them: tag, .class, [attr], [attr="v"],
-    // and compounds of these (a[href], .close-btn).
+    // compounds of these (a[href], .close-btn), and a child of one.
     function matches(el, selector) {
         return selector.split(',').map((s) => s.trim()).some((sel) => {
+            const child = /^(.+) > ([^>]+)$/.exec(sel);
+            if (child) return !!el.parent && matches(el.parent, child[1]) && matches(el, child[2]);
             const m = /^([a-z0-9]*)((?:\.[\w-]+|\[[\w-]+(?:="[^"]*")?\])*)$/i.exec(sel);
             if (!m) throw new Error(`the stub document cannot read the selector ${sel}`);
             if (m[1] && el.tagName.toLowerCase() !== m[1].toLowerCase()) return false;
@@ -224,18 +238,17 @@ function studiesTable(ids) {
         '</tbody></table><div id="pagination"><button class="page-btn" disabled>Prev</button><button class="page-btn">Next</button></div>';
 }
 
-// A breakdown shaped as app.js draws them: heading, text, a link, a state line
-// that takes focus without being a stop (stateLine), a disabled button, a
-// link inside a hidden block, and the Close button at the foot.
-const BREAKDOWN = `<div class="breakdown-modal">
-    <h4>Race Distribution - NCT00416078</h4>
-    <p class="modal-subtitle">Click outside to close</p>
+// Pop-ups in the site's own box (popupHtml): a bar with the heading and Close,
+// then the body. This one's body holds text, a link, a state line that takes
+// focus without being a stop (stateLine), a disabled button and a link inside
+// a hidden block.
+const box = vm.runInNewContext(`${popupSource(app)}\npopupHtml`, { escapeHtml: String });
+const BREAKDOWN = box('<h3>Race in NCT00416078</h3>', `<p class="popup-study">A study</p>
     <a class="pub-link" href="https://pubmed.ncbi.nlm.nih.gov/111/">PMID 111</a>
     <p class="detail-state is-failed" data-state="category labels" tabindex="-1">Did not load. <button type="button" class="detail-action" data-state="category labels">Try again</button></p>
     <button type="button" class="spare" disabled>Unavailable</button>
-    <div hidden><a class="hidden-link" href="#x">Hidden</a></div>
-    <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-</div>`;
+    <div hidden><a class="hidden-link" href="#x">Hidden</a></div>`, 'closeBreakdown()');
+const STUDY = box('<div class="popup-title"><h3>A study</h3></div>', '<p>Text only.</p>', 'closeStudyDetails()', true);
 
 function harness() {
     const doc = makeDoc();
@@ -290,7 +303,14 @@ test('index.html gives both pop-up overlays the key handler and keeps click outs
     assert.doesNotMatch(fnSource('function sgShowBreakdown(nctId, field)'), /style\.display = 'flex'/);
     assert.match(fnSource('function closeBreakdown()'), /closeOverlay\('breakdown-overlay'\)/);
     assert.match(fnSource('function closeStudyDetails()'), /closeOverlay\('study-details-overlay'\)/);
-    assert.match(fnSource('function studyDetailsHtml(fullStudy, states)'), /<button class="close-btn" onclick="closeStudyDetails\(\)" aria-label="Close">/, "the study pop-up's ✕ button has no name");
+    // One box for all of them, whose Close says so and calls the pop-up's own function.
+    for (const [popup, close] of [[BREAKDOWN, 'closeBreakdown'], [STUDY, 'closeStudyDetails']]) {
+        assert.ok(popup.includes(`<button type="button" class="outline-btn close-btn" onclick="${close}()">Close</button>`));
+    }
+    for (const [sig, close] of [['function breakdownHtml(', 'closeBreakdown'], ['function sgBreakdownHtml(', 'closeBreakdown'],
+        ['function showGeographyBreakdown(', 'closeBreakdown'], ['function publicationsHtml(', 'closeBreakdown'], ['function studyDetailsHtml(', 'closeStudyDetails']]) {
+        assert.match(fnSource(sig), new RegExp(`popupHtml\\([\\s\\S]*'${close}\\(\\)'`), `${sig} is not drawn in the shared box, or closes another pop-up`);
+    }
 });
 
 test('opening a pop-up moves focus to the dialog, which is modal and named by its heading', () => {
@@ -304,9 +324,9 @@ test('opening a pop-up moves focus to the dialog, which is modal and named by it
     assert.equal(dialog.getAttribute('tabindex'), '-1', 'the dialog cannot take focus, or became a Tab stop');
     const heading = dialog.querySelector(`[id="${dialog.getAttribute('aria-labelledby')}"]`);
     assert.ok(heading, 'aria-labelledby names no element in the dialog');
-    assert.equal(heading.textContent, 'Race Distribution - NCT00416078');
-    // The study pop-up's heading is an h3 inside its header.
-    h.run(`drawOverlay('study-details-overlay', ${JSON.stringify('<div class="study-details-modal"><div class="modal-header"><h3>A study</h3><button class="close-btn" onclick="closeStudyDetails()" aria-label="Close">✕</button></div></div>')}, false)`);
+    assert.equal(heading.textContent, 'Race in NCT00416078');
+    // The study pop-up's heading stands inside its title.
+    h.run(`drawOverlay('study-details-overlay', ${JSON.stringify(STUDY)}, false)`);
     assert.equal(h.dialog('study-details-overlay').querySelector('h3').id, h.dialog('study-details-overlay').getAttribute('aria-labelledby'));
     assert.notEqual(h.dialog('study-details-overlay').getAttribute('aria-labelledby'), dialog.getAttribute('aria-labelledby'), 'the two pop-ups share a heading id');
 });
@@ -320,20 +340,20 @@ test('Tab and Shift+Tab go round the dialog and never reach the page behind it',
         assert.ok(e.defaultPrevented, 'Tab was left to the browser, which can leave the pop-up');
         forward.push(h.name(h.active()));
     }
-    // From the dialog: the link, the state line's Try again, Close, then round.
+    // From the dialog: Close, the link, the state line's Try again, then round.
     // The state line itself (tabindex -1), the disabled button and the hidden
     // link are not stops.
-    assert.deepEqual(forward, ['pub-link', 'detail-action', 'modal-close-btn', 'pub-link', 'detail-action', 'modal-close-btn', 'pub-link']);
+    assert.deepEqual(forward, ['outline-btn', 'pub-link', 'detail-action', 'outline-btn', 'pub-link', 'detail-action', 'outline-btn']);
     const back = [];
     for (let i = 0; i < 4; i++) {
         assert.ok(h.press('Tab', { shift: true }).defaultPrevented);
         back.push(h.name(h.active()));
     }
-    assert.deepEqual(back, ['modal-close-btn', 'detail-action', 'pub-link', 'modal-close-btn'], 'Shift+Tab from the first control did not go round to the last');
+    assert.deepEqual(back, ['detail-action', 'pub-link', 'outline-btn', 'detail-action'], 'Shift+Tab from the first control did not go round to the last');
     // Shift+Tab from the dialog itself goes to its last control, not the page.
     h.dialog().focus();
     h.press('Tab', { shift: true });
-    assert.equal(h.name(h.active()), 'modal-close-btn');
+    assert.equal(h.name(h.active()), 'detail-action');
     // From the state line (focused by a redraw, not by Tab): the next and
     // previous stops around it.
     const line = h.dialog().querySelector('.detail-state');
@@ -348,9 +368,45 @@ test('Tab and Shift+Tab go round the dialog and never reach the page behind it',
     assert.equal(h.press('ArrowDown').defaultPrevented, false);
 });
 
+test('Tab passes over a list that is folded away, and stops at its links once it is opened', () => {
+    // Chrome gives what a closed <details> holds client rects, but focusing it
+    // does nothing: Tab stayed on the summary for ever.
+    const h = harness();
+    openFromBadge(h, box('<h3>Papers</h3>', '<a class="first" href="#1">1</a><details class="fold"><summary>2 more papers</summary>' +
+        '<div><a class="second" href="#2">2</a><a class="third" href="#3">3</a></div></details><a class="after" href="#4">4</a>', 'closeBreakdown()'));
+    const round = (n, shift = false) => Array.from({ length: n }, () => { h.press('Tab', { shift }); return h.name(h.active()); });
+    assert.equal(h.dialog().querySelector('.second').getClientRects().length, 1);
+    assert.deepEqual(round(5), ['outline-btn', 'first', 'summary', 'after', 'outline-btn']);
+    assert.deepEqual(round(4, true), ['after', 'summary', 'first', 'outline-btn']);
+    h.dialog().querySelector('details').open = true;
+    assert.deepEqual(round(6), ['first', 'summary', 'second', 'third', 'after', 'outline-btn']);
+    // A browser without checkVisibility gives a closed list no boxes: the same stops.
+    const old = harness();
+    openFromBadge(old, box('<h3>Papers</h3>', '<a class="first" href="#1">1</a><a class="gone" href="#2" style="display:none">2</a>', 'closeBreakdown()'));
+    for (const el of old.dialog().querySelectorAll('a')) el.checkVisibility = undefined;
+    assert.deepEqual(Array.from({ length: 3 }, () => { old.press('Tab'); return old.name(old.active()); }), ['outline-btn', 'first', 'outline-btn']);
+});
+
+test('a list the reader opened stays open over a redraw, and a new pop-up starts with its lists closed', () => {
+    const h = harness();
+    const papers = box('<h3>Papers</h3>', '<details class="fold"><summary>2 more papers</summary><div><a class="second" href="#2">2</a></div></details>' +
+        '<details class="fold"><summary>3 more places</summary><div><a class="place" href="#3">3</a></div></details>', 'closeBreakdown()');
+    openFromBadge(h, papers);
+    const opened = () => h.dialog().querySelectorAll('details').map((d) => d.open);
+    assert.deepEqual(opened(), [false, false]);
+    h.dialog().querySelector('details').open = true;
+    h.dialog().querySelector('.second').focus();
+    h.run(`drawOverlay('breakdown-overlay', ${JSON.stringify(papers)}, true)`);
+    assert.deepEqual(opened(), [true, false], 'the redraw folded the opened list away, or opened the other');
+    same(h.active(), h.dialog().querySelector('.second'), 'focus left the link in the opened list');
+    h.press('Escape');
+    openFromBadge(h, papers);
+    assert.deepEqual(opened(), [false, false]);
+});
+
 test('a dialog with no control keeps focus on itself', () => {
     const h = harness();
-    openFromBadge(h, '<div class="breakdown-modal"><h4>Nothing to press</h4><p>Text only.</p></div>');
+    openFromBadge(h, '<div class="popup"><h3>Nothing to press</h3><p>Text only.</p></div>');
     h.press('Tab');
     same(h.active(), h.dialog());
     h.press('Tab', { shift: true });
@@ -370,7 +426,7 @@ test('Escape closes the pop-up and focus goes back to what opened it', () => {
     // The study pop-up closes with its own function.
     const plus = h.doc.getElementById('studies-table-body').querySelector('.details-btn');
     plus.focus();
-    h.run(`drawOverlay('study-details-overlay', '<div class="study-details-modal"><div class="modal-header"><h3>A study</h3><button class="close-btn" onclick="closeStudyDetails()" aria-label="Close">✕</button></div></div>', false)`);
+    h.run(`drawOverlay('study-details-overlay', ${JSON.stringify(STUDY)}, false)`);
     h.press('Escape', { id: 'study-details-overlay' });
     assert.equal(h.overlay('study-details-overlay').style.display, 'none');
     assert.equal(h.run('studyModalToken'), 1);
@@ -380,8 +436,8 @@ test('Escape closes the pop-up and focus goes back to what opened it', () => {
 test('the Close button and a click outside give focus back too', () => {
     const h = harness();
     let badge = openFromBadge(h);
-    h.dialog().querySelector('.modal-close-btn').focus();
-    h.dialog().querySelector('.modal-close-btn').click();
+    h.dialog().querySelector('.close-btn').focus();
+    h.dialog().querySelector('.close-btn').click();
     assert.equal(h.overlay().style.display, 'none');
     same(h.active(), badge, 'Close did not give focus back to the badge');
     // A click on the backdrop (the overlay itself) closes; one inside the box does not.
@@ -422,6 +478,7 @@ test('a redraw in place keeps focus where it was, and closing still returns it t
     same(h.active(), h.dialog());
     // Focus on the link: it stays on the same link, not moved to the dialog again.
     h.press('Tab');
+    h.press('Tab');
     assert.equal(h.name(h.active()), 'pub-link');
     h.run(`drawOverlay('breakdown-overlay', ${JSON.stringify(BREAKDOWN)}, true)`);
     same(h.active(), h.dialog().querySelector('.pub-link'), `the redraw moved focus to ${h.name(h.active())}`);
@@ -446,8 +503,8 @@ test('focus that has already left the pop-up for another control is not moved on
 });
 
 test('when a link in the pop-up switched tabs, closing focuses the tab now on screen, not the hidden opener', () => {
-    // The sex/gender v2 breakdown's Methods link (sgOpenMethods) clicks the FAQ
-    // tab and leaves the pop-up open. The badge that opened it is still in the
+    // The sex/gender v2 breakdown's Methods link (openFaqEntry) opens the FAQ
+    // tab, then closes the pop-up. The badge that opened it is still in the
     // page, in the hidden Studies section, where focus() does nothing.
     const h = harness();
     const badge = openFromBadge(h);
@@ -495,7 +552,7 @@ test('a clicked badge that the browser did not focus (Safari) still gets focus b
     // From the page itself (nothing focused), by its Close button.
     h.doc.activeElement = h.doc.body;
     h.click(badge, `drawOverlay('breakdown-overlay', ${JSON.stringify(BREAKDOWN)}, false)`);
-    h.dialog().querySelector('.modal-close-btn').click();
+    h.dialog().querySelector('.close-btn').click();
     same(h.active(), badge);
     // Once the click is handled it is forgotten: a later opening without a
     // click takes what has focus.

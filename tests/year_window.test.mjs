@@ -48,7 +48,7 @@ function stubElement(id, props = {}) {
     const handlers = {};
     const el = {
         id, value: 'all', style: {}, dataset: {}, textContent: '', innerHTML: '',
-        classList: { add() {} }, prepend() {}, querySelectorAll: () => [],
+        classList: { add() {} }, prepend() {}, focus() {}, querySelectorAll: () => [],
         querySelector: (sel) => (sel === 'option' ? { value: 'all' } : null),
         addEventListener: (type, fn) => (handlers[type] ||= []).push(fn),
         dispatchEvent: (ev) => { for (const fn of handlers[ev.type] || []) fn({ type: ev.type, target: el }); return true; }
@@ -104,7 +104,7 @@ function harness() {
         sgReadFilters: () => null, isAIStudy: () => false, getStudyPediatricStatus: () => '',
         studyMatchesConditionFilter: () => true, sgRow: () => null, SG_STATE_LABELS: {},
         populateConditionsDropdown() {}, populateCountriesDropdown() {}, populateSecondaryConditionDropdown() {},
-        renderDashboard() {},
+        renderDashboard() {}, escapeHtml: String,
         industryRole: 'any', industryDemo: 'sex', industryTrialValue: () => 1,
         industryActive: () => false   // Reset and the chips redraw the Industry view only when it is on screen
     });

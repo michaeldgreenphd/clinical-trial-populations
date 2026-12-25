@@ -13,6 +13,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { chartColorSource } from './chart_colors.mjs';
+import { breakdownSource, popupRows } from './popup_source.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const fnAt = (sig) => {
@@ -37,11 +39,10 @@ const LABEL = 'Hispanic or Latino, no race category';
 function raceDistribution({ summary = null, studies = [] }) {
     const context = vm.createContext({
         escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;'),
-        DEMO_INK: { absent: '#8A968F' }, DEMO_COLORS: { race: { white: '#0F7A4F' } },
         charts: {}, dashboardSummary: summary, captured: null,
         document: { getElementById: () => ({ set innerHTML(v) { context.html = v; } }) },
     });
-    vm.runInContext(lineAt('const DONUT_ABSENT_LABELS =') + blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n')
+    vm.runInContext(chartColorSource(app) + lineAt('const DONUT_ABSENT_LABELS =') + blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n')
         + blockAt('// ── Middle Eastern or North African apart from White', '// (end of the Middle Eastern or North African block)') + '\n'
         + fnAt('function demoScale(maxPct)') + fnAt('function demoRowsHtml(rows, opts = {})')
         + 'function demoRowsFromTotals(totals, colors) { captured = totals; return ('
@@ -95,32 +96,37 @@ test('a part larger than the unknown it belongs to is capped, never drawn below 
     assert.equal(totals[LABEL], 3);
 });
 
-test('the study breakdown shows the part on its own row and subtracts it from Unknown', () => {
-    const src = fnAt('function breakdownHtml(study, categoryName, tab)');
-    assert.match(src, /raceUnknownEthnicityOnly\(study\.race\?\.unknown_ethnicity_only, ombTotals\.unknown_not_reported\)/);
-    assert.match(src, /cat\.key === 'unknown_not_reported' \? ethnicityOnly : 0/);
-    assert.match(src, /if \(ethnicityOnly > 0\)/);
-    assert.match(lineAt('const RACE_ETHNICITY_ONLY_LABEL'), new RegExp(LABEL));
+// The race pop-up. Without raw_categories (a split dataset whose Studies-tab
+// extras are pending or failed, or a summary row) it is drawn from the counts.
+function raceBreakdown(study) {
+    const context = vm.createContext({ escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;') });
+    vm.runInContext('function stateLine() { return ""; }\n' + breakdownSource(app), context);
+    return popupRows(vm.runInContext(`breakdownHtml(${JSON.stringify(study)}, 'race', { state: 'pending', text: '' })`, context));
+}
+const counts = (rows) => rows.map(([label, n]) => [label, n]);
+
+test('the race pop-up shows the part on its own row and subtracts it from Unknown', () => {
+    const rows = raceBreakdown({ nct_id: 'NCT00416078', race: race({ white: 39, black_african_american: 10, unknown_not_reported: 4 }, 2) });
+    assert.deepEqual(counts(rows), [['White', '39'], ['Black or African American', '10'], ['Unknown or Not Reported', '2'], [LABEL, '2']]);
+    // The shares are of all 53 participants, the two unknown rows included.
+    assert.deepEqual(rows.map((r) => r[2]), ['73.6%', '18.9%', '3.8%', '3.8%']);
+    assert.equal(rows[3][3], "Counted from the table's Hispanic or Latino row");
+    // Without the field, unknown stays whole and no new row is drawn.
+    assert.deepEqual(counts(raceBreakdown({ nct_id: 'NCT00000001', race: race({ white: 5, unknown_not_reported: 3 }) })),
+        [['White', '5'], ['Unknown or Not Reported', '3']]);
+    // The whole unknown is the Hispanic rows: only the new row.
+    assert.deepEqual(counts(raceBreakdown({ nct_id: 'NCT00000002', race: race({ white: 5, unknown_not_reported: 3 }, 3) })),
+        [['White', '5'], [LABEL, '3']]);
 });
 
-// breakdownCountsHtml: the race pop-up drawn from counts alone (no
-// raw_categories: a split dataset whose Studies-tab extras are pending or
-// failed, or a summary row).
-function countsBreakdown(study) {
-    const context = vm.createContext({ escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;') });
-    vm.runInContext(blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n') + fnAt('function formatOmbCategory(ombCat)')
-        + 'function stateLine() { return ""; }\n' + fnAt('function breakdownCountsHtml(study, categoryName, tab)'), context);
-    const html = vm.runInContext(`breakdownCountsHtml(${JSON.stringify(study)}, 'race', { state: 'pending', text: '' })`, context);
-    return [...html.matchAll(/<tr>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>/g)].map((m) => [m[1], m[2]]);
-}
-
-test('the counts-only race breakdown splits unknown the same way', () => {
-    const rows = countsBreakdown({ nct_id: 'NCT00416078', race: race({ white: 39, black_african_american: 10, unknown_not_reported: 4 }, 2) });
-    assert.deepEqual(rows, [['Black or African American', '10'], ['White', '39'], ['Unknown or Not Reported', '2'], [LABEL, '2']]);
-    // without the field, unknown stays whole and no new row is drawn
-    assert.deepEqual(countsBreakdown({ nct_id: 'NCT00000001', race: race({ white: 5, unknown_not_reported: 3 }) }),
-        [['White', '5'], ['Unknown or Not Reported', '3']]);
-    // the whole unknown is the Hispanic rows: only the new row
-    assert.deepEqual(countsBreakdown({ nct_id: 'NCT00000002', race: race({ white: 5, unknown_not_reported: 3 }, 3) }),
-        [['White', '5'], [LABEL, '3']]);
+test('with the labels of the trial\'s table, unknown participants keep their row though no row of the table names them', () => {
+    const labels = [{ original: 'White', omb_category: 'white', confidence: 'high', count: 39 },
+        { original: 'Black', omb_category: 'black_african_american', confidence: 'high', count: 10 }];
+    const study = { nct_id: 'NCT00416078', race: { ...race({ white: 39, black_african_american: 10, unknown_not_reported: 4 }, 2), raw_categories: labels } };
+    const rows = raceBreakdown(study);
+    assert.deepEqual(counts(rows), [['White', '39'], ['Black or African American', '10'], ['Unknown or Not Reported', '2'], [LABEL, '2']]);
+    assert.equal(rows[2][3], "In the trial's total but in none of its counted rows");
+    // Part of them on a row of the table, the rest in no row: both are said.
+    labels.push({ original: 'Not stated', omb_category: 'unknown_not_reported', confidence: 'high', count: 1 });
+    assert.equal(raceBreakdown(study)[2][3], "\u201cNot stated\u201d. 1 of these is in the trial's total but in none of its counted rows");
 });

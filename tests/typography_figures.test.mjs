@@ -4,9 +4,7 @@
 //     are read here: each maps exactly 0-9, and all ten share one advance.
 //  2. The Overview's rate rows share one line box in rem, so the value, label
 //     and count keep one baseline and still grow with enlarged text.
-//  3. The FDA dot plot gets more height whenever race's value drops below its
-//     dot, which is when each row carries labels above and below.
-//  4. Charts draw in DM Sans even when it arrives after them: a canvas keeps
+//  3. Charts draw in DM Sans even when it arrives after them: a canvas keeps
 //     the face it was drawn in, so every chart redraws when DM Sans loads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -112,21 +110,15 @@ test('the shared sans stack puts the figures ahead of DM Sans', () => {
 test('the Overview rate cells share one rem line box and rem baseline offsets', () => {
   const cell = css.match(/#overview \.overview-rates > \* \{([^}]*)\}/)[1];
   assert.match(cell, /line-height:\s*[\d.]+rem/, 'a line-height relative to each cell\'s own size splits the baselines');
-  assert.match(cell, /padding:\s*[\d.]+rem 0/);
-  const offsets = css.match(/#overview \.overview-rates \.rate-label,\s*#overview \.overview-rates \.rate-group,\s*#overview \.overview-rates \.rate-count \{([^}]*)\}/);
-  assert.ok(offsets, 'label, group and count are set down together');
-  assert.match(offsets[1], /padding-top:\s*[\d.]+rem/);
-});
-
-test('the FDA plot is taller whenever its labels split above and below the dots', () => {
-  assert.match(css, /\.fda-reporting-canvas\.fda-split-labels \{ min-height: 440px; \}/);
-  const fn = app.slice(app.indexOf('function renderFdaOversight('), app.indexOf('function renderGeographyDashboard('));
-  assert.match(fn, /const narrow = \(chart\) => isMobileDevice \|\| chart\.width < 640;/);
-  assert.match(fn, /classList\.toggle\('fda-split-labels', narrow\(\{ width \}\)\)/, 'the class follows the labels\' own test');
-  assert.match(fn, /splitLabels\(fdaWrap \? fdaWrap\.clientWidth : 0\);\s*\n\s*charts\.fdaReporting = new Chart/, 'set before the chart first sizes itself');
-  assert.match(fn, /onResize: \(chart, size\) => splitLabels\(size\.width\)/, 'and again on every resize');
-  // The label rule the height is sized for: race below its dot when narrow.
-  assert.match(fn, /align: \(c\) => \(narrow\(c\.chart\) && c\.datasetIndex === 1 \? 'bottom' : 'top'\)/);
+  const own = +cell.match(/padding:\s*([\d.]+)rem 0/)[1];
+  const label = css.match(/#overview \.overview-rates \.rate-label,\s*#overview \.overview-rates \.rate-group,\s*#overview \.overview-rates \.rate-heading,\s*#overview \.overview-rates \.rate-count \{([^}]*)\}/);
+  assert.ok(label, 'label, group, heading and count are set down together');
+  const total = css.match(/#overview \.overview-rates \.rate-total \{([^}]*)\}/);
+  const [labels, count] = [label, total].map((rule) => ['top', 'bottom'].map((side) => +rule[1].match(new RegExp(`padding-${side}:\\s*([\\d.]+)rem`))[1]));
+  // The larger the text, the less it is set down.
+  assert.ok(labels[0] > count[0] && count[0] > own);
+  // What is added above is taken away below, so every cell of a row is as high.
+  assert.deepEqual([labels, count].map(([top, bottom]) => top + bottom), [2 * own, 2 * own]);
 });
 
 test('charts lay out and draw again when a DM Sans face finishes loading', async () => {

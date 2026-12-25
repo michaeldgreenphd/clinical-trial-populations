@@ -18,9 +18,8 @@
  * deploys at once, so after moving a pin, serve the page and check that it
  * loads before opening the pull request.
  *
- * Not covered here: the scripts app.js loads lazily (pako, D3, TopoJSON,
- * React, ReactDOM, Babel, Tailwind's Play CDN). They are left to their own
- * change.
+ * Not covered here: the scripts app.js loads lazily (pako, D3, TopoJSON).
+ * They are left to their own change.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

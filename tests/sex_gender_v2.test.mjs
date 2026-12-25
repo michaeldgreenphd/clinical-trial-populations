@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
+import { popupRows, popupSource } from './popup_source.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -37,6 +38,10 @@ const fnAt = (sig) => {
 };
 const datasetBaseSrc = 'let NEWEST_PUBLISHED = null;\nlet DATA_RUN_DATE = null;\nasync function newestPublishedReady() { return NEWEST_PUBLISHED; }\n'
     + fnAt('function servedFromData(date)') + fnAt('function datasetKey(date)') + fnAt('function datasetBase(key)');
+// The Studies table's check and dash, which its Sex and Gender columns share.
+const textureSrc = fnAt('function demoPattern(canvas, kind, color)');
+const marksSrc = app.slice(app.indexOf('const REPORTED_DIMENSIONS = ['), app.indexOf('];', app.indexOf('const REPORTED_DIMENSIONS = [')) + 3)
+    + fnAt('function reportedMark(field, open, tip)') + fnAt("function notReportedMark(tip = 'Not reported', words = 'Not reported')");
 
 // Code only: the block with its comments removed, so a prohibition is on what
 // runs, not on the prose that explains it.
@@ -52,7 +57,6 @@ function harness(opts = {}) {
         window: {}, setTimeout: () => 0,
         document: { getElementById: el, querySelector: () => null, querySelectorAll: () => [], body: { classList: { toggle() {} } } },
         escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
-        CHART_COLORS: { c1: '#0F7A4F', c2: '#C2477E', c3: '#2E6FB7', c4: '#C77A0A', c5: '#7A4FCF', notReported: '#8A968F' },
         CHART_ASPECT_RATIO: undefined, CHART_LEGEND_POSITION: 'right', isMobileDevice: false,
         DATA_CACHE_VERSION: 'test', hasDecompressionStream: false, ensurePako: async () => {},
         fetch: opts.fetch || (async () => ({ ok: false, status: 404 })),
@@ -64,7 +68,7 @@ function harness(opts = {}) {
     });
     // keyedFetch and fetchChecked are tests/data_cache_key.test.mjs's; here
     // they only add the key, through the stub fetch.
-    vm.runInContext("async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + block, context);
+    vm.runInContext(popupSource(app) + "async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + marksSrc + textureSrc + block, context);
     // Values cross the vm realm boundary as plain JSON, so deepEqual compares
     // structure rather than realm-specific prototypes.
     const run = (src) => {
@@ -100,44 +104,47 @@ test('the four quality states render in fixed order, and a zero state is a zero 
     const rows = h.run('sgQualityRows({ reported: 79270, explicit_unknown_only: 66, uninformative: 720, not_reported: 0, parse_error: 3 })');
     assert.deepEqual(rows.map((r) => r.key), ['reported', 'explicit_unknown_only', 'uninformative', 'not_reported']);
     assert.deepEqual(rows.map((r) => r.count), [79270, 66, 720, 0]);
-    assert.deepEqual(rows.map((r) => r.label), ['Reported', 'Explicit Unknown', 'Uninformative', 'Not Reported (Missing)']);
+    assert.deepEqual(rows.map((r) => r.label), ['Reported', 'Explicit Unknown', 'Uninformative', 'Not reported']);
     // parse_error is the methods page's only; it never joins the visible four
     assert.ok(!rows.some((r) => r.key === 'parse_error'));
+    // the filter offers the states by the names the rows use
+    const select = html.match(/<select id="sg-status">[\s\S]*?<\/select>/)[0];
+    for (const r of rows) assert.ok(select.includes(`<option value="${r.key}">${r.label}</option>`), `the filter has another name for "${r.label}"`);
     // an empty selection still lists all four states
     const empty = h.run('sgQualityRows({})');
     assert.deepEqual(empty.map((r) => r.count), [0, 0, 0, 0]);
 });
 
-test('each state renders its own badge or cross in the Studies table cell; states are never merged', () => {
+test('each state renders its own badge or dash in the Studies table cell; states are never merged', () => {
     const h = harness();
     h.run('sgTable = null; sgAvailable = true;');
     const cell = (over, field = 'sex') => h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, '${field}')`);
     assert.match(cell({}), /demo-badge/);                                                  // reported: the check
-    assert.match(cell({ sex_report_status: 'explicit_unknown_only', reported_sex: false }), /explicit-unknown-badge"[^>]*>Explicit Unknown/);
-    assert.match(cell({ sex_report_status: 'uninformative', reported_sex: false, uninformative_reason: 'all_values_na' }), /sg-badge-uninformative[^>]*every value posted as NA[^>]*>Uninformative/);
+    assert.match(cell({ sex_report_status: 'explicit_unknown_only', reported_sex: false }), /title="[^"]*only an Unknown category with a count">Explicit Unknown</);
+    assert.match(cell({ sex_report_status: 'uninformative', reported_sex: false, uninformative_reason: 'all_values_na' }), /title="[^"]*every value posted as NA">Uninformative</);
     assert.match(cell({ sex_report_status: 'not_reported', reported_sex: false }), /demo-disabled/);
-    assert.match(cell({ sex_report_status: 'parse_error', reported_sex: null }), /sg-badge-parse-error/);
+    assert.match(cell({ sex_report_status: 'parse_error', reported_sex: null }), /title="[^"]+">Parse error</);
     // the gender cell: reported_gender is the check; a Female/Male-only "Gender" table is named as such
     assert.match(cell({ reported_gender: true }, 'gender'), /demo-badge/);
     assert.match(cell({ gender_labeled_binary_only: true }, 'gender'), /F\/M only/);
 });
 
-test('each pip answers for its own dimension: reported_sex for Sex, reported_gender for Gender', () => {
+test('each mark answers for its own dimension: reported_sex for Sex, reported_gender for Gender', () => {
     const h = harness();
     h.run('sgTable = null;');
     const dim = (over, field) => h.run(`sgDimensionReported(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, '${field}')`);
     // a gender-only trial: 51 rows in the shipped table report gender with
     // reported_sex false, and reported_any is true for all of them
     const genderOnly = { reported_sex: false, reported_gender: true, reported_any: true };
-    assert.equal(dim(genderOnly, 'sex'), false, 'a gender-only trial lit the Sex pip');
+    assert.equal(dim(genderOnly, 'sex'), false, 'a gender-only trial is checked for Sex');
     assert.equal(dim(genderOnly, 'gender'), true);
     // an ordinary sex-reporting trial
     assert.equal(dim({}, 'sex'), true);
     assert.equal(dim({}, 'gender'), false);
-    // both fields are in the lean row, so the pip needs no derivation anywhere
+    // both fields are in the lean row, so the mark needs no derivation anywhere
     const lean = h.run(`Object.keys(${JSON.stringify(row({}))})`);
     assert.ok(lean.includes('reported_sex') && lean.includes('reported_gender'));
-    // and the Sex column cell agrees with the Sex pip
+    // and the Sex column's cell agrees
     const cell = h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(genderOnly) })}, 'sex')`);
     assert.ok(!/demo-badge-check/.test(cell), 'the Sex column checked a trial that did not report sex');
 });
@@ -301,8 +308,8 @@ test('the markup carries the v2 filters, the methods section and the anchors the
     assert.ok(html.includes('id="methods-sex-gender"'), 'the FAQ has no entry on how sex and gender are counted');
     // the status filter is the overall state, which counts gender-only trials as Reported
     assert.ok(html.includes('<label for="sg-status">Sex and gender reporting status:</label>'), 'the status filter is labelled as sex-only');
-    // both tabs link to the FAQ entry, and it carries no engine methods text
-    assert.equal((html.match(/How sex and gender are counted: <a href="#faq" onclick="return sgOpenMethods\(\)">see the FAQ<\/a>\./g) || []).length, 2);
+    // the foot line of both tabs links to the FAQ entry, and it carries no engine methods text
+    assert.equal((html.match(/ and <a href="#faq" onclick="return sgOpenMethods\(\)">how sex and gender are counted<\/a>\.<\/p>/g) || []).length, 2);
     assert.ok(!html.includes('id="sg-methods-full"') && !html.includes('id="sg-methods"'), 'the FAQ shows the full methods panel again');
     assert.ok(!/methods\.json/.test(block.replace(/\/\/.*$/gm, '')), 'the site still fetches the methods text');
     assert.ok(html.includes('id="sg-retired-banner"'));
@@ -328,11 +335,21 @@ test('share links carry the v2 filters, the methods deep link survives the hash 
     // one registrant posts fractional counts, so the published sums carry a
     // fraction; a participant total is shown as a whole number
     const h = harness({ search: '?sg=v2' });
-    const tile = h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 51775992.7, note: 'n' }, '')");
+    const tile = h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 51775992.7 })");
     assert.match(tile, /51,775,993/);
     assert.ok(!tile.includes('992.7'), 'a tile shows a fractional participant count');
-    assert.ok(!/stat-sub/.test(h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 1, note: '' }, '')")),
-        'a tile without a note still carries an empty note line');
+    assert.ok(!/sg-absent/.test(tile), 'a tile with a count carries the line for an absent one');
+});
+
+test('a column of the Sex totals has room for an eight-digit total at both type sizes', () => {
+    // "88,888,888" is 5.8 times as wide as its type size in the site's font; on
+    // a 320px phone a narrower column cut the last digit off
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    const size = (name) => parseFloat(css.match(new RegExp(`${name}: ([\\d.]+)rem`))[1]);
+    const columns = [...css.matchAll(/\.sg-tiles \{[^}]*minmax\(([\d.]+)rem, 1fr\)/g)].map((m) => Number(m[1]));
+    const types = [...css.matchAll(/\.sg-total \{[^}]*font-size: var\((--fs-\w+)\)/g)].map((m) => size(m[1]));
+    assert.deepEqual([columns.length, types], [2, [2, 1.5]]);
+    columns.forEach((c, i) => assert.ok(c / types[i] >= 5.8, `${c}rem is too narrow for type of ${types[i]}rem`));
 });
 
 test('the flag survives the routing stubs, which move the query into the hash', () => {
@@ -411,7 +428,7 @@ test('a bucket no trial in the selection published renders as absent, never as a
     assert.equal(agg.totalsPresent.explicit_unknown, false);
     assert.equal(agg.totalsPresent.female, true);
     const tile = h.run(`sgTiles(${JSON.stringify(agg)}, SG_SEX_TILE_KEYS)`).find((t) => t.key === 'explicit_unknown');
-    const absentHtml = h.run(`sgTileHtml(${JSON.stringify(tile)}, '')`);
+    const absentHtml = h.run(`sgTileHtml(${JSON.stringify(tile)})`);
     assert.match(absentHtml, /&mdash;/);
     assert.match(absentHtml, /not a reported zero/);
     assert.ok(!/>0</.test(absentHtml), 'an absent category rendered as 0, which overstates coverage');
@@ -419,7 +436,14 @@ test('a bucket no trial in the selection published renders as absent, never as a
     const zero = h.run(`sgAggregate(${JSON.stringify([study('B', { n_unknown: 0 })])})`);
     assert.equal(zero.totalsPresent.explicit_unknown, true);
     const zeroTile = h.run(`sgTiles(${JSON.stringify(zero)}, SG_SEX_TILE_KEYS)`).find((t) => t.key === 'explicit_unknown');
-    assert.match(h.run(`sgTileHtml(${JSON.stringify(zeroTile)}, '')`), />0</);
+    assert.match(h.run(`sgTileHtml(${JSON.stringify(zeroTile)})`), />0</);
+    // the Gender tab has no tiles, so a line under its rows names the absent buckets
+    const note = (a) => h.run(`sgAbsentNote(${JSON.stringify(a)}, SG_BUCKETS.map(b => b.key))`);
+    assert.equal(note(agg), '<p class="note">No trial in this selection posted a count for Gender diverse, Cis/trans-qualified, or Explicit Unknown.</p>');
+    assert.ok(!note(zero).includes('Explicit Unknown'), 'a reported zero was called absent');
+    assert.match(block, /sgBucketRows\(agg, buckets, SG_GENDER_SHADES\)\) \+ sgAbsentNote\(agg, buckets\)/);
+    // with nothing at all to show, the rows' own empty line says so
+    assert.equal(h.run('sgAbsentNote(sgEmptyAggregate(), SG_BUCKETS.map(b => b.key))'), '');
     // the engine's published totals are aggregates: a key it omits is absent too
     const fromSummary = h.run("sgAggregateFromSummary({ totals: { female: 10, male: 5 }, outcomes: {}, statusCounts: {} })");
     assert.equal(fromSummary.totalsPresent.female, true);
@@ -495,7 +519,7 @@ test('the Sex tab leads with the composition, then the reporting quality that qu
     const donut = sex.indexOf('id="sg-sex-donut"');
     const quality = sex.indexOf('id="sg-quality-chart"');
     const tiles = sex.indexOf('id="sg-sex-tiles"');
-    assert.ok(tiles < pf, 'the tiles lead');
+    assert.ok(tiles > 0 && tiles < pf, 'the tiles lead');
     assert.ok(pf < quality && donut < quality, 'percent female and the sex breakdown belong above the reporting status');
 });
 
@@ -565,7 +589,7 @@ test("a column answers from its own table, never from the other dimension's stat
     const unknown = { sex_report_status: 'uninformative', reported_sex: false, reported_gender: false, has_sex_table: null, has_gender_table: null };
     for (const f of ['sex', 'gender']) {
         assert.ok(!/Uninformative/.test(cell(unknown, f)), `${f} asserted a state without knowing which table it describes`);
-        assert.match(cell(unknown, f), /not shipped to this view/);
+        assert.match(cell(unknown, f), /not shipped to this view.*>Not known</);
     }
     assert.ok(h.run("SG_CSV_KEEP.includes('has_sex_table') && SG_CSV_KEEP.includes('has_gender_table')"));
     const parsed = h.run("[...sgParseCsv('nct_id,has_gender_table\\nNCT1,False\\nNCT2,True\\n', SG_CSV_KEEP).entries()]");
@@ -606,14 +630,15 @@ test('no share is computed from values that are not participant counts', () => {
     };
     // a participant-count row divides its buckets as usual
     const counted = show({ n_female: 40, n_male: 60 });
-    assert.match(counted, /Participants/);
-    assert.match(counted, /40\.0%/);
-    // a row whose values are eyes, percentages or means does not
+    assert.deepEqual(popupRows(counted), [['Male', '60', '60.0%', ''], ['Female', '40', '40.0%', '']]);
+    assert.match(counted, /Shares are of the 100 participants counted in this trial's table\./);
+    // a row whose values are eyes, percentages or means does not: no bar and
+    // no share, the values as they were posted
     const units = show({ is_participant_count: false, n_female: 40, n_male: 60, param_type: 'COUNT_OF_UNITS', unit_of_measure: 'Eyes' });
-    assert.match(units, /Published value/);
+    assert.deepEqual(popupRows(units), []);
+    assert.match(units, /<dt>Female<\/dt><dd>40<\/dd>[\s\S]*<dt>Male<\/dt><dd>60<\/dd>/);
     assert.ok(!/40\.0%/.test(units), 'a share was computed from values that are not participants');
-    assert.match(units, /COUNT_OF_UNITS · Eyes/);
-    assert.match(units, /no share is computed from them/);
+    assert.match(units, /These are not participant counts \(COUNT_OF_UNITS · Eyes\), so no share is computed from them/);
     assert.ok(h.run("SG_CSV_KEEP.includes('param_type') && SG_CSV_KEEP.includes('unit_of_measure')"));
 });
 
@@ -621,15 +646,40 @@ test('a drill-down with no source labels says whether they were shipped', () => 
     const h = harness();
     h.run('sgTable = null; dashboardSummary = { sexGender: {} };');
     h.run(`data = [${JSON.stringify({ nct_id: 'NCT1', sex_gender: row({}) })}];`);
-    h.run("sgShowBreakdown('NCT1', 'sex')");
-    assert.match(h.els['breakdown-overlay'].innerHTML, /Source labels are not shipped/);
+    const markup = (page) => { page.run("sgShowBreakdown('NCT1', 'sex')"); return page.els['breakdown-overlay'].innerHTML; };
+    // Female and Male are never quoted, so a trial with these alone lacks nothing.
+    assert.ok(!/labels in the trial's own table/.test(markup(h)));
+    const unknown = JSON.stringify({ nct_id: 'NCT1', sex_gender: row({ n_unknown: 3 }) });
+    h.run(`data = [${unknown}];`);
+    assert.match(markup(h), /The labels in the trial's own table are not in this view; the desktop site has them\./);
+    // the desktop's join failed: not "not in this view", and not "none"
+    const f = harness();
+    f.run(`dashboardSummary = null; sgTable = null; data = [${unknown}];`);
+    assert.match(markup(f), /The labels in the trial's own table did not load\./);
     // on desktop with the join, an empty trail means the trial really had none
     const d = harness();
-    d.run('dashboardSummary = null; sgTable = new Map();');
-    d.run(`data = [${JSON.stringify({ nct_id: 'NCT1', sex_gender: row({}) })}];`);
-    d.run("sgShowBreakdown('NCT1', 'sex')");
-    assert.ok(!/Source labels are not shipped/.test(d.els['breakdown-overlay'].innerHTML));
-    assert.ok(!/Source labels need the parsed table/.test(d.els['breakdown-overlay'].innerHTML));
+    d.run(`dashboardSummary = null; sgTable = new Map(); data = [${unknown}];`);
+    assert.ok(!/labels? in the trial's own table/.test(markup(d)));
+    // and a label that is there stands under its row, in quotes
+    d.run(`data = [${JSON.stringify({ nct_id: 'NCT1', sex_gender: row({ n_unknown: 3, unknown_labels: ['Prefer not to say'] }) })}];`);
+    assert.deepEqual(popupRows(markup(d)).at(-1), ['Explicit Unknown', '3', '3.2%', '“Prefer not to say”']);
+    assert.match(markup(d), /In quotes: the label in the trial's own table\./);
+});
+
+test('a bucket the trial\'s table does not have is named as missing, never shown as 0', () => {
+    const h = harness();
+    h.run(`sgTable = null; dashboardSummary = null; data = [${JSON.stringify({ nct_id: 'NCT1', sex_gender: row({ n_gender_diverse: 0 }) })}];`);
+    h.run("sgShowBreakdown('NCT1', 'gender')");
+    const html = h.els['breakdown-overlay'].innerHTML;
+    assert.deepEqual(popupRows(html).map((r) => [r[0], r[1]]), [['Male', '50'], ['Female', '40'], ['Gender diverse', '0']]);
+    assert.match(html, /Not in the trial's table: Cis\/trans-qualified, Explicit Unknown\./);
+    // a trial with no count at all shows its state in words, and no list of what is missing
+    h.run(`data = [${JSON.stringify({ nct_id: 'NCT1', sex_gender: row({ sex_report_status: 'uninformative', reported_sex: false, uninformative_reason: 'all_values_na', n_female: null, n_male: null }) })}];`);
+    h.run("sgShowBreakdown('NCT1', 'sex')");
+    const none = h.els['breakdown-overlay'].innerHTML;
+    assert.match(none, /<strong>Uninformative\.<\/strong> A sex or gender table was posted but carries no usable count: [^<]*every value posted as NA\./);
+    assert.deepEqual(popupRows(none), []);
+    assert.ok(!/Not in the trial's table/.test(none));
 });
 
 test('dismissing a filter chip rewrites the share URL', () => {
@@ -666,26 +716,15 @@ test('the modal divides by the engine\'s published total, not by a sum of the ro
     };
     // published total larger than the five shown buckets: the share follows it
     const published = show({ n_female: 40, n_male: 60, n_total_parsed: 200 });
-    const table = (h) => h.slice(h.indexOf('Share of parsed'), h.indexOf('</table>'));
-    assert.match(table(published), /20\.0%/, 'the share was computed from the rows rather than the published total');
-    assert.ok(!/40\.0%/.test(table(published)), 'the share still divides by the sum of the shown rows');
+    assert.deepEqual(popupRows(published).map((r) => r[2]), ['30.0%', '20.0%'], 'the shares divide by the sum of the shown rows');
+    assert.match(published, /Shares are of the 200 participants/);
     // no published total in this view: no share, and the modal says why
     const noTotal = show({ n_female: 40, n_male: 60, n_total_parsed: null });
-    assert.ok(!/%/.test(table(noTotal)), 'a share was invented with no published total');
-    assert.match(noTotal, /n_total_parsed/);
+    const counts = noTotal.slice(0, noTotal.indexOf('How this trial was counted'));
+    assert.ok(!/%/.test(counts), 'a share was invented with no published total');
+    assert.match(counts, /<dt>Female<\/dt><dd>40<\/dd>/);
+    assert.match(counts, /Shares need the trial's published total, which is not in this view\./);
     assert.ok(h.run("SG_CSV_KEEP.includes('n_total_parsed')"));
-});
-
-test('a legacy FAQ answer that contradicts parser v2 says so while the beta is on', () => {
-    // These entries describe the retired rule, which Race and Ethnicity still
-    // use, so they are labelled rather than hidden.
-    assert.equal((html.match(/sg-faq-retired/g) || []).length, 2);
-    const notReported = html.slice(html.indexOf('How is the "Not Reported (Missing)" category calculated?'));
-    assert.ok(notReported.slice(0, 900).includes('sg-faq-retired'), 'the enrollment-residual answer is unlabelled under v2');
-    const defined = html.slice(html.indexOf('How are Sex and Gender defined on this dashboard?'));
-    assert.ok(defined.slice(0, 900).includes('sg-faq-retired'), 'the strict-separation answer is unlabelled under v2');
-    // shown only with the beta on, through the same class the tabs use
-    assert.ok(/class="note sg-v2 sg-hidden sg-faq-retired"/.test(html));
 });
 
 test('a disabled control is not serialized into the share URL', () => {
@@ -705,7 +744,7 @@ test('a gender-only trial with a sex table gets a named Sex cell, not a blank bu
                    sex_report_status: 'reported', n_female: null, n_male: null, n_gender_diverse: 37 };
     const cell = h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, 'sex')`);
     assert.ok(!/<button[^>]*>\s*<\/button>/.test(cell), 'the Sex cell is an empty button');
-    assert.match(cell, /—/);
+    assert.match(cell, /demo-disabled.*>Not reported</);
     assert.match(cell, /carries no Female, Male or Unknown count/);
     // and the Gender column still reports
     assert.match(h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, 'gender')`), /demo-badge-check/);
@@ -720,7 +759,6 @@ test('the stacked states carry a texture as well as a colour', () => {
     // both year charts ask for them, so a state looks the same in each
     const render = block.slice(block.indexOf('function sgRenderQualityByYear'), block.indexOf('function sgRenderPercentFemale'));
     assert.ok(render.includes('color: SG_STATE_COLORS[st], texture: SG_STATE_TEXTURES[st]'), 'the year charts dropped the state textures');
-    assert.ok(render.includes('sgTexture(ctx, x.color, x.texture)'), 'the stacked bars are painted with flat colour');
     // the reporting-status rows name the same texture as CSS classes
     const horizontal = block.slice(block.indexOf('function sgRenderQuality('), block.indexOf('function sgStatusByYear'));
     assert.ok(horizontal.includes('texture: SG_ROW_TEXTURES[SG_STATE_TEXTURES[r.key]]'), 'the status rows use a different encoding from the stacked bars');
@@ -728,10 +766,36 @@ test('the stacked states carry a texture as well as a colour', () => {
     assert.equal(new Set(rowTex).size, 4, 'two status rows share a texture');
     for (const t of rowTex.filter((x) => x !== 'solid')) assert.ok(styles.includes(`.demo-tex-${t}`), `styles.css has no .demo-tex-${t}`);
     // and a context-less environment degrades to the colour rather than throwing
-    assert.equal(h.run("sgTexture(null, '#0F7A4F', 'dots')"), '#0F7A4F');
-    assert.equal(h.run("sgTexture(null, '#0F7A4F', 'solid')"), '#0F7A4F');
-    // the legend shows each texture beside its name
-    assert.ok(render.includes("{ canvas: ctx, legend: true, yTicks: 'pct' }"), 'the year charts lost the legend that names the textures');
+    assert.equal(h.run("demoPattern(null, 'dots', '#0F7A4F')"), '#0F7A4F');
+    assert.equal(h.run("demoPattern(null, 'solid', '#0F7A4F')"), '#0F7A4F');
+    // the bars are painted with it, and a textured bar has an outline in its
+    // own color, on the chart and beside its name: dots alone show no edge
+    h.run(`var made; Chart = function (ctx, config) { made = config; this.destroy = () => {}; }; demoConfig = (config) => config;
+        demoPattern = (canvas, kind, color) => (!kind || kind === 'solid' ? color : kind + ' in ' + color);`);
+    const bars = h.run(`sgShareChart('k', 'c', { 2026: { total: 10, a: 5, b: 3, c: 2 } }, [{ key: 'a', label: 'A', color: '#111111', texture: 'solid' },
+        { key: 'b', label: 'B', color: '#222222', texture: 'dots' }, { key: 'c', label: 'C', color: CHART_INK.paper, outline: '#333333' }], { max: 100 });
+        ({ paper: CHART_INK.paper, sets: made.data.datasets.map(d => [d.backgroundColor, d.borderColor, d.borderWidth, d.swatchEdge]) })`);
+    assert.deepEqual(bars.sets, [['#111111', bars.paper, 0.5, null], ['dots in #222222', '#222222', 1, '#222222'], [bars.paper, '#333333', 1, '#333333']]);
+    // the names beside the bars show each texture, a state that is zero included
+    assert.match(render, /\{ canvas: ctx, endLabels: true, endZeros: true, format: /, 'the year charts lost the names that show the textures');
+});
+
+test('a zoomed year chart has even steps on its axis, up to the first one above its bars', () => {
+    const h = harness();
+    // Chart.js picked its own step under a fixed top, so an axis ran 1, 1.2, 1.5%
+    for (let v = 0.01; v < 100; v += 0.13) {
+        const { max, stepSize } = h.run(`sgZoomScale(${v})`), steps = max / stepSize;
+        assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9 && steps <= 7, `${v}: ${max} in steps of ${stepSize}`);
+        assert.ok(max >= v && max - v < stepSize + 1e-9, `${v} is drawn on a scale up to ${max}`);
+    }
+    assert.deepEqual(h.run('sgZoomScale(1.4)'), { max: 1.5, stepSize: 0.5 });
+    assert.deepEqual(h.run('sgZoomScale(0)'), { max: 1, stepSize: 0.5 }, 'an empty chart has no scale');
+    // the chart is given both
+    h.run('var made; Chart = function (ctx, config) { made = config; this.destroy = () => {}; }; demoConfig = (config) => config;');
+    const y = (opts) => h.run(`sgShareChart('k', 'c', { 2025: { total: 1000, a: 9, b: 5 }, 2026: { total: 1000, a: 2, b: 4 } },
+        [{ key: 'a', label: 'A', color: '#000' }, { key: 'b', label: 'B', color: '#111' }], ${JSON.stringify(opts)}); made.options.scales.y`);
+    assert.deepEqual(y({ digits: 2 }), { stacked: true, beginAtZero: true, max: 1.5, ticks: { stepSize: 0.5 } });
+    assert.deepEqual(y({ max: 100 }), { stacked: true, beginAtZero: true, max: 100, ticks: { stepSize: 50 } });
 });
 
 test('the bucket compositions are named rows, with Explicit Unknown set apart as absence', () => {
@@ -757,7 +821,7 @@ test('the bucket compositions are named rows, with Explicit Unknown set apart as
         assert.ok(src.includes('demoRowsHtml(sgBucketRows('), `${fn} no longer draws named rows`);
     }
     // the textures still degrade to the colour without a canvas
-    assert.equal(h.run("sgTexture(null, '#C2477E', 'horizontal')"), '#C2477E');
+    assert.equal(h.run("demoPattern(null, 'horizontal', '#C2477E')"), '#C2477E');
     assert.ok(styles.includes('.demo-tex-hatch'));
 });
 
@@ -862,7 +926,7 @@ test('the FAQ entry states the unit of each figure and the parser\'s rule for re
     assert.ok(!/\d+(\.\d+)?%/.test(faq), 'the FAQ states a fixed percentage');
     // the states are the engine's, mutually exclusive
     assert.match(faq, /lists participants only as Unknown/);
-    assert.match(faq, /Not reported: the trial posted no sex or gender table at all\./);
+    assert.match(faq, /<dt>Not reported<\/dt><dd>The trial posted no sex or gender table at all\.<\/dd>/);
     assert.match(faq, /A trial that lists Unknown beside female or male counts is Reported\./);
 });
 
@@ -938,6 +1002,7 @@ test('the retired-rule banner is reserved for a confirmed absence; a failed fetc
     const retired = h.run("sgBannerHtml('retired')");
     const unavailable = h.run("sgBannerHtml('unavailable')");
     assert.match(retired, /made before the current sex and gender counts/);
+    assert.match(retired, /current one is described in <a href="https:\/\/www\.medrxiv\.org\/content\/10\.64898\/2026\.11\.14\.26368113"/);
     assert.ok(!/made before/.test(unavailable), 'a failed fetch was described as an older snapshot');
     assert.match(unavailable, /could not be fetched just now/);
     assert.match(unavailable, /does not mean the snapshot lacks them/);

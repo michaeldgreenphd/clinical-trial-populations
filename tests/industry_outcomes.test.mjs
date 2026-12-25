@@ -258,6 +258,8 @@ test('the evidence panel keeps registry, method and person apart, with dates', (
   assert.match(html, /Prot_SAP_000\.pdf, page 12/);
   assert.match(html, /Results availability as of 9 Nov 2026/);
   assert.match(html, /demographics data of 8 Nov 2026/);
+  assert.match(html.replace(/<[^>]+>/g, ''), / · Week 12/);
+  assert.doesNotMatch(html, / — /, 'a dash between two phrases');
   const withdrawn = O.recordHTML(f.shards['records/r04.json'].records.NCT99000004, f.run, false);
   assert.match(withdrawn, /No posted results as of 9 Nov 2026/);
   assert.match(withdrawn, /Not assessed\.<\/strong> Only trials in the development collection are assessed/);
@@ -410,6 +412,10 @@ test('the head states the reviewed count from the data, for none, few and all re
   assert.match(O.headHTML(run, none, true), /none is published yet[\s\S]*unreviewed machine assessments are also shown/);
   assert.doesNotMatch(O.headHTML(run, none), /machine assessments/);
   assert.doesNotMatch(O.headHTML(run), /oc-status/, 'with no summary there is no status line, not a zero');
+});
+
+test('links in the pane are the site\'s green, not the browser\'s blue', () => {
+  assert.match(read('styles.css'), /\n\.industry-outcomes-pane a \{ color: var\(--primary-color\);/);
 });
 
 test('the trial browser comes before review progress, and a failed load offers recovery without a count', async () => {

@@ -23,6 +23,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import vm from 'node:vm';
 import { contract, dataset, fullRecord, gz } from './split_fixture.mjs';
+import { breakdownSource } from './popup_source.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -62,35 +63,38 @@ const SOURCES = [
     fnSource('function publicationsHtml(study, tab, redraw)'),
     fnSource('function prepareStudiesTab()'),
     fnSource('function refreshStudiesTab()'),
-    fnSource('function renderStudiesTable()'),
-    fnSource('function renderFdaCell(value, tooltipText)'),
+    slice('// ── The Studies table: one row for each study', '// ── end Studies table'),
+    fnSource('function renderFdaCell(value)'),
     fnSource('function renderDemographicCell(study, field, tab = READY)'),
     fnSource('function studyHasGeography(study)'),
     fnSource('function summaryListsLocations(study)'),
     slice('const REPORTED_DIMENSIONS = [', '];'),
     fnSource('function studyReportsDimension(study, field)'),
-    slice('function renderReportedCell(', '\n}\n'),
+    fnSource('function reportedMark(field, open, tip)'),
+    fnSource("function notReportedMark(tip = 'Not reported', words = 'Not reported')"),
     slice('function renderGeographyCell(', '\n}\n'),
     fnSource('function showGeographyBreakdown(nctId)'),
     fnSource('function showBreakdown(nctId, categoryName)'),
-    slice('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n'),
-    fnSource('function breakdownHtml(study, categoryName, tab)'),
-    fnSource('function breakdownCountsHtml(study, categoryName, tab)'),
-    fnSource('function formatOmbCategory(ombCat)'),
+    breakdownSource(app),
     fnSource('function closeBreakdown()'),
     fnSource('function deriveFundingSource(study)'),
-    fnSource('function formatGenderDisplay(study)'),
     fnSource('function getStudyPediatricStatus(study)'),
     fnSource('function populationFromAgeRange(study)'),
-    fnSource("function renderPublicationsDetail(study, tab = READY, retry = '')"),
+    fnSource('function studyAges(study)'),
+    slice('const POPULATION_WORDS = {', '\n'),
+    fnSource('function demographicsReported(study)'),
+    slice('const SPONSOR_KINDS = {', '\n};\n'),
+    slice('const MASKED_PEOPLE = [', '\n];\n'),
     fnSource('function showStudyDetails(nctId)'),
-    fnSource('function studyDetailsHtml(fullStudy, states)'),
-    fnSource("function renderStudySites(study, detail = READY, retry = '')"),
+    fnSource('function studyDetailsHtml(study, states)'),
+    fnSource('function reviewedEvidenceHtml(enrichment)'),
+    slice('const SITE_PRECISION = {', '\n};\n'),
+    fnSource("function studySitesHtml(study, detail = READY, retry = '')"),
     fnSource('function closeStudyDetails()')
 ].join('\n');
 
 // What the dashboard around these functions provides, reduced to what they
-// call. The table's own filters, sort cells and pagination are not under test.
+// call. The table's search, sort and pager are tests/studies_table.test.mjs's.
 const SCAFFOLD = `
 let data = null; let datasetReader = null; let dashboardSummary = null; let studiesTabReady = false;
 let currentPage = 0; let studiesPageSize = 15; let currentSort = { field: null, direction: 'asc' };
@@ -104,10 +108,7 @@ ${fnSource('function servedFromData(date)')}
 function getFilteredData() { tableRenders++; return data ? [...data] : []; }
 function initColumnPicker() {}
 function sgDimensionReported() { return false; }
-function renderSparkline() { return ''; }
 function getTimeToReport() { return null; }
-function renderPagination() {}
-function fixTableScroll() {}
 function sgActive() { return false; }
 function sgShowBreakdown() {}
 function sgDemographicCell() { return ''; }
@@ -191,6 +192,7 @@ function element(id, doc, markup = null) {
             if (lost) doc.activeElement = doc.body;
         },
         setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; },
         getAttribute(k) {
             if (markup === null) return k in this.attrs ? this.attrs[k] : null;
             const m = new RegExp(`^\\s*<[a-z0-9]+\\b[^>]*\\s${k}="([^"]*)"`).exec(html);
@@ -355,12 +357,24 @@ const split = (opts = {}) => dataset(RECORDS, { parts: 8, shards: 4, stamp: STAM
 const inline = (opts = {}) => dataset(RECORDS, { parts: 8, layout: false, stamp: STAMP, commit: 'abc1234', ...opts });
 const withFile = (files, path, edit) => ({ ...files, [path]: edit(structuredClone(files[path])) });
 
+// A labeled row of a pop-up, to the end of its value's first line.
+const fact = (name, value) => `<dt>${name}</dt><dd>${value}`;
+// One section of a study's details, its heading included, or ''.
+const section = (text, heading) => (new RegExp(`<section><h4>${heading}[\\s\\S]*?</section>`).exec(text) || [''])[0];
+// What the last line of a study's details says the view leaves out, as a list.
+const leftOut = (text, view) => {
+    const lines = [...text.matchAll(new RegExp(`<p class="detail-state is-na">Not included in ${view}: ([^<]*)\\.</p>`, 'g'))];
+    assert.ok(lines.length <= 1, `the pop-up says ${lines.length} times what ${view} leaves out`);
+    return lines.length ? lines[0][1].split(', ') : [];
+};
+const NO_LABELS_HERE = (view) => `Not included in ${view}: the labels in the trial's own table, and rows left out of these counts.`;
+
 // Text that states a value a pending, failed or not-included view does not have.
+const NOT_ACCEPTED = fact('Healthy volunteers', 'Not accepted');
 const CLAIMS = [
-    'No publications linked', 'Location data not available', 'Facility not specified',
-    'Healthy Volunteers:</strong> No', 'Funding Source:</strong> <span class="badge">Other',
-    'Allocation:</strong> N/A', 'Last Update:</strong> N/A', 'Status:</strong> N/A', 'Not Reported</span>',
-    'Population:</strong> Not Specified'
+    'No publications linked', 'No site or country is listed', 'Facility not named',
+    NOT_ACCEPTED, fact('Funding source', 'Other'), fact('Allocation', 'Not given'), fact('Model', 'Not given'),
+    fact('Record last updated', 'Not given'), fact('Status', 'Not given'), fact('Lead sponsor', 'Not given')
 ];
 const claims = (text) => CLAIMS.filter((c) => text.includes(c));
 
@@ -463,15 +477,14 @@ test('an inline dataset fetches nothing beyond its parts, and every view renders
     assert.equal(h.requests.length, 8, `an inline dataset made requests: ${h.paths().slice(8).join(', ')}`);
     assert.equal(h.status().hidden, true, 'an inline dataset showed the status row');
     for (const text of [modal, breakdown, sites]) assert.doesNotMatch(text, /detail-state|loading-meter|not included/i);
-    for (const needle of ['<strong>Allocation:</strong> RANDOMIZED', 'Masked: Participants, Investigators', 'Design Description:</strong> Two parallel arms',
-        'Time Frame: 12 weeks', 'Secondary Outcomes (1)', '<strong>Healthy Volunteers:</strong> No', 'Lead Sponsor:</strong> Harbor University',
-        'Funding Source:</strong> <span class="badge">NIH</span>', 'National Heart, Lung, and Blood Institute', '<strong>Status:</strong> TERMINATED',
-        'Last Update:</strong> 2024-06-01', 'Why Stopped:</strong> Slow accrual', 'Publications (1)', 'Study Sites (2 total)', 'Harbor Clinic']) {
+    for (const needle of [fact('Allocation', 'Randomized'), 'Masked: participants, investigators', '<h4>Design description</h4><p>Two parallel arms</p>',
+        'Time frame: 12 weeks', '<h4>Secondary outcomes (1)</h4>', NOT_ACCEPTED, fact('Lead sponsor', 'Harbor University'),
+        fact('Funding source', 'NIH'), 'National Heart, Lung, and Blood Institute', fact('Status', 'Terminated'),
+        fact('Record last updated', '1 Jun 2024'), fact('Why it stopped', 'Slow accrual'), '<h4>Publications (1)</h4>', '2 sites in 2 countries', 'Harbor Clinic']) {
         assert.ok(modal.includes(needle), `the inline pop-up lost ${needle}`);
     }
-    assert.match(breakdown, /<th>Original Label<\/th>/);
-    assert.match(breakdown, /Caucasian/);
-    assert.match(breakdown, /Quarantined Labels/);
+    assert.match(breakdown, /<span class="demo-small">\u201cCaucasian\u201d<\/span>/);
+    assert.match(breakdown, /<h4>Rows left out of these counts<\/h4>/);
     assert.match(sites, /Lakeside Hospital/);
     // The table: the publications cell lists the reference at once.
     assert.match(h.el('studies-table-body').innerHTML, /Doe J\. A randomized trial|A randomized trial/);
@@ -480,7 +493,7 @@ test('an inline dataset fetches nothing beyond its parts, and every view renders
     h.run(`data[1].references = []; data[1].study_sites = []; data[1].countries = [];`);
     h.run(`showStudyDetails('${IDS[1]}')`);
     assert.match(h.overlay(), /No publications linked to this study\./);
-    assert.match(h.overlay(), /Location data not available for this study\./);
+    assert.match(h.overlay(), /No site or country is listed for this study\./);
 });
 
 test('a split Studies tab draws at once, fetches its extras once, and fills the page in place when they land', T, async () => {
@@ -494,7 +507,7 @@ test('a split Studies tab draws at once, fetches its extras once, and fills the 
     const before = h.el('studies-table-body').innerHTML;
     assert.match(before, new RegExp(IDS[0]));
     assert.match(before, /class="cell-pending" role="img" aria-label="Loading publications"/, 'a waiting publications cell is not marked pending');
-    assert.doesNotMatch(before, /<td class="col-publications"><span class="text-muted">-<\/span>/, "a waiting publications cell shows the '-' of none");
+    assert.doesNotMatch(before, /class="col-publications"[^>]*>None</, "a waiting publications cell says None");
     assert.match(before, /Category labels are loading/);
     const status = h.status();
     assert.equal(status.hidden, false);
@@ -545,11 +558,11 @@ test("a split pop-up opens at once with the hairline meter and redraws when its 
     assert.equal(h.el('study-details-overlay').style.display, 'flex', 'the pop-up waited for its shard to open');
     assert.match(pending, /<div class="loading-meter is-indeterminate" role="progressbar" aria-label="Loading sites">/);
     assert.match(pending, /aria-busy="true"/);
-    for (const needle of ['<strong>Type:</strong> INTERVENTIONAL', '<strong>Phase:</strong> PHASE2', '<strong>Masking:</strong> DOUBLE', 'Change in FEV1', '<strong>Healthy Volunteers:</strong> No']) {
+    for (const needle of [fact('Type', 'Interventional'), fact('Phase', '2'), fact('Masking', 'Double'), 'Change in FEV1', NOT_ACCEPTED]) {
         assert.ok(pending.includes(needle), `the core field ${needle} waited for the shard`);
     }
-    assert.deepEqual(claims(pending).filter((c) => c !== 'Healthy Volunteers:</strong> No'), [], 'the pending pop-up stated values it does not have');
-    assert.doesNotMatch(pending, /Funding Source/, 'the funding source was worked out before the collaborators were known');
+    assert.deepEqual(claims(pending).filter((c) => c !== NOT_ACCEPTED), [], 'the pending pop-up stated values it does not have');
+    assert.doesNotMatch(pending, /Funding source/, 'the funding source was worked out before the collaborators were known');
     assert.doesNotMatch(pending, /spin|shimmer/i);
     const n = shard4(IDS[2]);
     // Two more pop-ups for studies of the same shard, and the geography one.
@@ -562,8 +575,8 @@ test("a split pop-up opens at once with the hairline meter and redraws when its 
     await h.flush();
     const full = h.overlay();
     assert.doesNotMatch(full, /loading-meter/);
-    for (const needle of ['<strong>Allocation:</strong> RANDOMIZED', 'Funding Source:</strong> <span class="badge">NIH</span>',
-        'Study Sites (2 total)', 'Harbor Clinic', '<strong>Status:</strong> TERMINATED', 'Why Stopped:</strong> Slow accrual', 'Publications (1)']) {
+    for (const needle of [fact('Allocation', 'Randomized'), fact('Funding source', 'NIH'),
+        '2 sites in 2 countries', 'Harbor Clinic', fact('Status', 'Terminated'), fact('Why it stopped', 'Slow accrual'), '<h4>Publications (1)</h4>']) {
         assert.ok(full.includes(needle), `the loaded pop-up lost ${needle}`);
     }
     assert.equal(h.paths().filter((p) => p.includes('/detail/')).length, 1, 'a loaded shard was fetched again');
@@ -594,7 +607,7 @@ test('a file from another run is fetched once more past the cache, and used only
     assert.deepEqual(newer.requests.filter((r) => r.path === path).map((r) => r.cache), [undefined, 'reload']);
     const shown = newer.overlay();
     assert.match(shown, /The data was updated since this page loaded\. <button type="button" class="detail-action" onclick="location\.reload\(\)" data-state="sites">Reload<\/button>/);
-    assert.doesNotMatch(shown, /Allocation:|Harbor Clinic|Funding Source/, "another run's details were merged");
+    assert.doesNotMatch(shown, /Allocation|Harbor Clinic|Funding source/, "another run's details were merged");
     // An earlier run's copy (a CDN mid-deploy): try again later.
     const older = harness({ files: withFile(files, path, (b) => ({ ...b, extracted_at: OLDER })) });
     await older.run('loadData()');
@@ -602,7 +615,7 @@ test('a file from another run is fetched once more past the cache, and used only
     await older.flush();
     assert.match(older.overlay(), /did not load: the server is still updating them\. Try again in a few minutes\./);
     assert.match(older.overlay(), /onclick="showStudyDetails\('NCT/);
-    assert.doesNotMatch(older.overlay(), /Allocation:|Harbor Clinic/);
+    assert.doesNotMatch(older.overlay(), /Allocation|Harbor Clinic/);
     // Another commit with the same stamp is another run too.
     const commit = harness({ files: withFile(files, path, (b) => ({ ...b, pipeline_commit: 'fff9999' })) });
     await commit.run('loadData()');
@@ -655,8 +668,8 @@ test('a newer run on the server is not downloaded again; this run\'s shards are 
     assert.deepEqual(h.paths().filter((p) => p.includes('/detail/')), [`data/detail/${shard4(IDS[0])}.json.gz`]);
     const modal = h.overlay();
     assert.match(modal, /Harbor Clinic/);
-    assert.match(modal, /<h5>Publications<\/h5>\s*<p class="detail-state is-failed" data-state="publications" tabindex="-1">The data was updated since this page loaded\. <button type="button" class="detail-action" onclick="location\.reload\(\)" data-state="publications">Reload<\/button>/);
-    assert.deepEqual(claims(modal).filter((c) => c !== 'Healthy Volunteers:</strong> No'), []);
+    assert.match(modal, /<h4>Publications<\/h4><p class="detail-state is-failed" data-state="publications" tabindex="-1">The data was updated since this page loaded\. <button type="button" class="detail-action" onclick="location\.reload\(\)" data-state="publications">Reload<\/button>/);
+    assert.deepEqual(claims(modal).filter((c) => c !== NOT_ACCEPTED), []);
     assert.equal(h.status().action, 'Reload');
     // A shard from a newer run: fetched once more past the cache, then not again,
     // and the extras are not started after it.
@@ -703,7 +716,7 @@ test('class files gone with a newer run (the rollback) say Reload, not Try again
     h.run(`showStudyDetails('${other}')`);
     await h.flush();
     const modal = h.overlay();
-    assert.match(modal, /<h5>Study Sites<\/h5>\s*<p class="detail-state is-failed" data-state="sites" tabindex="-1">The data was updated since this page loaded\. <button type="button" class="detail-action" onclick="location\.reload\(\)" data-state="sites">Reload<\/button>/);
+    assert.match(modal, /<h4>Sites<\/h4><p class="detail-state is-failed" data-state="sites" tabindex="-1">The data was updated since this page loaded\. <button type="button" class="detail-action" onclick="location\.reload\(\)" data-state="sites">Reload<\/button>/);
     assert.doesNotMatch(modal, /Try again|HTTP 404/);
     // run.json was read again past every cache (the startup copy is kept for
     // the page), once for the eight parts that failed together, and not again
@@ -859,7 +872,7 @@ test('a study missing from its loaded shard is its own state, not loading and no
     const text = h.overlay();
     assert.match(text, /This study's sites are missing from the published files\./);
     assert.doesNotMatch(text, /loading-meter.*Loading sites/);
-    assert.deepEqual(claims(text).filter((c) => c !== 'Healthy Volunteers:</strong> No'), []);
+    assert.deepEqual(claims(text).filter((c) => c !== NOT_ACCEPTED), []);
 });
 
 test('a failed load says so, and the next call tries again', T, async () => {
@@ -872,7 +885,7 @@ test('a failed load says so, and the next call tries again', T, async () => {
     await h.flush();
     const failed = h.overlay();
     assert.match(failed, /Sites did not load \(HTTP 404\)\. <button type="button" class="detail-action" onclick="showStudyDetails\('NCT/);
-    assert.deepEqual(claims(failed).filter((c) => c !== 'Healthy Volunteers:</strong> No'), []);
+    assert.deepEqual(claims(failed).filter((c) => c !== NOT_ACCEPTED), []);
     h.served[path] = files[path];
     h.run(`showStudyDetails('${IDS[0]}')`);   // what Try again does
     await h.flush();
@@ -943,7 +956,7 @@ test('a file that did not load is fetched past the browser cache: once more afte
     t.run(`showBreakdown('${IDS[9]}', 'race')`);
     await t.flush();
     assert.equal(t.run('datasetReader.extras.state'), 'loaded');
-    assert.match(t.overlay('breakdown-overlay'), /<th>Original Label<\/th>/);
+    assert.match(t.overlay('breakdown-overlay'), /\u201cCaucasian\u201d/);
     // A failure the browser does not keep is not fetched again at once: the
     // connection, or a server error. Try again still goes past the cache.
     for (const [what, body] of [['a network failure', new TypeError('Failed to fetch')], ['a 503', { httpStatus: 503 }]]) {
@@ -1014,9 +1027,9 @@ test('Try again from the keyboard keeps focus, and the scroll position, inside t
 });
 
 test('a pop-up that fills in place does not play its entrance again', T, async () => {
-    // .study-details-modal and .breakdown-modal slide up as they open. A
-    // redraw puts new markup in the overlay, and the new box would slide up
-    // again from transparent: the whole pop-up blinked as its shard landed.
+    // A pop-up slides up as it opens. A redraw puts new markup in the
+    // overlay, and the new box would slide up again from transparent: the
+    // whole pop-up blinked as its shard landed.
     // The overlay carries is-redrawn while it redraws in place, and the
     // pop-up's own markup stays what the inline view draws.
     const h = harness({ files: split() });
@@ -1028,7 +1041,7 @@ test('a pop-up that fills in place does not play its entrance again', T, async (
     await h.release();
     assert.match(h.overlay(), /Harbor Clinic/);
     assert.equal(overlay.classList.contains('is-redrawn'), true, 'the filled pop-up played its entrance again');
-    assert.match(h.overlay(), /^\s*<div class="study-details-modal">/, "the redraw changed the pop-up's own markup");
+    assert.match(h.overlay(), /^\s*<div class="popup popup-wide">/, "the redraw changed the pop-up's own markup");
     h.run('closeStudyDetails()');
     h.run(`showStudyDetails('${IDS[0]}')`);
     assert.equal(overlay.classList.contains('is-redrawn'), false, 'a pop-up opened again lost its entrance');
@@ -1041,12 +1054,10 @@ test('a pop-up that fills in place does not play its entrance again', T, async (
     await b.release();
     assert.equal(b.el('breakdown-overlay').classList.contains('is-redrawn'), true);
     // styles.css stops the entrance of whatever an overlay holds while it redraws,
-    // with a selector more specific than the boxes' own (one class each).
+    // with a selector more specific than the box's own (one class).
     const rule = cssRules(css).find((r) => r.selectors.includes('.modal-overlay.is-redrawn > *'));
     assert.ok(rule && rule.decls.animation === 'none', 'styles.css does not stop the entrance of a redrawn pop-up');
-    for (const box of ['.study-details-modal', '.breakdown-modal']) {
-        assert.ok(cssRules(css).some((r) => r.selectors.includes(box) && /slideUp/.test(r.decls.animation || '')), `${box} no longer slides in; update this test`);
-    }
+    assert.ok(cssRules(css).some((r) => r.selectors.includes('.popup') && /slideUp/.test(r.decls.animation || '')), 'a pop-up no longer slides in; update this test');
 });
 
 test("the status row's Try again keeps focus in the row while the extras load, then hands it to the table", T, async () => {
@@ -1075,7 +1086,7 @@ test("the status row's Try again keeps focus in the row while the extras load, t
     assert.equal(h.status().shown, false);
     assert.equal(h.doc.activeElement, h.el('studies-table'), 'focus fell to the page with the hidden row');
     assert.match(html, /<p class="extras-status-line" tabindex="-1">/, 'the status line cannot take focus');
-    assert.match(html, /<table id="studies-table" class="studies-table" tabindex="-1">/, 'the table cannot take focus');
+    assert.match(html, /<table id="studies-table"[^>]* tabindex="-1">/, 'the table cannot take focus');
 });
 
 test('after a part of the extras fails, a later call fetches only what failed, never a part already on its way', T, async () => {
@@ -1120,7 +1131,7 @@ test('after a part of the extras fails, a later call fetches only what failed, n
     assert.equal(h.run('datasetReader.extras.map.size'), IDS.length, 'the parts kept from the first try were not merged');
     assert.equal(h.status().shown, false);
     h.run(`showBreakdown('${IDS[0]}', 'race')`);
-    assert.match(h.overlay('breakdown-overlay'), /<th>Original Label<\/th>/);
+    assert.match(h.overlay('breakdown-overlay'), /\u201cCaucasian\u201d/);
 });
 
 test("a part from an earlier run (a CDN mid-deploy) says try again, and Try again fetches it once more", T, async () => {
@@ -1381,31 +1392,32 @@ test('a phone on a split dataset never fetches the Studies-tab extras, and says 
     h.run('prepareStudiesTab()');
     await h.flush();
     const body = h.el('studies-table-body').innerHTML;
-    const pubs = [...body.matchAll(/<td class="col-publications">([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+    const pubs = [...body.matchAll(/<td [^>]*class="col-publications"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
     assert.equal(pubs.length, 15);
     for (const cell of pubs) {
         assert.equal(cell, '<span class="cell-na" title="Not included in the phone view">not included</span>', 'a phone publications cell does not say it is not included');
     }
     assert.doesNotMatch(body, /cell-pending|cell-failed|Category labels are loading|did not load/, 'a phone table waits on extras it never fetches');
-    const tips = [...body.matchAll(/<td class="text-center col-(?:race|ethnicity|sex|gender)">\s*<button class="demo-badge"[^>]*title="([^"]*)"/g)].map((m) => m[1]);
+    const tips = [...body.matchAll(/<td [^>]*class="text-center col-(?:race|ethnicity|sex|gender)"[^>]*>\s*<button class="demo-badge"[^>]*title="([^"]*)"/g)].map((m) => m[1]);
     assert.ok(tips.length >= 15, 'the table drew no demographic badges');
     for (const tip of tips) assert.equal(tip, 'Not included in the phone view: category labels. Click to view the breakdown.');
     assert.equal(h.status().hidden, true, 'the phone showed the extras status row');
     // The pop-ups that read the extras say so too, and fetch none of them.
     h.run(`showBreakdown('${IDS[0]}', 'race')`);
     await h.flush();
-    assert.match(h.overlay('breakdown-overlay'), /Not included in the phone view: original labels, match quality and quarantined labels\./);
-    assert.doesNotMatch(h.overlay('breakdown-overlay'), /Original Label|Caucasian/);
+    assert.ok(h.overlay('breakdown-overlay').includes(NO_LABELS_HERE('the phone view')));
+    assert.doesNotMatch(h.overlay('breakdown-overlay'), /Caucasian|<h4>Rows left out/);
     h.run(`showPublications('${IDS[0]}')`);
     await h.flush();
     assert.match(h.overlay('breakdown-overlay'), /<p class="detail-state is-na">Not included in the phone view<\/p>/);
     h.run(`showStudyDetails('${IDS[0]}')`);
     await h.flush();
     const modal = h.overlay();
-    assert.match(modal, /<h5>Publications<\/h5>\s*<p class="detail-state is-na">Not included in the phone view<\/p>/);
+    assert.deepEqual(leftOut(modal, 'the phone view'), ['publications']);
+    assert.equal(section(modal, 'Publications'), '', 'a section stands for publications the view leaves out');
     assert.match(modal, /Harbor Clinic/, 'the pop-up lost its detail shard');
-    // Healthy volunteers is a core field, and this record's is No.
-    assert.deepEqual(claims(modal).filter((c) => c !== 'Healthy Volunteers:</strong> No'), [], 'the phone pop-up states values it does not have');
+    // Healthy volunteers is a core field, and this record's is false.
+    assert.deepEqual(claims(modal).filter((c) => c !== NOT_ACCEPTED), [], 'the phone pop-up states values it does not have');
     // The status row's button has nothing to try again.
     h.run('studiesExtrasAction()');
     await h.flush();
@@ -1461,13 +1473,15 @@ test('the phone view says what its summary rows do not carry', T, async () => {
     assert.equal(h.status().hidden, true);
     const modal = h.overlay();
     assert.deepEqual(claims(modal), [], 'the phone pop-up states values its rows do not have');
-    assert.ok((modal.match(/<p class="detail-state is-na">Not included in the phone view<\/p>/g) || []).length >= 5, 'sections the rows lack do not say so');
-    assert.match(modal, new RegExp(`<h5>Publications \\(${row.reference_count}\\)</h5>`), 'the row\'s own reference count was dropped');
-    assert.match(modal, /<strong>Status:<\/strong> /, "the row's own status was dropped");
+    // Everything the rows lack is named once, at the foot, with the row's own reference count.
+    assert.deepEqual(leftOut(modal, 'the phone view'), ['eligibility details', 'the rest of the design', 'status details', 'sponsor details',
+        'outcome details', 'secondary outcomes', `publications (${row.reference_count})`, 'sites']);
+    assert.equal(modal.split('Not included in the phone view').length, 2, 'the pop-up says more than once that the phone view leaves something out');
+    assert.match(modal, /<dt>Status<\/dt><dd>/, "the row's own status was dropped");
     const breakdown = h.overlay('breakdown-overlay');
-    assert.match(breakdown, /Not included in the phone view: original labels, match quality and quarantined labels\./);
-    assert.doesNotMatch(breakdown, /Original Label|Not reported<\/td>/);
-    assert.match(h.el('studies-table-body').innerHTML, /pubs?<\/span>|<span class="text-muted">-<\/span>/, 'the table lost the rows\' reference counts');
+    assert.ok(breakdown.includes(NO_LABELS_HERE('the phone view')));
+    assert.doesNotMatch(breakdown, /\u201c|Not in the trial's table|<h4>Rows left out/);
+    assert.match(h.el('studies-table-body').innerHTML, /class="col-publications"[^>]*>(?:<span [^>]*>\d+<\/span>|None)<\/td>/, 'the table lost the rows\' reference counts');
     // A reported dimension's badge says its labels are left out (decision 7b, in 18a's words).
     assert.match(h.el('studies-table-body').innerHTML, /<button class="demo-badge"[^>]*title="Not included in the phone view: category labels\. Click to view the breakdown\."/);
 });
@@ -1506,7 +1520,7 @@ test('an archive with its own file of study records reads that file, named by hi
     const sidecars = (k) => k.paths().filter((p) => p.endsWith('.json.gz') && !p.includes('/demographics.part'));
     assert.deepEqual(sidecars(h), [`snapshots/${date}/archive_records.json.gz`], 'the archive file was not fetched once, from the archive');
     assert.ok(!h.paths().some((p) => p.includes('details.part')), 'an archive with its own file read the March files');
-    assert.match(h.overlay(), /<strong>Allocation:<\/strong> RANDOMIZED/);
+    assert.ok(h.overlay().includes(fact('Allocation', 'Randomized')));
     assert.match(h.overlay(), /Harbor Clinic/);
     assert.match(h.overlay('breakdown-overlay'), /Lakeside Hospital/);
     // Its stamps are the run it was projected from; a dataset with no commit
@@ -1541,12 +1555,12 @@ test('the 2026-02-22 archive reads the March files, labelled; every other archiv
     assert.match(modal, /from the 2026-03-05 extract, not from this archive's own run/);
     assert.match(modal, /Harbor Clinic/);
     assert.match(modal, /March design/);
-    assert.match(modal, /Not included in this archive/);
+    assert.deepEqual(leftOut(modal, 'this archive'), ['eligibility details', 'the rest of the design', 'status details', 'sponsor details', 'outcome details', 'publications (1)']);
     assert.deepEqual(claims(modal), []);
     // A study the March files lack.
     early.run(`showStudyDetails('${IDS[1]}')`);
     await early.flush();
-    assert.match(early.overlay(), /<h5>Study Sites<\/h5>\s*<p class="detail-state is-na">Not included in this archive<\/p>/);
+    assert.ok(leftOut(early.overlay(), 'this archive').includes('sites'));
     assert.doesNotMatch(early.overlay(), /2026-03-05 extract/);
 
     const later = harness({ files: { ...march, 'snapshots/2026-04-26/dashboard-summary.json': archiveSummary('2026-04-26') }, history: { dates: ['2026-04-26'] } });
@@ -1557,7 +1571,7 @@ test('the 2026-02-22 archive reads the March files, labelled; every other archiv
     await later.flush();
     assert.equal(sidecars(later).length, 0, 'an archive after 2026-03-05 read the March files');
     const text = later.overlay();
-    assert.match(text, /Not included in this archive/);
+    assert.ok(leftOut(text, 'this archive').includes('sites'));
     assert.deepEqual(claims(text), []);
     assert.equal(later.status().hidden, true);
 });
@@ -1575,13 +1589,6 @@ test('the 2026-02-22 pop-up waits on the March files only for the five fields th
         'data/details.part1.json.gz': { part: 1, data: { [IDS[0]]: { study_sites: RECORDS[0].study_sites, secondary_outcomes: RECORDS[0].secondary_outcomes, geo_identification_method: 'High (zip)', primary_outcome_description: 'March text', intervention_model_description: 'March design' } } },
         'data/details.part2.json.gz': { part: 2, data: {} }
     };
-    const line = (text, heading) => {
-        const at = text.indexOf(`<h5>${heading}`);
-        assert.ok(at >= 0, `the pop-up has no ${heading} section`);
-        const end = text.indexOf('<div class="detail-section">', at);
-        return (/<(?:p|div) class="detail-state[^"]*"[^>]*>[\s\S]*?<\/(?:p|div)>/.exec(text.slice(at, end < 0 ? undefined : end)) || [''])[0];
-    };
-    const notIncluded = '<p class="detail-state is-na">Not included in this archive</p>';
     // While the March files load.
     const h = harness({ files: { ...march, ...summary }, history: null });
     await h.run("loadData('2026-02-22')");
@@ -1589,10 +1596,10 @@ test('the 2026-02-22 pop-up waits on the March files only for the five fields th
     h.hold();
     h.run(`showStudyDetails('${IDS[0]}')`);
     const pending = h.overlay();
-    assert.equal(line(pending, 'Sponsor & Collaborators'), notIncluded, 'the sponsor section waits on files that do not carry it');
-    assert.equal(line(pending, 'Study Status'), notIncluded, 'the status section waits on files that do not carry it');
+    const never = ['status details', 'sponsor details'];
+    assert.deepEqual(leftOut(pending, 'this archive').filter((what) => never.includes(what)), never, 'a section waits on files that do not carry it');
     assert.doesNotMatch(pending, /Loading sponsor details|Loading status details/);
-    for (const what of ['secondary outcomes', 'sites', 'design details', 'outcome details']) {
+    for (const what of ['secondary outcomes', 'sites', 'the rest of the design', 'outcome details']) {
         assert.match(pending, new RegExp(`aria-label="Loading ${what}"`), `the ${what} the March files carry do not say they are loading`);
     }
     assert.deepEqual(claims(pending), []);
@@ -1601,7 +1608,7 @@ test('the 2026-02-22 pop-up waits on the March files only for the five fields th
     assert.match(loaded, /Harbor Clinic/);
     assert.match(loaded, /March design/);
     assert.match(loaded, /March text/);
-    assert.equal(line(loaded, 'Sponsor & Collaborators'), notIncluded);
+    assert.deepEqual(leftOut(loaded, 'this archive').filter((what) => never.includes(what)), never);
     // When they did not load: Try again only where they could fill something.
     const f = harness({ files: summary, history: null });
     await f.run("loadData('2026-02-22')");
@@ -1609,12 +1616,11 @@ test('the 2026-02-22 pop-up waits on the March files only for the five fields th
     await f.flush();
     const failed = f.overlay();
     assert.equal(f.run('datasetReader.extras.state'), 'failed');
-    assert.equal(line(failed, 'Sponsor & Collaborators'), notIncluded, 'the sponsor section offers a retry that cannot fill it');
-    assert.equal(line(failed, 'Study Status'), notIncluded, 'the status section offers a retry that cannot fill it');
+    assert.deepEqual(leftOut(failed, 'this archive').filter((what) => never.includes(what)), never, 'a section offers a retry that cannot fill it');
     assert.doesNotMatch(failed, /Sponsor details did not load|Status details did not load/);
     assert.match(failed, /Sites did not load \(HTTP 404\)\. <button[^>]*>Try again<\/button>/);
     assert.deepEqual([...failed.matchAll(/class="detail-action" onclick="showStudyDetails\('NCT\d+'\)" data-state="([^"]+)"/g)].map((m) => m[1]).sort(),
-        ['design details', 'outcome details', 'secondary outcomes', 'sites'], 'Try again is offered for fields the March files do not carry');
+        ['outcome details', 'secondary outcomes', 'sites', 'the rest of the design'], 'Try again is offered for fields the March files do not carry');
     assert.deepEqual(claims(failed), []);
     // The geography pop-up's sites are one of the five.
     f.run(`showGeographyBreakdown('${IDS[0]}')`);
@@ -1671,7 +1677,7 @@ test('a phone never reads the March files: the 2026-02-22 archive says what it d
     assert.deepEqual(phone.paths().filter((p) => p.includes('details.part')), [], 'a phone fetched the March files');
     assert.equal(phone.status().hidden, true);
     const modal = phone.overlay();
-    assert.match(modal, /<h5>Study Sites<\/h5>\s*<p class="detail-state is-na">Not included in this archive<\/p>/);
+    assert.ok(leftOut(modal, 'this archive').includes('sites'));
     assert.doesNotMatch(modal, /2026-03-05 extract/);
     assert.deepEqual(claims(modal), []);
     assert.match(phone.overlay('breakdown-overlay'), /Not included in this archive/);
@@ -1697,14 +1703,15 @@ test('a phone never reads the March files: the 2026-02-22 archive says what it d
     assert.match(own.overlay(), /Harbor Clinic/);
 });
 
-test("the table's geography cell and pip say what a row does not carry, never none", T, async () => {
+// A row's Geography cell, and whether it is a check, a dash or a word.
+const geo = (row) => (row.match(/<td [^>]*class="text-center col-geography"[^>]*>([\s\S]*?)<\/td>/) || [])[1].trim();
+const NO_PLACE = '<span class="demo-disabled" title="No study site or country listed"><span aria-hidden="true">–</span><span class="sr-only">Not reported</span></span>';
+
+test("the table's geography cell says what a row does not carry, never none", T, async () => {
     // Summary rows (phone, archives) carry neither study_sites nor countries:
-    // the Geography cell read "No geography data" and the Reported pips
-    // "Geography: not reported", counted out of 5. An archive with its own
-    // file flipped both once the file landed.
-    const geo = (body) => (body.match(/<td class="text-center col-geography">([\s\S]*?)<\/td>/) || [])[1].trim();
-    const reported = (body) => (body.match(/<td class="text-center col-reported">([\s\S]*?)<\/td>/) || [])[1];
-    const none = /No geography data|Geography: not reported/;
+    // the Geography cell read "No geography data". An archive with its own
+    // file flipped it once the file landed.
+    const none = new RegExp(NO_PLACE);
     // The phone view.
     const phone = harness({ mobile: true, summary: { extracted_at: STAMP, recentStudies: ARCHIVE_ROWS.slice(0, 1) } });
     await phone.run('loadData()');
@@ -1712,8 +1719,6 @@ test("the table's geography cell and pip say what a row does not carry, never no
     const row = phone.el('studies-table-body').innerHTML;
     assert.doesNotMatch(row, none);
     assert.equal(geo(row), '<span class="cell-na" title="Not included in the phone view">not included</span>');
-    assert.match(reported(row), /Geography: not included in the phone view/);
-    assert.match(reported(row), /<span class="pip pip-na" aria-hidden="true"><\/span><\/span><span class="pip-count">3 of 4<\/span>/, 'the count still treats geography as not reported');
     // An aggregate archive without a file of its own.
     const later = harness({ files: { 'snapshots/2026-04-26/dashboard-summary.json': archiveSummary('2026-04-26') }, history: { dates: ['2026-04-26'] } });
     await later.run("loadData('2026-04-26')");
@@ -1736,32 +1741,25 @@ test("the table's geography cell and pip say what a row does not carry, never no
     const pending = archive.el('studies-table-body').innerHTML;
     assert.doesNotMatch(pending, none);
     assert.match(geo(pending), /class="cell-pending" role="img" aria-label="Loading sites"/);
-    assert.match(reported(pending), /Geography: loading/);
     await archive.release();
     const loaded = archive.el('studies-table-body').innerHTML;
     assert.match(geo(loaded), /onclick="showGeographyBreakdown\('NCT/);
-    assert.match(reported(loaded), /Geography: reported/);
-    assert.match(reported(loaded), /<span class="pip-count">4 of 5<\/span>/);
-    // A split dataset's core carries the countries: the cell and pips as always.
+    // A split dataset's core carries the countries: the cell as always.
     const h = harness({ files: split() });
     await h.run('loadData()');
     h.hold();
     h.run('prepareStudiesTab()');
     const body = h.el('studies-table-body').innerHTML;
     assert.match(geo(body), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(reported(body), /Geography: reported/);
-    assert.match(reported(body), /4 of 5/);
     await h.release();
 });
 
 test("a summary row's lists_locations marks its geography as a full record's lists would, and no key changes nothing", T, async () => {
     // The engine adds lists_locations to each summary row (true or false,
     // worked out from the full record with studyHasGeography's rule). A row
-    // that has it is marked from it and counted out of 5; a row without it
-    // (every summary published before) keeps the outlined pip and "of 4".
-    const rowsOf = (body) => body.split('<tr>').slice(1);
-    const geo = (tr) => (tr.match(/<td class="text-center col-geography">([\s\S]*?)<\/td>/) || [])[1].trim();
-    const reported = (tr) => (tr.match(/<td class="text-center col-reported">([\s\S]*?)<\/td>/) || [])[1];
+    // that has it is marked from it; a row without it (every summary
+    // published before) says that it is not included.
+    const rowsOf = (body) => body.split('<tr role="row">').slice(1);
     const flagged = [
         { ...ARCHIVE_ROWS[0], lists_locations: true },
         { ...ARCHIVE_ROWS[1], lists_locations: false },
@@ -1772,27 +1770,20 @@ test("a summary row's lists_locations marks its geography as a full record's lis
     assert.equal(phone.run('datasetReader.mode'), 'summary');
     phone.run('prepareStudiesTab()');
     const [yes, no, absent] = rowsOf(phone.el('studies-table-body').innerHTML);
-    // true: reported, a filled pip, 4 of 5; the cell is the check mark.
-    assert.match(reported(yes), /Geography: reported/);
-    assert.match(reported(yes), /<span class="pip pip-on" aria-hidden="true"><\/span><\/span><span class="pip-count">4 of 5<\/span>/);
-    assert.match(geo(yes), /class="demo-badge"/);
+    // true: the check, named for a screen reader.
+    assert.match(geo(yes), /class="demo-badge"[^>]* aria-label="Geography reported\. See the details\."/);
     assert.match(geo(yes), new RegExp(`onclick="showGeographyBreakdown\\('${flagged[0].nct_id}'\\)"`));
     assert.match(geo(yes), /title="Lists at least one study site or country\. Click to view details\."/);
     assert.doesNotMatch(geo(yes), /0 sites|0 countr/);
-    // false: not reported, a hollow pip, 3 of 5; the cell is a full record's cross.
-    assert.match(reported(no), /Geography: not reported/);
-    assert.match(reported(no), /<span class="pip pip-off" aria-hidden="true"><\/span><\/span><span class="pip-count">3 of 5<\/span>/);
-    assert.equal(geo(no), '<span class="demo-disabled" title="No geography data">✗</span>');
-    // No key: as before, outlined, out of 4, and never "No geography data".
-    assert.match(reported(absent), /Geography: not included in the phone view/);
-    assert.match(reported(absent), /<span class="pip pip-na" aria-hidden="true"><\/span><\/span><span class="pip-count">3 of 4<\/span>/);
+    // false: a full record's dash.
+    assert.equal(geo(no), NO_PLACE);
+    // No key: the words, never the dash.
     assert.equal(geo(absent), '<span class="cell-na" title="Not included in the phone view">not included</span>');
-    assert.doesNotMatch(absent, /No geography data|Geography: not reported/);
     // The check's pop-up says the list is not in the phone view; it names no sites.
     phone.run(`showGeographyBreakdown('${flagged[0].nct_id}')`);
     await phone.flush();
     assert.match(phone.overlay('breakdown-overlay'), /<p class="detail-state is-na">Not included in the phone view<\/p>/);
-    assert.doesNotMatch(phone.overlay('breakdown-overlay'), /Location data not available/);
+    assert.doesNotMatch(phone.overlay('breakdown-overlay'), /No site or country is listed/);
     assert.equal(phone.requests.length, 0, 'the phone view fetched files');
 
     // An archive with a file of its own: the flag answers while the file
@@ -1812,16 +1803,14 @@ test("a summary row's lists_locations marks its geography as a full record's lis
     archive.hold();
     archive.run('prepareStudiesTab()');
     const pending = rowsOf(archive.el('studies-table-body').innerHTML);
-    assert.match(reported(pending[0]), /Geography: reported.*4 of 5/s);
-    assert.match(reported(pending[1]), /Geography: not reported.*3 of 5/s);
+    assert.match(geo(pending[0]), /class="demo-badge"/);
+    assert.equal(geo(pending[1]), NO_PLACE);
     assert.match(geo(pending[2]), /class="cell-pending" role="img" aria-label="Loading sites"/);
-    assert.match(reported(pending[2]), /Geography: loading.*3 of 4/s);
     await archive.release();
     const loaded = rowsOf(archive.el('studies-table-body').innerHTML);
     assert.match(geo(loaded[0]), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(geo(loaded[1]), /title="No geography data"/);
+    assert.equal(geo(loaded[1]), NO_PLACE);
     assert.match(geo(loaded[2]), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(reported(loaded[2]), /Geography: reported.*4 of 5/s);
 
     // Full records: unchanged, whatever a stray key says.
     const h = harness({ files: split() });
@@ -1830,17 +1819,23 @@ test("a summary row's lists_locations marks its geography as a full record's lis
     h.run('prepareStudiesTab()');
     const full = rowsOf(h.el('studies-table-body').innerHTML)[0];
     assert.match(geo(full), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(reported(full), /Geography: reported.*4 of 5/s);
     await h.release();
     assert.equal(h.run(`studyHasGeography({ countries: [], study_sites: [], lists_locations: true })`), false);
     assert.equal(h.run(`studyHasGeography({ countries: [{ country: 'Canada' }], lists_locations: false })`), true);
 });
 
 
-// The pop-up's Population line, or null when it shows none.
-const population = (text) => (text.match(/<strong>Population:<\/strong> ([^<]*)</) || [])[1] ?? null;
+// The population, on the small line under the ages (or in their place, where
+// a row has none): getStudyPediatricStatus's answer from the site's words for
+// it, or null when the pop-up shows none.
+const POPULATION = { 'Adults only': 'Adult Only', 'Children only': 'Pediatric Only', 'Children and adults': 'Pediatric Included' };
+const population = (text) => {
+    const [, value, small] = /<dt>Ages<\/dt><dd>([^<]*)(?:<small>([^<]*)<\/small>)?/.exec(text) || [];
+    assert.ok(small === undefined || small in POPULATION, `the pop-up names a population the site has no words for: ${small}`);
+    return POPULATION[small ?? value] || null;
+};
 
-test('the Population line shows only when the record carries it or the row\'s ages make it certain', T, async () => {
+test('the population shows only when the record carries it or the row\'s ages make it certain', T, async () => {
     // getStudyPediatricStatus reads pediatric_status, then std_ages, and only
     // then guesses from min_age and max_age: a row with no age limits ('N/A')
     // would read "Not Specified", although its record says "Pediatric
@@ -1860,7 +1855,7 @@ test('the Population line shows only when the record carries it or the row\'s ag
     for (const row of rows) {
         phone.run(`showStudyDetails('${row.nct_id}')`);
         assert.equal(population(phone.overlay()), expected(row), `the phone pop-up of ${row.nct_id} (ages ${row.min_age} to ${row.max_age})`);
-        assert.match(phone.overlay(), /<h5>Enrollment &amp; Eligibility<\/h5>[\s\S]*?<p class="detail-state is-na">Not included in the phone view<\/p>|<h5>Enrollment & Eligibility<\/h5>[\s\S]*?<p class="detail-state is-na">Not included in the phone view<\/p>/);
+        assert.ok(leftOut(phone.overlay(), 'the phone view').includes('eligibility details'));
     }
     // An aggregate archive without a file of its own.
     const later = harness({ files: { 'snapshots/2026-04-26/dashboard-summary.json': archiveSummary('2026-04-26', { recentStudies: rows }) }, history: { dates: ['2026-04-26'] } });
@@ -1903,7 +1898,7 @@ test('the Population line shows only when the record carries it or the row\'s ag
     await h.release();
 });
 
-// The phone pop-up of each row, one summary at a time: its Population line, or null.
+// The phone pop-up of each row, one summary at a time: its population, or null.
 async function phonePopulations(rows) {
     const phone = harness({ mobile: true, summary: { extracted_at: STAMP, recentStudies: rows } });
     await phone.run('loadData()');
@@ -2004,8 +1999,7 @@ test('a full record shows its own population, whatever its ages would derive', T
     h.run(`showStudyDetails('${IDS[0]}')`);
     await h.flush();
     assert.equal(population(h.overlay()), 'Pediatric Included');
-    // And a record with no population fields at all still reads as it always
-    // has, through getStudyPediatricStatus's guess.
+    // And a record with no population fields and no age limits names none.
     const bare = { ...RECORDS[1], min_age: 'N/A', max_age: 'N/A' };
     delete bare.pediatric_status;
     delete bare.std_ages;
@@ -2013,7 +2007,8 @@ test('a full record shows its own population, whatever its ages would derive', T
     await plain.run('loadData()');
     plain.run(`showStudyDetails('${IDS[1]}')`);
     await plain.flush();
-    assert.equal(population(plain.overlay()), 'Not Specified');
+    assert.equal(population(plain.overlay()), null);
+    assert.ok(plain.overlay().includes(fact('Ages', 'No limits stated')));
 });
 
 // ── What a view shows for fields that are not here ──
@@ -2051,27 +2046,27 @@ test('no pending, failed, missing or not-included view states a value the record
     for (const [label, text] of Object.entries(seen)) {
         // A pending or failed pop-up still shows the record's own core value
         // of healthy_volunteers, which here is false.
-        const found = claims(text).filter((c) => !(c === 'Healthy Volunteers:</strong> No' && /pop-up/.test(label)));
+        const found = claims(text).filter((c) => !(c === NOT_ACCEPTED && /pop-up/.test(label)));
         assert.deepEqual(found, [], `${label} states values it does not have`);
         if (/table/.test(label)) {
-            assert.doesNotMatch(text, /<td class="col-publications"><span class="text-muted">-<\/span><\/td>/, `${label}: a publications cell that is not here reads as none`);
+            assert.doesNotMatch(text, /class="col-publications"[^>]*>None</, `${label}: a publications cell that is not here reads as none`);
         }
     }
-    assert.match(seen['pending breakdown'], /<th>NIH\/OMB Category<\/th><th>Count<\/th><th>Percent<\/th>/);
+    assert.match(seen['pending breakdown'], /<span class="demo-label">White<\/span>/);
     assert.match(seen['pending breakdown'], /Loading category labels/);
-    assert.doesNotMatch(seen['pending breakdown'], /Original Label|Not reported<\/td>|Quarantined/);
+    for (const view of ['pending', 'failed']) assert.doesNotMatch(seen[`${view} breakdown`], /\u201c|Not in the trial's table|<h4>Rows left out/);
     assert.match(seen['failed breakdown'], /Category labels did not load \(HTTP 404\)\. <button[^>]*onclick="showBreakdown\('NCT\d+', 'race'\)"[^>]*>Try again/);
     assert.match(seen['failed sites'], /Sites did not load \(HTTP 404\)/);
     assert.match(seen['missing sites'], /This study's sites are missing from the published files\./);
     assert.match(seen['failed table'], /class="cell-failed" title="Publications did not load \(HTTP 404\)\.">did not load<\/span>/);
-    // Once the labels land, the breakdown redraws in full, quarantine and all.
+    // Once the labels land, the breakdown redraws in full, the rows left out and all.
     await pending.release();
     pending.run(`showBreakdown('${IDS[0]}', 'race')`);
     await pending.flush();
     const full = pending.overlay('breakdown-overlay');
-    assert.match(full, /<th>Original Label<\/th>/);
-    assert.match(full, /Quarantined Labels/);
-    assert.match(full, /Oral contraceptive/);
+    assert.match(full, /\u201cCaucasian\u201d/);
+    assert.match(full, /<h4>Rows left out of these counts<\/h4>/);
+    assert.match(full, /<dt>\u201cOral contraceptive\u201d<\/dt><dd>3<\/dd>/);
 });
 
 test('the breakdown counts use the record\'s own totals and the denominators of the full breakdown', T, async () => {
@@ -2081,11 +2076,18 @@ test('the breakdown counts use the record\'s own totals and the denominators of 
     h.run(`showBreakdown('${IDS[0]}', 'race')`);
     const counts = h.overlay('breakdown-overlay');
     // White 100 and Asian 20 of 120: the same shares the full breakdown shows.
-    assert.match(counts, /<td>Asian<\/td>\s*<td>20<\/td>\s*<td style="--percent: 16\.7">16\.7%<\/td>/);
-    assert.match(counts, /<td>White<\/td>\s*<td>100<\/td>\s*<td style="--percent: 83\.3">83\.3%<\/td>/);
+    const row = (name, share, count) => new RegExp(`<span class="demo-label">${name}</span>.*?<span class="demo-pct">${share}</span><span class="demo-n">${count}<`);
+    assert.match(counts, row('Asian', '16\\.7%', 20));
+    assert.match(counts, row('White', '83\\.3%', 100));
+    assert.match(counts, /Shares are of the 120 participants counted in these rows\./);
     h.run(`showBreakdown('${IDS[0]}', 'ethnicity')`);
-    assert.match(h.overlay('breakdown-overlay'), /<td>Not Hispanic Latino<\/td>\s*<td>108<\/td>\s*<td style="--percent: 90\.0">90\.0%<\/td>/);
+    assert.match(h.overlay('breakdown-overlay'), row('Not Hispanic or Latino', '90\\.0%', 108));
     await h.release();
+    h.run(`showBreakdown('${IDS[0]}', 'race')`);
+    await h.flush();
+    const full = h.overlay('breakdown-overlay');
+    assert.match(full, row('Asian', '16\\.7%', 20));
+    assert.match(full, row('White', '83\\.3%', 100));
 });
 
 test('the publications pop-up waits for the references, then lists them', T, async () => {
@@ -2104,10 +2106,10 @@ test('the funding source waits for the collaborators', T, async () => {
     await h.run('loadData()');
     h.hold();
     h.run(`showStudyDetails('${IDS[0]}')`);
-    assert.doesNotMatch(h.overlay(), /Funding Source/, 'an OTHER lead with an NIH collaborator would read as Other');
+    assert.doesNotMatch(h.overlay(), /Funding source/, 'an OTHER lead with an NIH collaborator would read as Other');
     assert.match(h.overlay(), /Loading sponsor details/);
     await h.release();
-    assert.match(h.overlay(), /Funding Source:<\/strong> <span class="badge">NIH<\/span>/);
+    assert.ok(h.overlay().includes(fact('Funding source', 'NIH')));
 });
 
 test('without DecompressionStream the shards and extras load through pako', T, async () => {

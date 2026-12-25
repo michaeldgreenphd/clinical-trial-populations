@@ -4,9 +4,9 @@
  * It keeps the latest data plus three complete snapshots about two weeks
  * apart; older months are summary-only archives. The archive toast and the
  * FAQ said filters and the study table need "bi-weekly" data, which reads as
- * a schedule the site does not keep. They now say "the latest data and the
- * complete snapshots", the phrase the archive filter line
- * (ARCHIVE_FILTERS_NOTE) already uses.
+ * a schedule the site does not keep. The toast now says "the latest data and
+ * the complete snapshots", the phrase the archive filter line
+ * (ARCHIVE_FILTERS_NOTE) already uses, and the FAQ has a row for each kind.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,13 +40,13 @@ test('no served page or script says bi-weekly', () => {
     }
 });
 
-test('the archive toast and the FAQ name the latest data and the complete snapshots', () => {
+test('the archive toast and the FAQ say which dates have filters and the full study table', () => {
     const app = readFileSync(join(root, 'app.js'), 'utf8');
     const html = readFileSync(join(root, 'index.html'), 'utf8');
     const phrase = 'the latest data and the complete snapshots';
     assert.match(app, new RegExp(`const ARCHIVE_FILTERS_NOTE = '[^']*${phrase}`));
     assert.ok(app.includes(`Filters and the full study table are available on ${phrase}.`),
         'archive toast lost its wording');
-    assert.ok(html.includes(`full study-level table are available only on ${phrase}.`),
-        'FAQ retention note lost its wording');
+    assert.match(html, /<dt>Last five to six weeks<\/dt><dd>The latest data and three earlier extractions, about two weeks apart\. All filters and the full study table work\.<\/dd>/);
+    assert.match(html, /<dt>Older months<\/dt><dd>One snapshot a month, with its charts but without filters or the full study table\./);
 });

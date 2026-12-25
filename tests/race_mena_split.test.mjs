@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { chartColorSource } from './chart_colors.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -47,11 +48,10 @@ function raceDistribution({ summary = null, studies = [], apart = false }) {
     });
     const context = vm.createContext({
         escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;'),
-        DEMO_INK: { absent: '#8A968F' }, DEMO_COLORS: { race: { white: '#0F7A4F' } },
         charts: {}, dashboardSummary: summary, captured: null,
         document: { getElementById: element },
     });
-    vm.runInContext(lineAt('const DONUT_ABSENT_LABELS =') + blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n')
+    vm.runInContext(chartColorSource(app) + lineAt('const DONUT_ABSENT_LABELS =') + blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n')
         + blockAt('// ── Middle Eastern or North African apart from White', '// (end of the Middle Eastern or North African block)') + '\n'
         + fnAt('function demoScale(maxPct)') + fnAt('function demoRowsHtml(rows, opts = {})')
         + 'function demoRowsFromTotals(totals, colors) { captured = totals; return ('

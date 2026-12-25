@@ -144,3 +144,14 @@ test('With other sponsors counts and shows the whole file whatever the filters s
         assert.match(h.text('industry-meta'), new RegExp(` of ${count} industry-sponsored trials match the current choices`));
     }
 });
+
+test('a chip names the FDA choice in the words of its menu, and a link with an unknown value draws no chip', async () => {
+    const h = await harness();
+    h.choose('fda-status', 'unapproved');
+    assert.deepEqual(h.chips(), ['FDA-regulated product: Device not yet approved']);
+    h.removeChip('FDA-regulated product: Device not yet approved');
+    assert.equal(h.el('fda-status').value, 'all');
+    // applyShareParams puts the link's words into the menu, which then has nothing selected
+    h.choose('fda-status', 'approved');
+    assert.deepEqual(h.chips(), []);
+});

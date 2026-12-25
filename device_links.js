@@ -1,12 +1,14 @@
 /*
- * AI Devices tab, "Study links and evidence" pane.
+ * AI Devices tab, "Study links" pane: which FDA submissions share an ID number with a
+ * registered study, and what the search found for all the others.
  *
  * Reads the device-linkage family the engine writes by hand into data/devices/
  * (civicsample-engine devices/README.md and scripts/export_device_links_site.py, site schema 1):
- * run.json, summary.json, submissions.json and families.json when the pane opens;
- * evidence.json and documents.json when a row is first opened; evidence_set_aside.json only
- * when a reader asks for it. It presents; it computes no aggregate. Every count shown comes
- * from summary.json, or is a tally the engine wrote on the row being shown.
+ * run.json, summary.json, submissions.json and families.json when the pane opens, then
+ * evidence.json, for the studies it names; documents.json when a row is first opened;
+ * evidence_set_aside.json only when a reader asks for it. It presents; it computes no
+ * aggregate. Every count shown comes from summary.json, or is a tally the engine wrote on the
+ * row being shown.
  *
  * What a row is. FDA's list has rows; rows share submission numbers; submissions are grouped
  * into candidate families by rule. A link between a submission (or a family) and a registered
@@ -19,8 +21,11 @@
  * human_review value or any count; it takes effect only when a person adds the row to that
  * file and the engine build is rerun.
  *
- * Loaded by index.html before app.js; app.js calls DeviceLinks.open(el, deps) when the AI
- * Devices tab's switch selects this pane, and DeviceLinks.loadHead for the tab's unit cards.
+ * Loaded by index.html after device_list.js, whose way of writing a device's name and the
+ * address of its FDA record this pane shares, and before app.js, which calls
+ * DeviceLinks.open(el, deps) when the AI Devices tab's switch selects this pane, and
+ * DeviceLinks.loadHead for the numbers of submissions and product families that the Device
+ * list pane names.
  */
 (function (root) {
     'use strict';
@@ -28,54 +33,60 @@
     const SCHEMA_VERSION = 1;
     const BASE = 'data/devices/';
     const PAGE = 25;
+    const FEW = 4;          // linked submissions a phone shows before "Show all"
     const STORAGE_KEY = 'civicsample.deviceReviewDrafts';
     const REVIEW_FILE = 'devices/reviews.csv';
     // The column order of devices/reviews.csv in the engine (devices/links.py REVIEW_COLUMNS).
     const REVIEW_COLUMNS = ['link_id', 'human_review', 'reviewed_relationship', 'reviewed_on', 'note'];
     const EXPORT_SENTENCE = 'Decisions made here take effect only when these rows are added to devices/reviews.csv in the engine repository and the build is rerun.';
-    const SET_ASIDE_LABEL = 'Set aside by rule (name returns 50 or more registry records, or the number is in no returned field)';
-    const FAMILY_MARK = 'family-level candidate — not specific to this submission';
+    const FAMILY_MARK = 'Possible match for the product family, not for this submission alone';
 
-    // The seven coverage states. A state this view has no label for is refused by dataProblem
-    // rather than shown under a guessed one.
+    // The seven coverage states: one name for each, wherever a state is shown, and what it means.
+    // The meanings follow the engine's definitions (civicsample-engine devices/coverage.py). A
+    // state this view has no name for is refused by dataProblem rather than shown under a
+    // guessed one.
     const COVERAGE_LABELS = {
+        verified_link: 'Shares an ID number',
+        no_candidate_in_completed_scope: 'Nothing found',
+        search_incomplete_or_blocked: 'Search not finished',
+        candidate_awaiting_review: 'Possible match, not checked',
         not_searched: 'Not searched',
-        search_incomplete_or_blocked: 'Search incomplete or blocked',
-        document_unavailable: 'Document unavailable',
-        available_document_insufficient: 'Available document insufficient for the question',
-        candidate_awaiting_review: 'Candidate link awaiting review',
-        no_candidate_in_completed_scope: 'No candidate found in the completed search scope',
-        verified_link: 'Verified link: identifier cited (what the citation means is not reviewed)',
+        available_document_insufficient: 'Source can’t answer',
+        document_unavailable: 'No document found',
     };
-    const NEGATIVE_FINDING = 'no_candidate_in_completed_scope';
     const COVERAGE_MEANING = {
-        not_searched: 'No search was run. Nothing is known either way.',
-        search_incomplete_or_blocked: 'A search started and did not finish, or a source did not answer. Nothing is known either way.',
-        document_unavailable: 'No document of the submission could be retrieved, so its text was not searched.',
-        available_document_insufficient: 'A document is held and cannot answer the question: for example a scan with no text layer, or a type of document that describes no study.',
-        candidate_awaiting_review: 'At least one candidate record exists and none has the automated status identifier_confirmed. A candidate is not a link.',
-        no_candidate_in_completed_scope: 'Every search that can produce a link finished and found nothing. The finding is limited to the sources that were searched.',
-        verified_link: 'An automated check found a shared identifier in a retrieved source. It shows that a citation exists, not what the citation means.',
+        verified_link: 'FDA’s document cites the study, or the study’s record cites the submission.',
+        no_candidate_in_completed_scope: 'Every search that can find a link finished. This covers only the sources searched.',
+        search_incomplete_or_blocked: 'Some pages of FDA’s document could not be read, or a registry search was cut short.',
+        candidate_awaiting_review: 'A registered study may be about the device, usually because it names it. No person has decided.',
+        not_searched: 'One of the searches could not be run, for example because the device’s name is too general.',
+        available_document_insufficient: 'FDA’s document is of a kind that describes no study, such as a clearance letter.',
+        document_unavailable: 'FDA’s site had no document at the addresses we tried, so there was no text to search.',
     };
-    const PATHWAY_LABELS = { '510k': '510(k)', de_novo: 'De Novo', pma: 'PMA', pma_supplement: 'PMA supplement', unknown: 'Unknown' };
-    const KIND_SHORT = {
-        submission_identifier: 'Identifier', family_name_and_organisation: 'Name + organisation', family_name_only: 'Name only',
-        parent_submission: 'Parent submission', set_aside_by_rule: 'Set aside', other: 'Other',
+    const LINKED = 'verified_link';
+    const NEGATIVE_FINDING = 'no_candidate_in_completed_scope';
+    // The states that are no answer: different ways of not knowing, never counted as "no study".
+    const NO_ANSWER = Object.keys(COVERAGE_LABELS).filter(s => s !== LINKED && s !== NEGATIVE_FINDING);
+    const PATHWAY_LABELS = { '510k': '510(k)', de_novo: 'De Novo', pma: 'PMA', pma_supplement: 'PMA supplement', unknown: 'Not known' };
+    // The kinds of evidence record, as they follow a number.
+    const KIND_WORDS = {
+        submission_identifier: 'by ID number', family_name_and_organisation: 'by name and organization', family_name_only: 'by name only',
+        parent_submission: 'in the original approval', set_aside_by_rule: 'set aside by rule', other: 'of another kind',
     };
     const METHOD_LABELS = {
-        nct_id_in_submission_document: 'NCT number found in a document of this submission',
-        submission_number_in_registry_record: 'Submission number found in a registry record',
-        documentary_statement: 'Documentary statement entered by a person',
-        nct_id_in_parent_submission_document: 'NCT number found in a document of the original submission, not of this supplement',
-        device_name_and_organisation_match: 'Device name in a study title or intervention, and the sponsor agrees with the manufacturer',
-        device_name_match: 'Device name in a study title or intervention; no sponsor agrees',
+        nct_id_in_submission_document: 'The study’s number is in a document of this submission',
+        submission_number_in_registry_record: 'The submission’s number is in the study’s record',
+        documentary_statement: 'A person entered a statement from a document',
+        nct_id_in_parent_submission_document: 'The study’s number is in a document of the original submission, not of this supplement',
+        device_name_and_organisation_match: 'The device’s name is in the study’s title or intervention, and the sponsor agrees with the manufacturer',
+        device_name_match: 'The device’s name is in the study’s title or intervention, and no sponsor agrees',
     };
     const RELATIONSHIP_LABELS = {
-        study_cited_in_submission_document: 'Study cited in a document of the submission',
-        submission_cited_in_registry_record: 'Submission cited in the registry record',
-        study_cited_in_parent_submission_document: 'Study cited in a document of the original submission',
-        name_and_organisation_candidate: 'Candidate: device name and organisation',
-        name_only_candidate: 'Candidate: device name only',
+        study_cited_in_submission_document: 'A document of the submission cites the study',
+        submission_cited_in_registry_record: 'The study’s record cites the submission',
+        study_cited_in_parent_submission_document: 'A document of the original submission cites the study',
+        name_and_organisation_candidate: 'Possible match: device name and organization',
+        name_only_candidate: 'Possible match: device name only',
         explicitly_cited_supporting_study: 'Explicitly cited supporting study',
         related_validation_study: 'Related validation study',
         documented_postmarket_study: 'Documented post-market study',
@@ -83,23 +94,23 @@
         citation_not_about_this_device: 'Citation is not about this device',
         not_related: 'Not related',
     };
-    // The automated status, named as the data names it, with what the check covers.
+    // The automated status, with what the check covers.
     const VALIDATION_LABELS = {
-        identifier_confirmed: 'Identifier confirmed (automated check: the citation exists and the identifier resolves)',
-        quote_confirmed_in_source: 'Quote confirmed in source (automated check: the quote stands at the stated place)',
-        identifier_not_resolved: 'Identifier not resolved (the registry does not hold the cited id)',
+        identifier_confirmed: 'ID number confirmed: the citation exists, and the number belongs to a real record',
+        quote_confirmed_in_source: 'Quote confirmed: it stands at the stated place',
+        identifier_not_resolved: 'ID number not found: the registry holds no study with it',
         rejected_by_rule: 'Rejected by rule',
-        not_validated: 'Not validated',
+        not_validated: 'Not confirmed',
     };
-    const REVIEW_LABELS = { unreviewed: 'Unreviewed', accepted: 'Accepted', rejected: 'Rejected', unresolved: 'Unresolved' };
-    const CONFIDENCE_LABELS = { identifier: 'Identifier', documentary: 'Documentary', moderate: 'Moderate', low: 'Low' };
+    const REVIEW_LABELS = { unreviewed: 'Not reviewed', accepted: 'Accepted', rejected: 'Rejected', unresolved: 'Unresolved' };
+    const CONFIDENCE_LABELS = { identifier: 'ID number', documentary: 'Statement in a document', moderate: 'Moderate', low: 'Low' };
     const TIMING_LABELS = {
-        primary_completion_on_or_before_decision: 'Primary completion on or before the FDA decision date',
-        started_on_or_before_decision_not_complete: 'Started on or before the FDA decision date; primary completion later or not recorded',
-        started_within_365_days_after_decision: 'Started within 365 days after the FDA decision date',
-        started_more_than_365_days_after_decision: 'Started more than 365 days after the FDA decision date',
-        indeterminate_at_recorded_precision: 'Cannot be placed: a date is recorded to the month only',
-        start_date_absent: 'Study start date not recorded',
+        primary_completion_on_or_before_decision: 'primary completion on or before the FDA decision date',
+        started_on_or_before_decision_not_complete: 'started on or before the FDA decision date; primary completion later or not recorded',
+        started_within_365_days_after_decision: 'started within 365 days after the FDA decision date',
+        started_more_than_365_days_after_decision: 'started more than 365 days after the FDA decision date',
+        indeterminate_at_recorded_precision: 'cannot be placed, because a date is recorded to the month only',
+        start_date_absent: 'study start date not recorded',
         decision_date_absent: 'FDA decision date not available',
     };
     const DOCUMENT_LABELS = {
@@ -107,38 +118,48 @@
         de_novo_decision_summary: 'De Novo decision summary', pma_ssed: 'Summary of safety and effectiveness (PMA)',
         '510k_statement': '510(k) statement', '510k_clearance_letter': '510(k) clearance letter',
         de_novo_granting_letter: 'De Novo granting letter', pma_approval_order: 'PMA approval order',
-        pma_labeling: 'PMA labeling', other: 'Other', unclassified_no_text: 'Unclassified (no text layer)',
+        pma_labeling: 'PMA labeling', other: 'Other document', unclassified_no_text: 'Document of unknown type (no text layer)',
     };
-    const TEXT_LABELS = { text: 'Text read', partial: 'Partly read', image_only: 'Scan with no text layer; not read',
+    const TEXT_LABELS = { text: 'Text read', partial: 'Partly read', image_only: 'Scan with no text layer, not read',
                           failed: 'Could not be read', not_extracted: 'Not read' };
+    // The part of a study's record that holds the submission's number, by the end of the field's path.
+    const FIELD_WORDS = {
+        'interventions[].name': 'intervention name', 'interventions[].description': 'intervention description',
+        'armGroups[].interventionNames[]': 'study arm', 'seeAlsoLinks[].url': 'web link',
+        'descriptionModule.detailedDescription': 'detailed description', 'descriptionModule.briefSummary': 'brief summary',
+        'identificationModule.briefTitle': 'title', 'identificationModule.officialTitle': 'title',
+    };
     const DUPLICATE_LABELS = {
         identical: 'the rows are identical in every column',
         alias_only: 'the rows differ only in a spelling of the company or device',
         substantive_conflict: 'the rows disagree on something other than a spelling',
     };
     const GROUPING_LABELS = {
-        organisation_and_whole_core_name_equal: 'same organisation and the same whole core name',
-        generic_name_not_grouped: 'not grouped with any other submission: the listed name is made only of device-type words',
-        curated: 'listed in the engine\'s curated families file',
+        organisation_and_whole_core_name_equal: 'same organization and same core name',
+        generic_name_not_grouped: 'not grouped with any other submission, because the listed name is only a type of device',
+        curated: 'listed in the engine’s curated families file',
     };
     // The metrics of summary.json this view reads by id. dataProblem requires each.
     const METRICS = ['families_curated', 'evidence_records_human_reviewed', 'evidence_records_identifier_confirmed',
-        'evidence_records_name_and_organisation', 'evidence_records_name_only', 'evidence_records_rejected_by_rule',
+        'evidence_records_identifier_not_resolved', 'evidence_records_name_and_organisation', 'evidence_records_name_only', 'evidence_records_rejected_by_rule',
         'demographic_extractions_with_any_value', 'demographic_extractions_malformed'];
     const DENOMINATORS = ['source_rows', 'submissions', 'families', 'evidence_records', 'demographic_extractions'];
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const num = n => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
-    const label = (map, v) => (v == null ? '—' : map[v] || String(v).replace(/_/g, ' '));
-    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const num = n => (typeof n === 'number' ? n.toLocaleString('en-US') : 'not recorded');
+    // Ends a sentence that may already end in the full stop of an abbreviation ("Abbott, Inc.").
+    const stop = text => (/[.!?]$/.test(text) ? text : text + '.');
+    const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+    const label = (map, v) => (v == null ? 'not recorded' : map[v] || String(v).replace(/_/g, ' '));
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     // A date as recorded: a day, a month (the registry records some dates to the month) or the
     // day of a timestamp. Anything else is shown as written; an absent date is said to be absent.
     function fmtDate(iso) {
         if (iso == null || iso === '') return 'not recorded';
         const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(String(iso));
         if (!m || !MONTHS[+m[2] - 1]) return String(iso);
-        return (m[3] ? +m[3] + ' ' : '') + MONTHS[+m[2] - 1] + ' ' + m[1];
+        return (m[3] ? +m[3] + ' ' : '') + MONTHS[+m[2] - 1].slice(0, 3) + ' ' + m[1];
     }
     const attr = v => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const metric = (summary, id) => {
@@ -212,6 +233,8 @@
         if (!overall || typeof overall !== 'object') return 'summary.json lacks the coverage table';
         const stray = Object.keys(overall).find(s => !v.coverage_states.includes(s) || typeof overall[s] !== 'number');
         if (stray) return `summary.json counts a coverage state this view does not know (${stray})`;
+        const byMethod = summary.tables.evidence_records_by_method_and_validation;
+        if (!byMethod || typeof byMethod !== 'object') return 'summary.json lacks the table of evidence records by method';
 
         const p = parts || {};
         const sameBuild = (file, name) => (!file || file.schema_version !== SCHEMA_VERSION || file.run_id !== run.run_id ? `${name} belongs to a different build` : null);
@@ -386,196 +409,230 @@
         return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
     }
 
-    // ---------------------------------------------------------------- the three counting units
-
-    // The stat cards for the three units, side by side, each with the engine's definition.
-    // Used by this pane and by the Device list pane's header (app.js).
-    function unitCardsHTML(run, summary) {
-        const curated = metric(summary, 'families_curated').numerator;
-        const familyLabel = curated === 0
-            ? 'Candidate product families: grouped by rule, none curated'
-            : `Product families: ${num(curated)} curated, the rest candidates grouped by rule`;
-        const card = (title, n, definition) => `
-            <div class="stat-card dl-unit">
-                <h3>${esc(title)}</h3>
-                <p class="stat-value">${num(n)}</p>
-                <p class="stat-sub">${esc(definition)}</p>
-            </div>`;
-        return card('Rows on FDA\'s list', denominator(summary, 'source_rows'), run.counting_units.source_row) +
-            card('Distinct submissions', denominator(summary, 'submissions'), run.counting_units.submission) +
-            card(familyLabel, denominator(summary, 'families'), run.counting_units.family);
-    }
-
     // ---------------------------------------------------------------- the pane, part by part
 
-    function headHTML(run, summary) {
+    // The days on which a build's sources were read, as one span: "13 to 14 November 2026".
+    function searchedText(run) {
+        const days = Object.values(run.sources || {}).flatMap(s => [s && s.first_fetched_at, s && s.last_fetched_at])
+            .map(t => /^\d{4}-\d{2}-\d{2}/.exec(String(t || ''))).filter(Boolean).map(m => m[0]).sort();
+        if (!days.length) return '';
+        const [from, to] = [days[0], days[days.length - 1]].map(d => { const [y, m, day] = d.split('-'); return [+day, MONTHS[m - 1], y]; });
+        // Only what differs from the last day is written before it.
+        const start = from[2] !== to[2] ? from : from[1] !== to[1] ? from.slice(0, 2) : from[0] !== to[0] ? from.slice(0, 1) : [];
+        return `searched ${start.length ? start.join(' ') + ' to ' : ''}${to.join(' ')}`;
+    }
+
+    // The title line. FDA's date for the list is named only when the build read the very list
+    // that the Device list pane drew (the same checksum), since the build does not record it.
+    function metaText(run, listSha256) {
+        const built = String((run.sources.inventory || {}).sha256 || '').toLowerCase();
+        const same = Boolean(built) && String(listSha256 || '').toLowerCase() === built;
+        const text = [same ? `FDA’s list of ${root.DeviceList.listDate()}` : '', searchedText(run)].filter(Boolean).join(' · ');
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
+    // The submissions in a state. One that no submission is in has no entry in the engine's table;
+    // every submission is in exactly one state, so that absence is a counted zero.
+    const inState = (summary, state) => summary.tables.coverage_overall[state] || 0;
+
+    function headHTML(summary) {
+        const n = inState(summary, LINKED), total = num(denominator(summary, 'submissions'));
+        const who = n > 1 ? `${num(n)} of ${total} FDA submissions for AI devices share` : `${n ? '1 of' : 'None of the'} ${total} FDA submissions for AI devices shares`;
+        return `
+            <h3 class="tab-headline">${who} an ID number with a registered study.</h3>
+            <p class="tab-lead">A shared number shows that one record cites the other. It does not show that the study tested the device.</p>`;
+    }
+
+    // Each state with the engine's count, drawn to scale, and what the state means. The five
+    // states that are no answer stand under their own line. It carries no number, because the
+    // build counts each of them and not the five together.
+    function outcomesHTML(run, summary) {
+        const states = Object.keys(COVERAGE_LABELS).filter(s => run.vocabularies.coverage_states.includes(s));
+        const top = Math.max(1, ...states.map(s => inState(summary, s)));
+        const row = s => {
+            const n = inState(summary, s);
+            return `<tr><th scope="row">${esc(COVERAGE_LABELS[s])}</th><td class="num">${num(n)}</td><td class="tab-bar">${n ? `<i style="--w:${(n / top).toFixed(4)}"></i>` : ''}</td><td>${esc(COVERAGE_MEANING[s])}</td></tr>`;
+        };
+        const rows = of => states.filter(s => of.includes(s)).map(row).join('');
+        return `
+            <table class="plain-table dl-outcomes">
+                <thead><tr><th scope="col">What the search found</th><th scope="col" class="num">Submissions</th><td></td><th scope="col">What it means</th></tr></thead>
+                <tbody>${rows([LINKED, NEGATIVE_FINDING])}</tbody>
+                <tbody class="dl-no-answer"><tr><th scope="rowgroup" colspan="4"><b>No answer yet</b> <span>None of these means that no study exists.</span></th></tr>${rows(NO_ANSWER)}</tbody>
+            </table>`;
+    }
+
+    const studyURL = nct => 'https://clinicaltrials.gov/study/' + encodeURIComponent(nct);
+    const studyLink = nct => `<a href="${esc(studyURL(nct))}" target="_blank" rel="noopener">${esc(nct)}</a>`;
+    // A submission's number, linked to FDA's own record of it.
+    function numberHTML(number) {
+        const url = root.DeviceList.recordUrl(number);
+        return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(number)}</a>` : esc(number);
+    }
+    const listWords = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+
+    // Where the ID numbers of these records stand: each document with its pages, then the parts of
+    // the study's own record.
+    function placesOf(records) {
+        const inDocument = r => r.evidence.source_kind === 'fda_document';
+        const documents = records.filter(inDocument).map(({ evidence: e }) => {
+            const pages = [e.location.page].concat(e.other_pages || []);
+            return `${label(DOCUMENT_LABELS, e.document_type)}, ${pages.length > 1 ? 'pages' : 'page'} ${listWords(pages)}`;
+        });
+        const fields = records.filter(r => !inDocument(r)).map(r =>
+            FIELD_WORDS[String(r.evidence.location.registry_field).split('.').slice(-2).join('.')] || 'another field');
+        return documents.concat(fields.length ? [`Study’s record: ${[...new Set(fields)].join(', ')}`] : []);
+    }
+
+    // The studies a submission shares a number with: its confirmed records, one group for a study.
+    // A record that a person rejected is no shared number, as in the engine's coverage states.
+    function studiesOf(records) {
+        const by = new Map();
+        for (const r of records || []) {
+            if (r.automated_validation !== 'identifier_confirmed' || r.human_review === 'rejected') continue;
+            by.set(r.target.id, (by.get(r.target.id) || []).concat(r));
+        }
+        return [...by].map(([id, found]) => ({ id, facts: found[0].study, places: placesOf(found) }));
+    }
+
+    // The submissions that share a number, newest first as FDA lists them, with their studies. The
+    // studies are in evidence.json, which is read after the pane is first drawn.
+    function linkedHTML(data, state) {
+        const all = data.submissions.submissions.filter(s => s.coverage_overall === LINKED);
+        const shown = state.narrow && !state.allLinked ? all.slice(0, FEW) : all;
+        const wait = `<td>${state.evidenceError ? 'Not loaded' : 'Loading…'}</td><td></td>`;
+        const cells = (s, x) => `<td data-label="Registered study">${x.facts.brief_title ? esc(x.facts.brief_title) : 'No title held for this study'}<small>${x.facts.lead_sponsor ? esc(x.facts.lead_sponsor) + ', ' : ''}${studyLink(x.id)}</small></td>
+                    <td data-label="Where the number is">${x.places.map(esc).join('<br>')}<br><button type="button" class="text-link" data-dl-goto="${esc(`submissions|${s.submission_number}|${x.id}`)}">See the quote<span class="sr-only"> for ${esc(x.id)}</span></button></td>`;
+        const group = s => {
+            const studies = state.evidence ? studiesOf(state.evidence.bySource[s.submission_number]) : [];
+            const rows = studies.length ? studies.map(x => cells(s, x)) : [state.evidence ? '<td>No study is held for this submission</td><td></td>' : wait];
+            const span = rows.length > 1 ? ` rowspan="${rows.length}"` : '';
+            return `<tbody>${rows.map((row, i) => `<tr>${i ? '' : `<td class="dl-date" data-label="Decision"${span}>${esc(fmtDate(s.decision_date))}</td>
+                    <th scope="${span ? 'rowgroup' : 'row'}"${span}>${root.DeviceList.nameHTML(s.device_name)}<small>${esc(s.organization_name)}, ${esc(label(PATHWAY_LABELS, s.pathway))} ${numberHTML(s.submission_number)}</small></th>`}
+                    ${row}</tr>`).join('')}</tbody>`;
+        };
+        return `
+            <table class="plain-table dl-linked" aria-labelledby="dl-linked-h">
+                <thead><tr><th scope="col">Decision</th><th scope="col">Device</th><th scope="col">Registered study</th><th scope="col">Where the number is</th></tr></thead>
+                ${shown.map(group).join('')}
+            </table>
+            ${state.evidenceError ? `<p class="tab-note" role="alert">The studies could not be loaded (${esc(state.evidenceError)}). <button type="button" class="text-link" data-dl-evidence="1">Try again</button></p>` : ''}
+            ${shown.length < all.length ? `<button type="button" class="outline-btn dl-all" data-dl-all="1">Show all ${num(all.length)}</button>` : ''}`;
+    }
+
+    // Evidence records by kind, as the build counts them. The rows add up to all its records: a
+    // kind that few builds hold has its row when there is a record of it. Two kinds have no
+    // metric of their own and are read from the table of records by method.
+    function evidenceSummaryHTML(summary) {
+        const n = id => metric(summary, id).numerator;
+        const cell = (method, status) => (summary.tables.evidence_records_by_method_and_validation[method] || {})[status] || 0;
+        const rows = [['ID number found', n('evidence_records_identifier_confirmed')],
+            ['Same device name and organization', n('evidence_records_name_and_organisation')],
+            ['Same device name only', n('evidence_records_name_only')]].concat([
+            ['ID number in the original approval of a supplement', cell('nct_id_in_parent_submission_document', 'not_validated')],
+            ['ID number that the registry does not hold', n('evidence_records_identifier_not_resolved')],
+            ['Statement entered by a person', cell('documentary_statement', 'quote_confirmed_in_source')],
+        ].filter(([, k]) => k), [['Set aside by rule', n('evidence_records_rejected_by_rule')]]);
+        return `
+            <h3>Evidence behind these counts</h3>
+            <table class="plain-table dl-kinds">
+                <thead><tr><th scope="col">Kind of match</th><th scope="col" class="num">Records</th></tr></thead>
+                <tbody>${rows.map(([kind, k]) => `<tr><th scope="row">${kind}</th><td class="num">${num(k)}</td></tr>`).join('')}</tbody>
+            </table>`;
+    }
+
+    function notesHTML(run, summary) {
         const reviewed = metric(summary, 'evidence_records_human_reviewed').numerator;
-        const records = denominator(summary, 'evidence_records');
-        const review = reviewed === 0
-            ? `Nothing here has been reviewed by a person: ${num(reviewed)} of ${num(records)} evidence records have a recorded human review.`
-            : `${num(reviewed)} of ${num(records)} evidence records have a recorded human review. The rest have not been reviewed by a person.`;
+        const extractions = denominator(summary, 'demographic_extractions');
+        const withValue = metric(summary, 'demographic_extractions_with_any_value').numerator;
+        const notes = [
+            ['Checked by a person', `${reviewed ? num(reviewed) : 'None'} of the ${num(denominator(summary, 'evidence_records'))} evidence records. A match by name is a lead, not a link.`],
+            (run.sources.text_extraction || {}).ocr === false ? ['Scanned pages are not read', 'A study number printed on a scan would be missed.'] : null,
+            ['Who was studied', extractions
+                ? `${plural(extractions, 'demographic extraction', 'demographic extractions')} from FDA documents ${extractions === 1 ? 'exists' : 'exist'} so far. ${withValue ? plural(withValue, 'holds', 'hold') : 'None holds'} a value.`
+                : 'No demographic data has been extracted from FDA documents so far.'],
+        ].filter(Boolean);
         return `
-            <div class="panel-hero dl-head">
-                <h3>Study links and evidence</h3>
-                <ul class="dl-statements">
-                    <li><strong>A link is an evidence record, not a finding.</strong> Each record is one piece of text found in one source, shown with the place it stands. It does not say that a study supported, tested or followed a device.</li>
-                    <li><strong>A submission-level link exists only where an identifier was found in a retrieved source</strong>: a registry study number in a document FDA published for that submission, or the submission number in a field of a registry record.</li>
-                    <li><strong>A name match is a family-level candidate.</strong> A device name in a study title or intervention never establishes a link to a submission, because every submission of the family carries that name.</li>
-                    <li><strong>Agreement between manufacturer and sponsor is evidence, not a requirement.</strong> It is recorded when present; its absence rejects nothing, and on its own it creates no record.</li>
-                    <li><strong>Timing is shown and never decides anything.</strong> Study dates stand beside FDA decision dates as a description.</li>
-                    <li class="dl-review-line">${esc(review)}</li>
-                </ul>
-            </div>`;
-    }
-
-    function unitsHTML(run, summary) {
-        return `<div class="stats-grid dl-units" role="group" aria-label="Counting units">${unitCardsHTML(run, summary)}</div>`;
-    }
-
-    function coverageHTML(run, summary) {
-        const table = summary.tables.coverage_overall;
-        const total = denominator(summary, 'submissions');
-        // A state no submission is in has no entry in the engine's table; every submission is in
-        // exactly one state, so that absence is a counted zero.
-        const rows = run.vocabularies.coverage_states.map(s => `<tr${s === NEGATIVE_FINDING ? ' class="dl-negative"' : ''}>
-                <th scope="row">${esc(COVERAGE_LABELS[s])}</th>
-                <td class="dl-num" data-label="Submissions">${num(s in table ? table[s] : 0)}</td>
-                <td data-label="Kind of result">${s === NEGATIVE_FINDING ? '<span class="dl-tag dl-tag-negative">Negative finding</span>' : '<span class="dl-tag">Not a negative finding</span>'}</td>
-                <td data-label="What it means">${esc(COVERAGE_MEANING[s])}</td>
-            </tr>`).join('');
-        return `
-            <section class="dl-block" aria-labelledby="dl-coverage-h">
-                <h4 id="dl-coverage-h">Coverage of the ${num(total)} submissions</h4>
-                <p class="note"><strong>Only “${esc(COVERAGE_LABELS[NEGATIVE_FINDING])}” is a negative finding.</strong> Every other state means that a search did not run, did not finish, could not read its source, or found something that has not been reviewed.</p>
-                <div class="dl-table-wrap"><table class="dl-table dl-coverage">
-                    <caption>Each submission is in exactly one state, taken over the routes that can produce a link. Counted by submission, of ${num(total)}.</caption>
-                    <thead><tr><th scope="col">State</th><th scope="col" class="dl-num">Submissions</th><th scope="col">Kind of result</th><th scope="col">What it means</th></tr></thead>
-                    <tbody>${rows}</tbody></table></div>
-            </section>`;
-    }
-
-    // Evidence records by kind: the engine's metrics with the engine's definitions.
-    function evidenceSummaryHTML(run, summary) {
-        const records = denominator(summary, 'evidence_records');
-        const rows = [['evidence_records_identifier_confirmed', 'Submission-level: identifier found in a retrieved source'],
-            ['evidence_records_name_and_organisation', 'Family-level candidate: device name and organisation'],
-            ['evidence_records_name_only', 'Family-level candidate: device name only'],
-            ['evidence_records_rejected_by_rule', 'Set aside by rule'],
-            ['evidence_records_human_reviewed', 'Reviewed by a person']].map(([id, title]) => {
-            const m = metric(summary, id);
-            return `<tr><th scope="row">${esc(title)}</th><td class="dl-num" data-label="Records">${num(m.numerator)}</td><td data-label="Definition">${esc(m.definition || '')}</td></tr>`;
-        }).join('');
-        return `
-            <section class="dl-block" aria-labelledby="dl-evidence-h">
-                <h4 id="dl-evidence-h">Evidence records</h4>
-                <div class="dl-table-wrap"><table class="dl-table dl-evidence-summary">
-                    <caption>Counted by evidence record, of ${num(records)}. One submission or family can hold several records, and one study can stand in several.</caption>
-                    <thead><tr><th scope="col">Kind</th><th scope="col" class="dl-num">Records</th><th scope="col">Definition</th></tr></thead>
-                    <tbody>${rows}</tbody></table></div>
-            </section>`;
+            <h3>Before you use these links</h3>
+            <dl class="labeled-notes">${notes.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join('')}</dl>`;
     }
 
     function controlsHTML(state, run) {
         const option = (value, text, current) => `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(text)}</option>`;
-        const units = { submissions: 'Submissions', families: 'Candidate families' };
+        const unit = (key, text) => `<button type="button" data-dl-unit="${key}" aria-pressed="${key === state.unit}">${text}</button>`;
         return `
             <div class="dl-controls">
-                <div class="dl-control"><span class="dl-control-label" id="dl-unit-label">List by</span>
-                    <div class="geography-view-toggle dl-toggle" role="group" aria-labelledby="dl-unit-label">
-                        ${Object.entries(units).map(([k, t]) => `<button type="button" class="view-btn${k === state.unit ? ' active' : ''}" data-dl-unit="${k}" aria-pressed="${k === state.unit}">${t}</button>`).join('')}
-                    </div></div>
-                <div class="dl-control"><label class="dl-control-label" for="dl-coverage">Coverage state</label>
-                    <select id="dl-coverage">${option('', 'All states', state.coverage)}${run.vocabularies.coverage_states.map(s => option(s, COVERAGE_LABELS[s], state.coverage)).join('')}</select></div>
-                <div class="dl-control"><label class="dl-control-label" for="dl-pathway">Pathway</label>
-                    <select id="dl-pathway">${option('', 'All pathways', state.pathway)}${run.vocabularies.pathways.map(p => option(p, label(PATHWAY_LABELS, p), state.pathway)).join('')}</select></div>
-                <div class="dl-control dl-control-search"><label class="dl-control-label" for="dl-search">Find</label>
-                    <input type="search" id="dl-search" value="${esc(state.query)}" placeholder="Submission number, device or organisation" autocomplete="off"></div>
+                <div class="text-switch" role="group" aria-label="List by"><span aria-hidden="true">List by</span>${unit('submissions', 'Submissions')}${unit('families', 'Product families')}</div>
+                <label for="dl-coverage">Result <select id="dl-coverage" class="text-field">${option('', 'All results', state.coverage)}${Object.keys(COVERAGE_LABELS).filter(s => run.vocabularies.coverage_states.includes(s)).map(s => option(s, COVERAGE_LABELS[s], state.coverage)).join('')}</select></label>
+                <label for="dl-pathway">Route <select id="dl-pathway" class="text-field">${option('', 'All routes', state.pathway)}${run.vocabularies.pathways.map(p => option(p, label(PATHWAY_LABELS, p), state.pathway)).join('')}</select></label>
+                <label for="dl-search" class="dl-find">Device, company or number <input type="search" id="dl-search" class="text-field" value="${esc(state.query)}" autocomplete="off"></label>
             </div>`;
     }
 
-    // The kinds a list shows a column for: every kind but "other", which is shown only when the
-    // file holds such a record somewhere (a look at which columns are needed, not a count).
-    function shownKinds(file, items) {
-        const other = file.evidence_kinds.indexOf('other');
-        const hasOther = other >= 0 && items.some(x => x.evidence_counts[other] > 0);
-        return file.evidence_kinds.map((k, i) => ({ kind: k, index: i })).filter(k => k.kind !== 'other' || hasOther);
+    // A row's evidence tallies in words, as the engine wrote them on the row. Records set aside by
+    // rule are no match and are named only in the opened entry.
+    function tallyText(item, file) {
+        return file.evidence_kinds.map((kind, i) => [kind, item.evidence_counts[i]])
+            .filter(([kind, n]) => n && kind !== 'set_aside_by_rule').map(([kind, n]) => `${num(n)} ${KIND_WORDS[kind] || label(KIND_WORDS, kind)}`).join(', ');
     }
 
-    function pagerHTML(total, page, what) {
-        const pages = Math.max(1, Math.ceil(total / PAGE));
-        const from = total ? page * PAGE + 1 : 0, to = Math.min(total, (page + 1) * PAGE);
+    function pagerHTML(total, page) {
+        const from = page * PAGE, to = Math.min(total, from + PAGE);
+        const go = (to_, text) => `<button type="button" class="outline-btn" data-dl-page="${to_}">${text}</button>`;
         return `
-            <div class="dl-pager">
-                <span class="dl-pager-count" role="status">${total ? `Rows ${num(from)}–${num(to)} of ${num(total)} ${esc(what)} in this list` : `No ${esc(what)} in this list`}</span>
-                ${pages > 1 ? `<button type="button" class="page-btn" data-dl-page="${page - 1}"${page === 0 ? ' disabled' : ''}>Previous</button>
-                <span class="dl-pager-page">Page ${num(page + 1)} of ${num(pages)}</span>
-                <button type="button" class="page-btn" data-dl-page="${page + 1}"${page >= pages - 1 ? ' disabled' : ''}>Next</button>` : ''}
+            <div class="tab-pager">
+                <p role="status">${to > from + 1 ? `${num(from + 1)} to ` : ''}${num(to)} of ${num(total)}</p>
+                <div>${page ? go(page - 1, `Previous ${PAGE}`) : ''}${to < total ? go(page + 1, `Next ${Math.min(PAGE, total - to)}`) : ''}</div>
             </div>`;
     }
 
+    // The entries a reader's filters leave, a page at a time. An open entry's details take the
+    // whole width under its row.
     function listHTML(data, state, drafts) {
-        const file = data.submissions;
-        const families = data.families.families;
-        const submissionMode = state.unit !== 'families';
-        const items = submissionMode ? filterSubmissions(file.submissions, state) : filterFamilies(families, file.submissions, state);
-        const kinds = shownKinds(submissionMode ? file : data.families, submissionMode ? file.submissions : Object.values(families));
-        const defs = data.run.evidence_kinds;
-        const pages = Math.max(1, Math.ceil(items.length / PAGE));
-        const page = Math.min(Math.max(0, state.page), pages - 1);
-        const shown = items.slice(page * PAGE, (page + 1) * PAGE);
-        const kindHead = kinds.map(k => `<th scope="col" class="dl-num" title="${esc(defs[k.kind])}">${esc(KIND_SHORT[k.kind] || k.kind)}</th>`).join('');
-        const kindCells = item => kinds.map(k => `<td class="dl-num" data-label="${esc(KIND_SHORT[k.kind] || k.kind)}">${num(item.evidence_counts[k.index])}</td>`).join('');
-        const span = (submissionMode ? 7 : 4) + kinds.length;
-        const isOpen = id => Boolean(state.open && state.open.unit === state.unit && state.open.id === id);
-        const detailRow = (id, html, name) => `<tr class="dl-detail-row"><td colspan="${span}"><div class="dl-detail" id="dl-detail" role="region" tabindex="-1" aria-label="Evidence for ${esc(name)}">${html}</div></td></tr>`;
-        let head, body, caption;
-        if (submissionMode) {
-            caption = 'One row per distinct FDA submission number, in the order of FDA\'s list. The evidence columns count evidence records on the submission and on its candidate family. A family-level record is counted on every member of the family, so these columns do not add up across rows.';
-            head = `<th scope="col">Submission</th><th scope="col">Device</th><th scope="col">Organisation</th><th scope="col">Decision date</th>
-                <th scope="col">Pathway</th><th scope="col" class="dl-num">Family size</th><th scope="col">Coverage state</th>${kindHead}`;
-            body = shown.map(s => {
-                const open = isOpen(s.submission_number);
-                return `<tr class="dl-row${open ? ' dl-open' : ''}">
-                    <th scope="row" data-label="Submission"><button type="button" class="dl-open-btn" data-dl-open="${esc(s.submission_number)}" aria-expanded="${open}"${open ? ' aria-controls="dl-detail"' : ''}>${esc(s.submission_number)}</button></th>
-                    <td data-label="Device">${esc(s.device_name)}</td>
-                    <td data-label="Organisation">${esc(s.organization_name)}</td>
-                    <td data-label="Decision date">${esc(fmtDate(s.decision_date))}</td>
-                    <td data-label="Pathway">${esc(label(PATHWAY_LABELS, s.pathway))}</td>
-                    <td class="dl-num" data-label="Family size">${num(s.family_n_submissions)}</td>
-                    <td data-label="Coverage state">${esc(COVERAGE_LABELS[s.coverage_overall])}</td>
-                    ${kindCells(s)}
-                </tr>${open ? detailRow(s.submission_number, submissionDetailHTML(s, data, state, drafts), s.submission_number) : ''}`;
-            }).join('');
-        } else {
-            caption = 'One row per family. A candidate family groups submissions of one organisation whose listed names share the same whole core name; none is a curated product unless marked. The evidence columns count each record of the family and of its member submissions once.';
-            head = `<th scope="col">Family</th><th scope="col">Organisation</th><th scope="col">Member submissions</th><th scope="col">Decision dates</th>${kindHead}`;
-            body = shown.map(f => {
-                const open = isOpen(f.family_id);
-                const members = f.submission_numbers;
-                const dates = f.decision_dates || {};
-                return `<tr class="dl-row${open ? ' dl-open' : ''}">
-                    <th scope="row" data-label="Family"><button type="button" class="dl-open-btn" data-dl-open="${esc(f.family_id)}" aria-expanded="${open}"${open ? ' aria-controls="dl-detail"' : ''}>${esc(f.family_name)}</button>
-                        <span class="dl-sub">${f.status === 'curated' ? 'curated' : 'candidate'}</span></th>
-                    <td data-label="Organisation">${esc((f.organization_names || []).join('; '))}</td>
-                    <td data-label="Member submissions">${num(members.length)}: ${esc(members.slice(0, 6).join(', '))}${members.length > 6 ? `, and ${num(members.length - 6)} more` : ''}</td>
-                    <td data-label="Decision dates">${esc(dates.first === dates.last ? fmtDate(dates.first) : `${fmtDate(dates.first)} to ${fmtDate(dates.last)}`)}</td>
-                    ${kindCells(f)}
-                </tr>${open ? detailRow(f.family_id, familyDetailHTML(f, data, state, drafts), f.family_name) : ''}`;
-            }).join('');
-        }
-        const what = submissionMode ? 'submissions' : 'families';
-        if (!items.length) return `<p class="note dl-empty">No ${what} match these filters.</p>${pagerHTML(0, 0, what)}`;
+        const file = data.submissions, families = data.families;
+        const bySubmission = state.unit !== 'families';
+        const items = bySubmission ? filterSubmissions(file.submissions, state) : filterFamilies(families.families, file.submissions, state);
+        if (!items.length) return `<p class="dl-empty" role="status">No ${bySubmission ? 'submission' : 'product family'} matches. Try fewer words, or choose All results and All routes.</p>`;
+        const page = Math.min(Math.max(0, state.page), Math.ceil(items.length / PAGE) - 1);
+        const row = (id, name, cells, detail) => {
+            const open = Boolean(state.open && state.open.unit === state.unit && state.open.id === id);
+            return `<tr class="dl-row${open ? ' dl-open' : ''}">${cells}
+                    <td><button type="button" class="text-link" data-dl-open="${esc(id)}" aria-expanded="${open}"${open ? ' aria-controls="dl-detail"' : ''}>${open ? 'Close' : 'Details'}<span class="sr-only"> ${esc(name)}</span></button></td></tr>
+                ${open ? `<tr class="dl-detail-row"><td colspan="${bySubmission ? 6 : 5}"><div class="dl-detail" id="dl-detail" role="region" tabindex="-1" aria-label="Evidence for ${esc(name)}">${detail()}</div></td></tr>` : ''}`;
+        };
+        const submission = s => {
+            const records = tallyText(s, file);
+            return row(s.submission_number, s.submission_number, `
+                    <td>${esc(fmtDate(s.decision_date))}</td>
+                    <th scope="row">${esc(root.DeviceList.shortName(s.device_name))}<small>${esc(s.organization_name)}</small></th>
+                    <td>${esc(label(PATHWAY_LABELS, s.pathway))}</td>
+                    <td>${numberHTML(s.submission_number)}</td>
+                    <td>${esc(COVERAGE_LABELS[s.coverage_overall])}${records ? `<small>Records: ${records}</small>` : ''}</td>`, () => submissionDetailHTML(s, data, state, drafts));
+        };
+        const family = f => {
+            const members = f.submission_numbers, dates = f.decision_dates || {};
+            return row(f.family_id, f.family_name, `
+                    <td>${esc(dates.first === dates.last ? fmtDate(dates.first) : `${fmtDate(dates.first)} to ${fmtDate(dates.last)}`)}</td>
+                    <th scope="row">${esc(root.DeviceList.shortName(f.family_name))}<small>${esc((f.organization_names || []).join('; '))}</small>${f.status === 'curated' ? '<small>Curated by a person</small>' : ''}</th>
+                    <td data-label="Submissions">${num(members.length)}<small>${esc(members.slice(0, 6).join(', '))}${members.length > 6 ? ` and ${num(members.length - 6)} more` : ''}</small></td>
+                    <td data-label="Evidence records">${tallyText(f, families) || 'None'}</td>`, () => familyDetailHTML(f, data, state, drafts));
+        };
+        const heads = bySubmission ? ['Decision', 'Device and company', 'Route', 'Submission', 'Result'] : ['Decisions', 'Product family and company', 'Submissions', 'Evidence records'];
+        const curated = metric(data.summary, 'families_curated').numerator;
+        const note = bySubmission
+            ? 'A match by name belongs to the whole product family, so it is listed on each of the family’s submissions.'
+            : `A rule puts submissions in one family when the organization and the core name of the device are the same. ${curated ? 'Families curated by a person are marked.' : 'No person has checked the families.'}`;
         return `
-            <div class="dl-table-wrap"><table class="dl-table dl-list">
-                <caption>${esc(caption)}</caption>
-                <thead><tr>${head}</tr></thead>
-                <tbody>${body}</tbody></table></div>
-            ${pagerHTML(items.length, page, what)}`;
+            <table class="plain-table dl-list ${bySubmission ? 'dl-by-submission' : 'dl-by-family'}" aria-labelledby="dl-browse-h">
+                <thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}<th scope="col"><span class="sr-only">Details</span></th></tr></thead>
+                <tbody>${items.slice(page * PAGE, (page + 1) * PAGE).map(bySubmission ? submission : family).join('')}</tbody>
+            </table>
+            ${pagerHTML(items.length, page)}
+            <p class="tab-note">${note}</p>`;
     }
 
     // ---------------------------------------------------------------- one record
 
-    const studyURL = nct => 'https://clinicaltrials.gov/study/' + encodeURIComponent(nct);
     // Only FDA's own document addresses become links; anything else is shown as text.
     const fdaLink = (url, text) => (/^https:\/\/www\.accessdata\.fda\.gov\/[^?#\s"]*$/.test(String(url || ''))
         ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text));
@@ -587,14 +644,14 @@
         const working = ctx.state.working[id] || draft || {};
         const message = ctx.state.messages[id];
         const decisions = decisionsOf(ctx.run);
-        const published = rec.human_review === 'unreviewed'
-            ? esc(label(REVIEW_LABELS, rec.human_review))
-            : `${esc(label(REVIEW_LABELS, rec.human_review))}${rec.reviewed_relationship ? ' · ' + esc(label(RELATIONSHIP_LABELS, rec.reviewed_relationship)) : ''} · reviewed ${esc(fmtDate(rec.review.reviewed_on))}. Note: ${esc(rec.review.note)}`;
-        const draftLine = draft ? `<p class="dl-draft"><strong>Draft review, not yet recorded</strong>: ${esc(label(REVIEW_LABELS, draft.human_review))}${draft.reviewed_relationship ? ' · ' + esc(label(RELATIONSHIP_LABELS, draft.reviewed_relationship)) : ''} · dated ${esc(draft.reviewed_on)}. Note: ${esc(draft.note)}</p>` : '';
+        const decided = (status, relationship) => esc(label(REVIEW_LABELS, status)) + (relationship ? `, ${esc(label(RELATIONSHIP_LABELS, relationship))}` : '');
+        const published = rec.human_review === 'unreviewed' ? decided(rec.human_review)
+            : `${decided(rec.human_review, rec.reviewed_relationship)}, reviewed ${esc(fmtDate(rec.review.reviewed_on))}. Reason: ${esc(rec.review.note)}`;
+        const draftLine = draft ? `<p class="dl-draft"><b>Draft review, not yet recorded:</b> ${decided(draft.human_review, draft.reviewed_relationship)}, dated ${esc(fmtDate(draft.reviewed_on))}. Reason: ${esc(draft.note)}</p>` : '';
         const open = ctx.state.toggles['review:' + id] || Boolean(ctx.state.working[id]) || Boolean(message);
         return `
             <div class="dl-review">
-                <p class="dl-published"><span class="dl-k">Human review (published)</span> ${published}</p>
+                <p class="dl-published"><b>Checked by a person:</b> ${published}</p>
                 ${draftLine}
                 <details class="dl-review-form"${open ? ' open' : ''}>
                     <summary data-dl-toggle="review:${esc(id)}">${draft ? 'Change the draft review' : 'Draft a review of this record'}</summary>
@@ -602,19 +659,19 @@
                         <legend>Decision</legend>
                         ${decisions.map(d => `<label class="dl-radio"><input type="radio" name="dl-decision-${n}" value="${esc(d)}" data-dl-decision="${esc(id)}"${working.human_review === d ? ' checked' : ''}> ${esc(label(REVIEW_LABELS, d))}</label>`).join('')}
                     </fieldset>
-                    <label class="dl-control-label" for="dl-rel-${n}">Reviewed relationship (required when accepted)</label>
-                    <select id="dl-rel-${n}" data-dl-relationship="${esc(id)}">
+                    <label for="dl-rel-${n}">Relationship (required when accepted)</label>
+                    <select id="dl-rel-${n}" class="text-field" data-dl-relationship="${esc(id)}">
                         <option value="">No relationship stated</option>
                         ${ctx.run.vocabularies.reviewed_relationships.map(r => `<option value="${esc(r)}"${working.reviewed_relationship === r ? ' selected' : ''}>${esc(label(RELATIONSHIP_LABELS, r))}</option>`).join('')}
                     </select>
-                    <label class="dl-control-label" for="dl-note-${n}">Note (required): the reason for the decision</label>
-                    <textarea id="dl-note-${n}" rows="2" data-dl-note="${esc(id)}">${esc(working.note || '')}</textarea>
-                    <div class="dl-review-actions">
-                        <button type="button" class="dl-btn" data-dl-save="${esc(id)}">Save draft</button>
-                        ${draft ? `<button type="button" class="dl-btn" data-dl-remove="${esc(id)}">Remove draft</button>` : ''}
-                        <span class="dl-review-msg" role="status">${esc(message || '')}</span>
+                    <label for="dl-note-${n}">Reason for the decision (required)</label>
+                    <textarea id="dl-note-${n}" class="text-field" rows="2" data-dl-note="${esc(id)}">${esc(working.note || '')}</textarea>
+                    <div class="dl-actions">
+                        <button type="button" class="outline-btn" data-dl-save="${esc(id)}">Save draft</button>
+                        ${draft ? `<button type="button" class="outline-btn" data-dl-remove="${esc(id)}">Remove draft</button>` : ''}
+                        <span role="status">${esc(message || '')}</span>
                     </div>
-                    <p class="note">A draft is held in this browser. It does not change the published status above or any count.${rec.human_review !== 'unreviewed' ? ' This record already has a row in ' + REVIEW_FILE + '; the file holds one row per record, so a new row replaces the old one.' : ''}</p>
+                    <p class="tab-note">A draft stays in this browser. It does not change the published review or any count.${rec.human_review !== 'unreviewed' ? ' This record already has a row in ' + REVIEW_FILE + '; the file holds one row per record, so a new row replaces the old one.' : ''}</p>
                 </details>
             </div>`;
     }
@@ -626,42 +683,43 @@
         const ev = x.evidence, loc = ev.location || {}, sv = x.source_version, t = x.timing, study = x.study || {};
         const familyLevel = x.level === 'family';
         const doc = ev.source_kind === 'fda_document' ? (ctx.docs || {})[ev.source_id] : null;
+        const others = ev.other_pages || [];
         const where = ev.source_kind === 'fda_document'
-            ? `Page ${num(loc.page)} of the ${esc(label(DOCUMENT_LABELS, ev.document_type))}${doc ? ' (' + fdaLink(doc.url, 'open the document at FDA') + ')' : ''}${(ev.other_pages || []).length ? `; the same number also stands on page ${esc(ev.other_pages.join(', '))}` : ''}`
-            : `Registry field <code>${esc(loc.registry_field)}</code> of ${esc(ev.source_id)}`;
+            ? `${esc(label(DOCUMENT_LABELS, ev.document_type))}, page ${num(loc.page)}${doc ? ' (' + fdaLink(doc.url, 'open the document at FDA') + ')' : ''}${others.length ? `. The same number is also on ${others.length > 1 ? 'pages' : 'page'} ${esc(listWords(others))}` : ''}`
+            : `Field <code>${esc(loc.registry_field)}</code> of ${esc(ev.source_id)}`;
+        const words = v => esc(String(v || '').replace(/_/g, ' '));
         const org = ev.organisation
-            ? `<dt>Organisation</dt><dd>Listed manufacturer “${esc(ev.organisation.listed_name)}” and the study's ${esc(String(ev.organisation.role || '').replace(/_/g, ' '))} “${esc(ev.organisation.registry_name)}” (${esc(String(ev.organisation.tier || '').replace(/_/g, ' '))}). Agreement is evidence, not a requirement.</dd>` : '';
+            ? `<dt>Organization</dt><dd>Listed manufacturer “${esc(ev.organisation.listed_name)}” and the study’s ${words(ev.organisation.role)} “${esc(ev.organisation.registry_name)}” (${words(ev.organisation.tier)}). Agreement supports a match and is not required for one.</dd>` : '';
         const version = [
-            sv.document_sha256 ? `document sha256 <code title="${esc(sv.document_sha256)}">${esc(String(sv.document_sha256).slice(0, 12))}</code>` : '',
+            sv.document_sha256 ? `document checksum <code title="${esc(sv.document_sha256)}">${esc(String(sv.document_sha256).slice(0, 12))}</code>` : '',
             sv.retrieved_at ? `retrieved ${esc(fmtDate(sv.retrieved_at))}` : '',
-            sv.source_last_modified ? `FDA's last-modified date ${esc(sv.source_last_modified)}` : '',
+            sv.source_last_modified ? `last changed at FDA ${esc(sv.source_last_modified)}` : '',
             sv.extraction_version ? `text extraction ${esc(sv.extraction_version)}` : '',
             sv.registry_data_timestamp ? `registry data of ${esc(fmtDate(sv.registry_data_timestamp))}${sv.registry_api_version ? ' (API ' + esc(sv.registry_api_version) + ')' : ''}` : '',
-            sv.registry_retrieved_at ? `registry record retrieved ${esc(fmtDate(sv.registry_retrieved_at))}` : '',
+            sv.registry_retrieved_at ? `study record retrieved ${esc(fmtDate(sv.registry_retrieved_at))}` : '',
             sv.unavailable ? esc(sv.unavailable) : '',
-        ].filter(Boolean).join(' · ');
-        const reasons = list => `<ul class="dl-reasons">${list.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
-        const timingRows = t.by_submission.map(row => `<li>${esc(row.submission_number)}: FDA decision ${esc(fmtDate(row.fda_decision_date))} — ${esc(label(TIMING_LABELS, row.relation))}</li>`).join('');
+        ].filter(Boolean).join('; ');
+        const reasons = list => `<ul>${list.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+        const timing = t.by_submission.map(row => `<li>${esc(row.submission_number)}, decided ${esc(fmtDate(row.fda_decision_date))}: ${esc(label(TIMING_LABELS, row.relation))}</li>`).join('');
         const viewingSubmission = ctx.viewing && ctx.viewing.unit === 'submissions';
-        const mark = familyLevel
-            ? `<p class="dl-level dl-level-family">${viewingSubmission ? esc(FAMILY_MARK) : 'family-level candidate — not specific to any one submission of the family'}${x.source.entity_type === 'submission' ? ' (the evidence belongs to the original submission, not to this supplement)' : ''}</p>`
-            : `<p class="dl-level dl-level-submission">submission-level record for ${esc(x.source.id)}</p>`;
+        const mark = !familyLevel ? `Submission ${esc(x.source.id)}`
+            : (viewingSubmission ? esc(FAMILY_MARK) : 'Possible match for the product family, not for one of its submissions')
+                + (x.source.entity_type === 'submission' ? '. The evidence belongs to the original submission, not to this supplement' : '');
         return `
-            <article class="dl-record${familyLevel ? ' dl-record-family' : ''}" aria-label="Evidence record, ${esc(x.target.id)}">
-                ${mark}
-                <h6 class="dl-record-title"><a href="${esc(studyURL(x.target.id))}" target="_blank" rel="noopener">${esc(x.target.id)}</a> ${study.brief_title ? esc(study.brief_title) : '<span class="dl-absent">no title held for this study</span>'}</h6>
-                <blockquote class="dl-quote">${esc(ev.quote)}</blockquote>
+            <article class="dl-record" data-dl-study="${esc(x.target.id)}" tabindex="-1" aria-label="Evidence record, ${esc(x.target.id)}">
+                <h6>${study.brief_title ? esc(study.brief_title) : 'No title held for this study'}<small>${studyLink(x.target.id)}</small></h6>
+                <blockquote>${esc(ev.quote)}</blockquote>
                 <dl class="dl-fields">
-                    <dt>Where it stands</dt><dd>${where}${ev.matched_text ? `. Matched text: “${esc(ev.matched_text)}”` : ''}</dd>
-                    <dt>Relationship (proposed)</dt><dd>${esc(label(RELATIONSHIP_LABELS, x.proposed_relationship))}</dd>
-                    <dt>Method</dt><dd>${esc(label(METHOD_LABELS, x.method))}</dd>
+                    <dt>Where it is</dt><dd>${where}${ev.matched_text ? `. Matched text: “${esc(ev.matched_text)}”` : ''}</dd>
+                    <dt>What it belongs to</dt><dd>${mark}</dd>
+                    <dt>What it shows</dt><dd>${esc(label(RELATIONSHIP_LABELS, x.proposed_relationship))}</dd>
+                    <dt>How it was found</dt><dd>${esc(label(METHOD_LABELS, x.method))}</dd>
                     ${org}
-                    <dt>Source version</dt><dd>${version || 'not recorded'}</dd>
+                    <dt>Automatic check</dt><dd>${esc(label(VALIDATION_LABELS, x.automated_validation))}${reasons(x.validation_reasons)}</dd>
                     <dt>Confidence</dt><dd>${esc(label(CONFIDENCE_LABELS, x.confidence))}${reasons(x.confidence_reasons)}</dd>
-                    <dt>Automated validation</dt><dd>${esc(label(VALIDATION_LABELS, x.automated_validation))}${reasons(x.validation_reasons)}</dd>
-                    <dt>Study</dt><dd>${study.brief_title ? esc(study.brief_title) : 'title not held'} · lead sponsor ${study.lead_sponsor ? esc(study.lead_sponsor) : 'not held'} · registry status ${study.overall_status ? esc(String(study.overall_status).replace(/_/g, ' ').toLowerCase()) : 'not held'}${study.registry_state && study.registry_state !== 'resolves' ? ` · registry lookup: ${esc(String(study.registry_state).replace(/_/g, ' '))}` : ''} · <a href="${esc(studyURL(x.target.id))}" target="_blank" rel="noopener">clinicaltrials.gov/study/${esc(x.target.id)}</a></dd>
-                    <dt>Timing (descriptive only)</dt><dd>Study start ${esc(fmtDate(t.study_start_date))} · primary completion ${esc(fmtDate(t.study_primary_completion_date))} · completion ${esc(fmtDate(t.study_completion_date))} · first posted ${esc(fmtDate(t.study_first_posted_date))}
-                        <ul class="dl-reasons">${timingRows}</ul></dd>
+                    <dt>Study</dt><dd>Lead sponsor ${study.lead_sponsor ? esc(study.lead_sponsor) : 'not held'}; status ${study.overall_status ? words(study.overall_status).toLowerCase() : 'not held'}${study.registry_state && study.registry_state !== 'resolves' ? `; registry lookup: ${words(study.registry_state)}` : ''}</dd>
+                    <dt>Dates, for reference only</dt><dd>Study start ${esc(fmtDate(t.study_start_date))}; primary completion ${esc(fmtDate(t.study_primary_completion_date))}; completion ${esc(fmtDate(t.study_completion_date))}; first posted ${esc(fmtDate(t.study_first_posted_date))}<ul>${timing}</ul></dd>
+                    <dt>Version of the source</dt><dd>${version || 'not recorded'}</dd>
                 </dl>
                 ${reviewHTML(rec, ctx)}
             </article>`;
@@ -669,34 +727,41 @@
 
     // ---------------------------------------------------------------- the detail views
 
-    const closeBtn = '<button type="button" class="dl-btn dl-close" data-dl-close="1">Close</button>';
+    const detailHead = (title, facts) => `
+            <h4>${title}</h4>
+            <p>${facts}</p>`;
+    // Under a long entry, so that closing it needs no way back up to its row.
+    const detailEnd = '<button type="button" class="outline-btn dl-close" data-dl-close="1">Close</button>';
+
+    // A small table whose rows become labeled lines on a phone. rows: lists of cell markup.
+    const innerTable = (heads, rows) => `
+            <table class="plain-table dl-inner">
+                <thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+                <tbody>${rows.map(cells => `<tr>${cells.map((c, i) => (i ? `<td data-label="${heads[i]}">${c}</td>` : `<th scope="row">${c}</th>`)).join('')}</tr>`).join('')}</tbody></table>`;
 
     function documentsHTML(docs) {
-        if (!docs || !docs.length) return '<p class="note">No document address was tried for this submission.</p>';
-        const rows = docs.map(d => {
+        if (!docs || !docs.length) return '<p>No document address was tried for this submission.</p>';
+        return innerTable(['Document', 'File at FDA', 'Text', 'Retrieved', 'Checksum', 'Notes'], docs.map(d => {
             const held = d.availability === 'retrieved';
             const name = String(d.url || '').split('/').pop() || d.document_id;
             const notes = [
                 d.category === 'granting_letter' ? 'Kept as regulatory evidence; not treated as a decision summary or a demographic summary.' : '',
                 d.scope === 'parent_submission' ? 'A document of the original submission, not of this supplement.' : '',
-                held ? (d.demographic_summary_candidate ? 'Demographic-summary candidate: ' : 'Not a demographic-summary candidate: ') + (d.demographic_summary_reason || 'no reason recorded') : '',
+                held ? (d.demographic_summary_candidate ? 'May describe who was studied: ' : 'Not expected to describe who was studied: ') + (d.demographic_summary_reason || 'no reason recorded') : '',
             ].filter(Boolean).map(esc).join(' ');
-            return `<tr>
-                <th scope="row" data-label="Type">${held ? esc(label(DOCUMENT_LABELS, d.document_type)) : 'Not retrieved'}${d.official_label ? `<span class="dl-sub">FDA's label: ${esc(d.official_label)}</span>` : ''}</th>
-                <td data-label="File">${fdaLink(d.url, name)}</td>
-                <td data-label="sha256">${held ? `<code title="${esc(d.sha256)}">${esc(String(d.sha256).slice(0, 12))}</code>` : `not held (${esc(String(d.availability).replace(/_/g, ' '))})`}</td>
-                <td data-label="Retrieved">${held ? esc(fmtDate(d.retrieved_at)) : '—'}</td>
-                <td data-label="Text">${held ? esc(label(TEXT_LABELS, d.text_status)) + (typeof d.n_pages === 'number' ? `<span class="dl-sub">${num(d.n_pages_with_text)} of ${num(d.n_pages)} pages with text</span>` : '') : '—'}</td>
-                <td data-label="Notes">${notes || '—'}</td>
-            </tr>`;
-        }).join('');
-        return `<div class="dl-table-wrap"><table class="dl-table dl-documents">
-            <thead><tr><th scope="col">Type</th><th scope="col">File at FDA</th><th scope="col">sha256</th><th scope="col">Retrieved</th><th scope="col">Text</th><th scope="col">Notes</th></tr></thead>
-            <tbody>${rows}</tbody></table></div>`;
+            return [
+                `${held ? esc(label(DOCUMENT_LABELS, d.document_type)) : 'Not retrieved'}${d.official_label ? `<small>FDA’s label: ${esc(d.official_label)}</small>` : ''}`,
+                fdaLink(d.url, name),
+                held ? `${esc(label(TEXT_LABELS, d.text_status))}${typeof d.n_pages === 'number' ? `<small>${num(d.n_pages_with_text)} of ${num(d.n_pages)} pages with text</small>` : ''}` : 'Not read',
+                held ? esc(fmtDate(d.retrieved_at)) : `No: ${esc(String(d.availability).replace(/_/g, ' '))}`,
+                held ? `<code title="${esc(d.sha256)}">${esc(String(d.sha256).slice(0, 12))}</code>` : 'None',
+                notes || 'None',
+            ];
+        }));
     }
 
     function recordsBlock(records, file, ctx, emptyText) {
-        if (!records.length) return `<p class="note">${esc(emptyText)}</p>`;
+        if (!records.length) return `<p>${esc(emptyText)}</p>`;
         return records.map(rec => recordHTML(rec, file, { ...ctx, index: ctx.counter.n++ })).join('');
     }
 
@@ -704,110 +769,96 @@
     // records on request. `sources` is [{ id, heading, empty }].
     function evidenceHTML(sources, nSetAside, data, state, drafts, viewing) {
         const d = state.detail;
-        if (state.detailError) return `<p class="note" role="alert">Could not load the evidence records (${esc(state.detailError)}).</p>`;
-        if (!d) return '<p class="note" role="status">Loading the evidence records and documents…</p>';
+        if (state.detailError) return `<p role="alert">Could not load the evidence records (${esc(state.detailError)}). Close this entry and open it again to retry.</p>`;
+        if (!d) return '<p role="status">Loading the evidence records and documents…</p>';
         const ctx = { run: data.run, state, drafts, docs: d.docsById, counter: { n: 0 }, viewing };
         const blocks = sources.map(s => `
-            <h6 class="dl-sub-h">${esc(s.heading)}</h6>
+            <h5>${esc(s.heading)}</h5>
             ${recordsBlock(d.bySource[s.id] || [], d.evidence, ctx, s.empty)}`).join('');
+        const button = text => `<button type="button" class="outline-btn" data-dl-setaside="1"${state.setAsideLoading ? ' disabled' : ''}>${state.setAsideLoading ? 'Loading…' : text}</button>`;
         let aside;
-        if (!nSetAside) aside = '<p class="note">No record was set aside by rule here.</p>';
+        if (!nSetAside) aside = '<p>No record was set aside here.</p>';
         // A failed load keeps a button: the file is asked for again on the next press.
-        else if (state.setAsideError) aside = `<p class="note" role="alert">Could not load the set-aside records (${esc(state.setAsideError)}).</p>
-            <button type="button" class="dl-btn" data-dl-setaside="1"${state.setAsideLoading ? ' disabled' : ''}>${state.setAsideLoading ? 'Loading…' : 'Try again'}</button>`;
+        else if (state.setAsideError) aside = `<p role="alert">Could not load the records set aside (${esc(state.setAsideError)}).</p>${button('Try again')}`;
         else if (state.setAside && state.showSetAside) {
             const records = sources.flatMap(s => state.setAside.bySource[s.id] || []);
-            aside = `<div class="dl-setaside" id="dl-setaside" tabindex="-1">
-                <p class="note">These records were kept so that the search hits stay visible. Each failed a stated rule and none is a candidate. A reviewer can still record a decision on one.</p>
-                ${recordsBlock(records, state.setAside.file, ctx, 'The set-aside file holds no record for this entry.')}</div>`;
-        } else {
-            aside = `<button type="button" class="dl-btn" data-dl-setaside="1"${state.setAsideLoading ? ' disabled' : ''}>${state.setAsideLoading ? 'Loading…' : `Show the ${num(nSetAside)} ${nSetAside === 1 ? 'record' : 'records'}`}</button>`;
-        }
+            aside = `<div id="dl-setaside" tabindex="-1">
+                <p>These search hits failed a rule: the device’s name returns 50 or more studies and no sponsor agrees, or the submission’s number is in no field of the study’s record. None is a possible match. They are kept so that the search can be checked, and a reviewer can still record a decision on one.</p>
+                ${recordsBlock(records, state.setAside.file, ctx, 'The file of records set aside holds none for this entry.')}</div>`;
+        } else aside = button(`Show the ${plural(nSetAside, 'record', 'records')}`);
         return `${blocks}
-            <h6 class="dl-sub-h">${esc(SET_ASIDE_LABEL)}</h6>
+            <h5>Set aside by rule</h5>
             ${aside}`;
     }
 
     function membersHTML(fam, data) {
         const byNumber = new Map(data.submissions.submissions.map(s => [s.submission_number, s]));
-        return `<ul class="dl-members">${fam.submission_numbers.map(n => {
+        return `<ul>${fam.submission_numbers.map(n => {
             const m = byNumber.get(n);
-            return `<li><span class="dl-mono">${esc(n)}</span>${m ? ` · ${esc(m.device_name)} · decision ${esc(fmtDate(m.decision_date))} · ${esc(COVERAGE_LABELS[m.coverage_overall])}` : ''}</li>`;
+            return `<li>${numberHTML(n)}${m ? `, ${esc(m.device_name)}, decided ${esc(fmtDate(m.decision_date))}: ${esc(COVERAGE_LABELS[m.coverage_overall])}` : ''}</li>`;
         }).join('')}</ul>`;
     }
-    const cannotTellApart = n => `Name evidence cannot tell these ${num(n)} submissions apart. A study that names the device is a candidate for the family and is not evidence about any one of them.`;
-    const familyStatus = fam => (fam.status === 'curated' ? 'Curated family' : 'Candidate family') + ` (${esc(label(GROUPING_LABELS, fam.grouping_reason))})`;
+    // What a match by name can and cannot say about the submissions of a family.
+    const aboutNames = n => (n > 1
+        ? `A match by name cannot tell these ${num(n)} submissions apart: a study that names the device may be about any of them.`
+        : 'This is the only submission in the family. A match by name still rests on the listed name, not on an ID number in one of its documents.');
+    const familyStatus = fam => `${fam.status === 'curated' ? 'Curated by a person' : 'Grouped by rule'}: ${label(GROUPING_LABELS, fam.grouping_reason)}`;
 
     function submissionDetailHTML(s, data, state, drafts) {
         const file = data.submissions;
         const fam = data.families.families[s.family_id];
+        const members = fam.submission_numbers.length;
         const counts = countsOf(s, file);
         const list = a => (a || []).map(v => `“${esc(v)}”`).join(', ');
         const conflicts = Object.entries(s.conflicts || {}).map(([field, values]) => `<li>${esc(field)}: ${list(values)}</li>`).join('');
         const differs = Object.entries(s.official_differs_from_list || {});
         const official = !s.official_record_available
-            ? '<p class="note">No official FDA record was retrieved for this number, so the list was not compared with one.</p>'
+            ? '<p>No FDA record was retrieved for this number, so the list was not compared with one.</p>'
             : differs.length
-                ? `<ul class="dl-reasons">${differs.map(([field, d]) => `<li>${esc(field.replace(/_/g, ' '))}: the list has ${Array.isArray(d.listed) ? list(d.listed) : `“${esc(d.listed)}”`}; FDA's record has “${esc(d.official)}”</li>`).join('')}</ul><p class="note">Both values are kept. Neither is chosen over the other.</p>`
-                : '<p class="note">No difference is recorded between the list and FDA\'s official record in the four fields compared: decision date, product code, applicant and device name.</p>';
-        const coverage = coverageOf(s, file).map(c => `<tr>
-                <th scope="row" data-label="Route">${esc(data.run.coverage_routes[c.route])}</th>
-                <td data-label="State">${esc(COVERAGE_LABELS[c.state])}</td>
-                <td data-label="Reason">${esc(c.reason)}</td></tr>`).join('');
+                ? `<p>The list and FDA’s own record differ. Both values are kept, and neither is chosen over the other.</p><ul>${differs.map(([field, d]) => `<li>${esc(field.replace(/_/g, ' '))}: the list has ${Array.isArray(d.listed) ? list(d.listed) : `“${esc(d.listed)}”`}; FDA’s record has “${esc(d.official)}”</li>`).join('')}</ul>`
+                : '<p>The list and FDA’s own record do not differ in the four fields compared: decision date, product code, applicant and device name.</p>';
+        const from = (s.coverage_overall_routes || []).map(r => data.run.coverage_routes[r] || r);
         const docs = state.detail ? state.detail.documents.documents[s.submission_number] : null;
-        const sources = [{ id: s.submission_number, heading: 'Records for this submission', empty: 'No evidence record names this submission.' },
-            { id: s.family_id, heading: 'Records for its candidate family', empty: 'No evidence record names this family.' }];
+        const sources = [{ id: s.submission_number, heading: 'Evidence records for this submission', empty: 'No evidence record names this submission.' },
+            { id: s.family_id, heading: 'Evidence records for its product family', empty: 'No evidence record names this family.' }];
         return `
-            <div class="dl-detail-head">
-                <h5><span class="dl-mono">${esc(s.submission_number)}</span> ${esc(s.device_name)}</h5>
-                ${closeBtn}
-            </div>
-            <p class="note">${esc(label(PATHWAY_LABELS, s.pathway))} · decision ${esc(fmtDate(s.decision_date))} · ${esc(s.organization_name)} · panel ${esc(s.panel || 'not listed')} · product code ${esc(s.product_code || 'not listed')}</p>
+            ${detailHead(`${esc(s.device_name)} <span>${numberHTML(s.submission_number)}</span>`,
+                `${esc(label(PATHWAY_LABELS, s.pathway))}, decided ${esc(fmtDate(s.decision_date))}. ${stop(esc(s.organization_name))} Review panel: ${esc(s.panel || 'not listed')}. Product code: ${esc(s.product_code || 'not listed')}.`)}
+            ${evidenceHTML(sources, counts.set_aside_by_rule, data, state, drafts, { unit: 'submissions', id: s.submission_number })}
 
-            <h6 class="dl-sub-h">Rows on FDA's list</h6>
-            <p class="note">${num(s.n_source_rows)} ${s.n_source_rows === 1 ? 'row' : 'rows'} (list ${s.n_source_rows === 1 ? 'row' : 'rows'} ${esc((s.source_row_numbers || []).join(', '))})${s.duplicate_class ? ': ' + esc(label(DUPLICATE_LABELS, s.duplicate_class)) : ''}. Company as listed: ${list(s.companies_as_listed)}. Device as listed: ${list(s.device_names_as_listed)}. Decision date as listed: ${list(s.decision_date_as_listed)}.</p>
-            ${conflicts ? `<p class="note">Values that differ between the rows:</p><ul class="dl-reasons">${conflicts}</ul>` : ''}
+            <h5>What each search found</h5>
+            <p>The result is <b>${esc(COVERAGE_LABELS[s.coverage_overall])}</b>${from.length ? `, from: ${esc(from.join('; '))}` : ''}.</p>
+            ${innerTable(['Search', 'Result', 'Reason'], coverageOf(s, file).map(c => [esc(data.run.coverage_routes[c.route]), esc(COVERAGE_LABELS[c.state]), esc(c.reason)]))}
 
-            <h6 class="dl-sub-h">Official record and the list</h6>
+            <h5>FDA’s documents</h5>
+            ${state.detail ? documentsHTML(docs) : state.detailError ? '<p>The documents could not be loaded.</p>' : '<p role="status">Loading…</p>'}
+
+            <h5>Product family: ${plural(members, 'submission', 'submissions')}</h5>
+            <p>“${esc(fam.family_name)}”. ${esc(familyStatus(fam))}. ${esc(aboutNames(members))}</p>
+            ${members > 1 ? membersHTML(fam, data) : ''}
+
+            <h5>FDA’s list</h5>
+            <p>${plural(s.n_source_rows, 'row', 'rows')} (${s.n_source_rows === 1 ? 'number' : 'numbers'} ${esc((s.source_row_numbers || []).join(', '))})${s.duplicate_class ? ': ' + esc(label(DUPLICATE_LABELS, s.duplicate_class)) : ''}. Company as listed: ${list(s.companies_as_listed)}. Device as listed: ${list(s.device_names_as_listed)}. Decision date as listed: ${list(s.decision_date_as_listed)}.</p>
+            ${conflicts ? `<p>Values that differ between the rows:</p><ul>${conflicts}</ul>` : ''}
             ${official}
-
-            <h6 class="dl-sub-h">Family</h6>
-            <p class="note">${familyStatus(fam)}: “${esc(fam.family_name)}”, ${num(fam.submission_numbers.length)} ${fam.submission_numbers.length === 1 ? 'submission' : 'submissions'}.
-                ${fam.submission_numbers.length > 1 ? `<strong>${esc(cannotTellApart(fam.submission_numbers.length))}</strong>` : 'This submission is the only member of the family. A name match is still a family-level candidate: it rests on the listed name, not on an identifier in a document of the submission.'}</p>
-            ${fam.submission_numbers.length > 1 ? membersHTML(fam, data) : ''}
-
-            <h6 class="dl-sub-h">Documents</h6>
-            ${state.detail ? documentsHTML(docs) : state.detailError ? '<p class="note">The documents could not be loaded.</p>' : '<p class="note" role="status">Loading…</p>'}
-
-            <h6 class="dl-sub-h">Coverage, route by route</h6>
-            <p class="note">Overall: <strong>${esc(COVERAGE_LABELS[s.coverage_overall])}</strong>${(s.coverage_overall_routes || []).length ? `, from ${esc(s.coverage_overall_routes.map(r => data.run.coverage_routes[r] || r).join('; '))}` : ''}.</p>
-            <div class="dl-table-wrap"><table class="dl-table dl-routes">
-                <thead><tr><th scope="col">Route</th><th scope="col">State</th><th scope="col">Reason</th></tr></thead>
-                <tbody>${coverage}</tbody></table></div>
-
-            <h5 class="dl-evidence-h">Evidence records</h5>
-            ${evidenceHTML(sources, counts.set_aside_by_rule, data, state, drafts, { unit: 'submissions', id: s.submission_number })}`;
+            ${detailEnd}`;
     }
 
     function familyDetailHTML(fam, data, state, drafts) {
         const counts = countsOf(fam, data.families);
         const n = fam.submission_numbers.length;
-        const sources = [{ id: fam.family_id, heading: 'Records for the family', empty: 'No evidence record names this family.' }]
-            .concat(fam.submission_numbers.map(sn => ({ id: sn, heading: `Records for member ${sn}`, empty: `No evidence record names ${sn}.` })));
+        const sources = [{ id: fam.family_id, heading: 'Evidence records for the family', empty: 'No evidence record names this family.' }]
+            .concat(fam.submission_numbers.map(sn => ({ id: sn, heading: `Evidence records for ${sn}`, empty: `No evidence record names ${sn}.` })));
         return `
-            <div class="dl-detail-head">
-                <h5>${esc(fam.family_name)}</h5>
-                ${closeBtn}
-            </div>
-            <p class="note">${familyStatus(fam)} · ${esc((fam.organization_names || []).join('; '))}</p>
-            <h6 class="dl-sub-h">Member submissions</h6>
+            ${detailHead(esc(fam.family_name), `${stop(esc((fam.organization_names || []).join('; ')))} ${esc(familyStatus(fam))}. ${esc(aboutNames(n))}`)}
+            ${evidenceHTML(sources, counts.set_aside_by_rule, data, state, drafts, { unit: 'families', id: fam.family_id })}
+            <h5>${plural(n, 'submission', 'submissions')}</h5>
             ${membersHTML(fam, data)}
-            <p class="note"><strong>${n > 1 ? esc(cannotTellApart(n)) : 'The family has one submission. A name match is still a family-level candidate: it rests on the listed name, not on an identifier in a document of the submission.'}</strong> Documents and route-by-route coverage are listed on each submission.</p>
-            <h5 class="dl-evidence-h">Evidence records</h5>
-            ${evidenceHTML(sources, counts.set_aside_by_rule, data, state, drafts, { unit: 'families', id: fam.family_id })}`;
+            <p>The documents and the result of each search are listed on each submission.</p>
+            ${detailEnd}`;
     }
 
-    // ---------------------------------------------------------------- drafts, notes, methods
+    // ---------------------------------------------------------------- drafts, methods
 
     // The entry a draft was saved on, if this build still lists it: { unit, id, query } for the
     // "show this entry" button (the query is what the list's search matches: a family is found
@@ -831,114 +882,111 @@
         if (!ids.length) return '';
         const items = ids.map(id => {
             const d = all[id], a = d.about || null, entry = entryOf(a, data);
-            const decision = `${esc(label(REVIEW_LABELS, d.human_review))}${d.reviewed_relationship ? ' · ' + esc(label(RELATIONSHIP_LABELS, d.reviewed_relationship)) : ''} · dated ${esc(d.reviewed_on)}. Note: ${esc(d.note)}`;
+            const decision = `${esc(label(REVIEW_LABELS, d.human_review))}${d.reviewed_relationship ? ', ' + esc(label(RELATIONSHIP_LABELS, d.reviewed_relationship)) : ''}, dated ${esc(fmtDate(d.reviewed_on))}. Reason: ${esc(d.note)}`;
             const on = a
-                ? `On ${a.level === 'family' ? 'family' : 'submission'} ${esc(entry ? entry.name : a.entry)} and study ${esc(a.study)}, ${esc(METHOD_LABELS[a.method] || a.method)}. Quoted: “${esc(a.quote)}”.${entry ? '' : ' That entry is not in this build.'}`
+                ? `On ${a.level === 'family' ? 'family' : 'submission'} ${esc(entry ? entry.name : a.entry)} and study ${esc(a.study)}. ${esc(METHOD_LABELS[a.method] || a.method)}. Quoted: “${esc(a.quote)}”.${entry ? '' : ' That entry is not in this build.'}`
                 : 'Saved before drafts recorded the evidence they were on; the link id is all that names it.';
-            return `<li class="dl-earlier-item"><p><code>${esc(id)}</code>${d.run_id ? `, saved against build <code>${esc(d.run_id)}</code>` : ''}: ${decision}</p>
-                    <p class="note">${on}</p>
-                    <div class="dl-review-actions">${entry ? `<button type="button" class="dl-btn" data-dl-goto="${esc(entry.unit + '|' + entry.id)}">Show this entry</button>` : ''}
-                        <button type="button" class="dl-btn" data-dl-remove-earlier="${esc(id)}">Remove this draft</button></div></li>`;
+            return `<li><p><code>${esc(id)}</code>${d.run_id ? `, saved against build <code>${esc(d.run_id)}</code>` : ''}: ${decision}</p>
+                    <p>${on}</p>
+                    <div class="dl-actions">${entry ? `<button type="button" class="outline-btn" data-dl-goto="${esc(entry.unit + '|' + entry.id)}">Show this entry</button>` : ''}
+                        <button type="button" class="outline-btn" data-dl-remove-earlier="${esc(id)}">Remove this draft</button></div></li>`;
         }).join('');
         return `
-                <div class="dl-earlier">
-                    <h5 id="dl-earlier-h" tabindex="-1">${num(ids.length)} ${ids.length === 1 ? 'draft was' : 'drafts were'} saved against an earlier build</h5>
-                    <p class="note">These are not exported: the evidence each decided on may have changed. Where the record is in this build under the same link id, opening its entry shows the draft, and saving it again exports it against this build. Where the evidence changed, the record has a new link id and needs a new review; the decision and note below are kept until you remove them.</p>
-                    <ul class="dl-earlier-list">${items}</ul>
-                </div>`;
+                <h5>${plural(ids.length, 'draft was', 'drafts were')} saved against an earlier build</h5>
+                <p>These are not exported, because the evidence each decided on may have changed. Where the record is in this build under the same link id, opening its entry shows the draft, and saving it again exports it. Where the evidence changed, the record has a new link id and needs a new review. The decision and reason stay here until you remove them.</p>
+                <ul class="dl-earlier">${items}</ul>`;
     }
+
+    // A section that opens. The browser opens and closes it; state.toggles remembers it for the next draw.
+    const foldHTML = (key, title, body, open) => `
+            <details class="fold"${open ? ' open' : ''}><summary id="dl-${key}-h" data-dl-toggle="${key}">${title}</summary>
+                <div>${body}</div></details>`;
 
     function draftsHTML(state, run, drafts) {
         const all = drafts.all();
         const ids = Object.keys(all);
         const csv = reviewRowsCSV(all, run);
+        const earlier = csv.earlier_build.length;
         const storage = drafts.persisted()
-            ? 'Drafts are kept in this browser\'s storage until they are cleared.'
+            ? 'Drafts are kept in this browser until they are cleared.'
             : 'This browser does not allow storage here, so drafts last only until the page is closed or reloaded.';
         const exported = state.exportOpen ? `
                 <div class="dl-export">
-                    <p class="note"><strong>${esc(EXPORT_SENTENCE)}</strong></p>
-                    <p class="note">${num(csv.n_rows)} ${csv.n_rows === 1 ? 'row' : 'rows'}, in the column order of ${REVIEW_FILE}. The first line is that file's header; leave it out when adding to a file that already has it.${csv.skipped.length ? ` ${num(csv.skipped.length)} incomplete ${csv.skipped.length === 1 ? 'draft is' : 'drafts are'} left out.` : ''}${csv.earlier_build.length ? ` ${num(csv.earlier_build.length)} ${csv.earlier_build.length === 1 ? 'draft was' : 'drafts were'} saved against an earlier build and ${csv.earlier_build.length === 1 ? 'is' : 'are'} left out; ${csv.earlier_build.length === 1 ? 'it is' : 'they are'} listed above with what ${csv.earlier_build.length === 1 ? 'it records' : 'they record'}.` : ''}</p>
-                    <label class="dl-control-label" for="dl-export-text">Review rows (CSV)</label>
-                    <textarea id="dl-export-text" class="dl-export-text" rows="${Math.min(12, csv.n_rows + 2)}" readonly>${esc(csv.text)}</textarea>
-                    <div class="dl-review-actions">
-                        <button type="button" class="dl-btn" data-dl-copy="1">Copy</button>
-                        <button type="button" class="dl-btn" data-dl-download="1">Download as a file</button>
-                        <span class="dl-review-msg" role="status">${esc(state.exportMessage || '')}</span>
+                    <p><b>${esc(EXPORT_SENTENCE)}</b></p>
+                    <p>${plural(csv.n_rows, 'row', 'rows')}, in the column order of ${REVIEW_FILE}. The first line is that file’s header; leave it out when adding to a file that already has it.${csv.skipped.length ? ` ${plural(csv.skipped.length, 'incomplete draft is', 'incomplete drafts are')} left out.` : ''}${earlier ? ` ${plural(earlier, 'draft', 'drafts')} saved against an earlier build ${earlier === 1 ? 'is' : 'are'} left out and listed above.` : ''}</p>
+                    <label for="dl-export-text">Review rows (CSV)</label>
+                    <textarea id="dl-export-text" class="text-field" rows="${Math.min(12, csv.n_rows + 2)}" readonly>${esc(csv.text)}</textarea>
+                    <div class="dl-actions">
+                        <button type="button" class="outline-btn" data-dl-copy="1">Copy</button>
+                        <button type="button" class="outline-btn" data-dl-download="1">Download as a file</button>
+                        <span role="status">${esc(state.exportMessage || '')}</span>
                     </div>
                 </div>` : '';
-        const clear = state.confirmClear
-            ? `<span class="dl-confirm" role="group" aria-label="Clear drafts">Clear ${num(ids.length)} ${ids.length === 1 ? 'draft' : 'drafts'} from this browser${csv.earlier_build.length ? `, including ${num(csv.earlier_build.length)} saved against an earlier build` : ''}?
-                    <button type="button" class="dl-btn" data-dl-clear-yes="1">Clear them</button>
-                    <button type="button" class="dl-btn" data-dl-clear-no="1">Keep them</button></span>`
-            : `<button type="button" class="dl-btn" data-dl-clear="1"${ids.length ? '' : ' disabled'}>Clear drafts</button>`;
-        return `
-            <section class="dl-block dl-drafts" aria-labelledby="dl-drafts-h">
-                <h4 id="dl-drafts-h" tabindex="-1">Draft reviews</h4>
-                <p class="note">Open a row and use “Draft a review of this record” on an evidence record. ${esc(storage)} <span role="status">${ids.length ? `${num(ids.length)} ${ids.length === 1 ? 'draft review' : 'draft reviews'}, not yet recorded.` : 'No draft review in this browser.'}</span> Drafts are never added to the published review status or to any count on this page.</p>
-                <div class="dl-review-actions">
-                    <button type="button" class="dl-btn" data-dl-export="1" aria-expanded="${Boolean(state.exportOpen)}"${ids.length ? '' : ' disabled'}>Export review rows</button>
+        const clear = !ids.length ? '' : state.confirmClear
+            ? `<span role="group" aria-label="Clear drafts">Clear ${plural(ids.length, 'draft', 'drafts')} from this browser${earlier ? `, including ${num(earlier)} saved against an earlier build` : ''}?
+                    <button type="button" class="outline-btn" data-dl-clear-yes="1">Clear them</button>
+                    <button type="button" class="outline-btn" data-dl-clear-no="1">Keep them</button></span>`
+            : '<button type="button" class="outline-btn" data-dl-clear="1">Clear drafts</button>';
+        return foldHTML('drafts', `Draft reviews saved in this browser${ids.length ? ` (${num(ids.length)})` : ''}`, `
+                <p>To draft a review, open an entry above and use “Draft a review of this record” on an evidence record. ${esc(storage)} <span role="status">${ids.length ? `${plural(ids.length, 'draft review', 'draft reviews')}, not yet recorded.` : 'No draft review in this browser.'}</span> Drafts are never added to a published review or to any count on this page.</p>
+                ${ids.length ? `<div class="dl-actions">
+                    <button type="button" class="outline-btn" data-dl-export="1" aria-expanded="${Boolean(state.exportOpen)}">Export review rows</button>
                     ${clear}
-                </div>
+                </div>` : ''}
                 ${earlierDraftsHTML(csv.earlier_build, all, state.data)}
-                ${exported}
-            </section>`;
-    }
-
-    function demographicHTML(run, summary) {
-        const n = denominator(summary, 'demographic_extractions');
-        const withValue = metric(summary, 'demographic_extractions_with_any_value').numerator;
-        const malformed = metric(summary, 'demographic_extractions_malformed').numerator;
-        const source = (run.sources || {}).demographic_extractions || {};
-        return `
-            <section class="dl-block" aria-labelledby="dl-demo-h">
-                <h4 id="dl-demo-h">Demographic evidence from FDA documents</h4>
-                <p class="note">${num(n)} demographic ${n === 1 ? 'extraction exists' : 'extractions exist'}${typeof source.n_documents === 'number' ? `, made on ${num(source.n_documents)} ${source.n_documents === 1 ? 'document' : 'documents'}` : ''}.
-                    ${withValue === 0 ? 'None reports a demographic value' : `${num(withValue)} report at least one demographic value`}; ${num(malformed)} ${malformed === 1 ? 'is' : 'are'} malformed.
-                    Each is attached to the document it read, with the population it describes unresolved. <strong>Counts from FDA filings are never added to registry counts</strong>: every extraction is marked as not addable.</p>
-            </section>`;
+                ${exported}`, state.toggles.drafts);
     }
 
     function methodsHTML(run, summary, open) {
         const s = run.sources || {};
-        const window_ = x => (x && x.first_fetched_at ? `${fmtDate(x.first_fetched_at)} to ${fmtDate(x.last_fetched_at)}` : 'window not recorded');
+        const part = key => s[key] || {};
+        const window_ = x => {
+            const [from, to] = [fmtDate(x.first_fetched_at), fmtDate(x.last_fetched_at)];
+            return !x.first_fetched_at ? 'dates not recorded' : from === to ? from : `${from} to ${to}`;
+        };
         const curatedCount = metric(summary, 'families_curated').numerator;
-        const curated = Object.entries(run.curated || {}).map(([file, n]) => `${esc(file)}: ${num(n)} ${n === 1 ? 'row' : 'rows'}`).join(' · ');
+        const curated = Object.entries(run.curated || {}).map(([file, n]) => `${esc(file)} ${plural(n, 'row', 'rows')}`).join(', ');
         const defs = (title, map) => `<dl class="dl-fields">${Object.entries(map).map(([k, d]) => `<dt>${esc(title(k))}</dt><dd>${esc(d)}</dd>`).join('')}</dl>`;
-        return `
-            <details class="dl-methods"${open ? ' open' : ''}><summary data-dl-toggle="methods">Methods, provenance and limitations</summary>
-                <h6 class="dl-sub-h">Sources of this build</h6>
-                <ul class="dl-reasons">
-                    <li>FDA's list: ${esc((s.inventory || {}).file || 'file not recorded')}, ${num((s.inventory || {}).n_rows)} rows${(s.inventory || {}).sha256 ? `, sha256 <code title="${esc(s.inventory.sha256)}">${esc(String(s.inventory.sha256).slice(0, 12))}</code>` : ''}.</li>
-                    <li>FDA documents: ${num((s.fda_documents || {}).n_lines)} addresses tried, ${esc(window_(s.fda_documents))}. FDA database pages: ${num((s.fda_database_pages || {}).n_records)} answers, ${esc(window_(s.fda_database_pages))}. openFDA: ${num((s.openfda || {}).n_records)} answers, ${esc(window_(s.openfda))}.</li>
-                    <li>Registry: ${esc((s.registry || {}).registry || 'not recorded')}, API ${esc((s.registry || {}).registry_api_version || 'not recorded')}, data timestamp ${esc((s.registry || {}).registry_data_timestamp || 'not recorded')}; ${num((s.registry || {}).n_records)} answers, ${esc(window_(s.registry))}.</li>
-                    <li>Text extraction: ${esc((s.text_extraction || {}).extraction_version || 'not recorded')}; ${(s.text_extraction || {}).ocr === false ? 'text layer only, no OCR' : 'OCR setting not recorded'}.</li>
-                    <li>Curated files applied: ${curated || 'not recorded'}. Human reviews applied: ${num((run.reviews || {}).n_applied)} of ${num((run.reviews || {}).n_rows)} rows.</li>
-                </ul>
-                <h6 class="dl-sub-h">Counting units</h6>
+        const list = items => `<ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>`;
+        const sum = part('inventory').sha256;
+        const malformed = metric(summary, 'demographic_extractions_malformed').numerator;
+        const read = part('demographic_extractions').n_documents;
+        return foldHTML('methods', 'How links are made, with sources and limits', `
+                <h5>What a link is</h5>
+                ${list(['A link is one piece of text found in one source, shown with the place where it stands. It does not say that a study supported, tested or followed a device.',
+                    'A submission is linked only where an ID number was found: a study’s number in a document that FDA published for the submission, or the submission’s number in the study’s record.',
+                    'A device’s name in a study’s title or intervention points to a product family, never to one submission, because every submission of the family carries that name.',
+                    'When the sponsor agrees with the manufacturer, that supports a match. A match is not dropped when they differ, and agreement alone makes none.',
+                    'Study dates are shown beside FDA’s decision dates. They decide nothing.'])}
+                <h5>Sources of this build</h5>
+                ${list([`FDA’s list: ${esc(part('inventory').file || 'file not recorded')}, ${num(part('inventory').n_rows)} rows${sum ? `, checksum <code title="${esc(sum)}">${esc(String(sum).slice(0, 12))}</code>` : ''}.`,
+                    `FDA documents: ${num(part('fda_documents').n_lines)} addresses tried, ${esc(window_(part('fda_documents')))}. FDA database pages: ${num(part('fda_database_pages').n_records)} answers, ${esc(window_(part('fda_database_pages')))}. openFDA: ${num(part('openfda').n_records)} answers, ${esc(window_(part('openfda')))}.`,
+                    `Registry: ${esc(part('registry').registry || 'not recorded')}, API ${esc(part('registry').registry_api_version || 'not recorded')}, data of ${esc(fmtDate(part('registry').registry_data_timestamp))}; ${num(part('registry').n_records)} answers, ${esc(window_(part('registry')))}.`,
+                    `Text extraction: ${esc(part('text_extraction').extraction_version || 'not recorded')}; ${part('text_extraction').ocr === false ? 'text layer only, no reading of scans' : 'whether scans are read is not recorded'}.`,
+                    `Curated files applied: ${curated || 'not recorded'}. Reviews by a person applied: ${num((run.reviews || {}).n_applied)} of ${num((run.reviews || {}).n_rows)} rows.`])}
+                <h5>What is counted</h5>
                 ${defs(k => k.replace(/_/g, ' '), run.counting_units)}
-                <h6 class="dl-sub-h">Evidence kinds in the list columns</h6>
-                ${defs(k => KIND_SHORT[k] || k, Object.fromEntries(run.vocabularies.evidence_kinds.map(k => [k, run.evidence_kinds[k]])))}
-                <h6 class="dl-sub-h">Limitations</h6>
-                <ul class="dl-reasons">
-                    <li>Text is read from the text layer of each PDF. No OCR is run, so a scanned page is not read and a study number on it is not found.</li>
-                    <li>A name search can find only studies whose title or intervention carries the listed device name. A study that never names the device is not found, and a name shared with other products returns studies of those products.</li>
-                    <li>${curatedCount === 0 ? 'Candidate families are grouped by rule and none is curated, so the number of families is not a number of products.' : 'Families not marked curated are grouped by rule and are not a count of products.'}</li>
-                    <li>This is one retrieval, frozen. FDA and the registry can change what they serve; a later build is a different build with its own id.</li>
-                    <li>The evidence columns of the list count a family-level record on every member submission. They describe a row and are not totals.</li>
-                    <li>Tests, hash checks and a reproducible build show that the rules were applied as written. They do not show that a link is right. That is a person's review, recorded in ${REVIEW_FILE}.</li>
-                </ul>
-                <p class="note">Build ${esc(run.run_id)}${run.build_run_id ? ` (engine build ${esc(run.build_run_id)})` : ''} · built ${esc(fmtDate(run.generated_at))} · method ${esc(run.method_version || 'not recorded')} · engine commit ${esc(String((run.producer || {}).commit || 'not recorded').slice(0, 10))}. Built by hand; not refreshed weekly.</p>
-            </details>`;
+                <h5>Kinds of evidence record</h5>
+                ${defs(k => KIND_WORDS[k] || k.replace(/_/g, ' '), Object.fromEntries(run.vocabularies.evidence_kinds.map(k => [k, run.evidence_kinds[k]])))}
+                <h5>Limits</h5>
+                ${list(['Text is read from the text layer of each PDF. A scanned page is not read, and a study number on it is not found.',
+                    'A search by name finds only studies whose title or intervention carries the listed name. A study that never names the device is not found, and a name shared with other products brings up studies of those products.',
+                    curatedCount === 0 ? 'Product families are grouped by rule and none is curated, so their number is not a number of products.' : 'Families not marked as curated are grouped by rule and are not a count of products.',
+                    `The demographic extractions${typeof read === 'number' ? ` were made on ${plural(read, 'document', 'documents')}` : ' are a pilot'}, and ${malformed === 1 ? '1 is' : `${malformed ? num(malformed) : 'none'} are`} malformed. Which population each describes is not settled. Counts from FDA filings are never added to registry counts.`,
+                    'This is one retrieval, frozen. FDA and the registry can change what they serve; a later build is a different build with its own id.',
+                    'A family’s records are listed on each of its submissions. The tallies on a row describe that row and are not totals.',
+                    `Tests, checksums and a reproducible build show that the rules were applied as written. They do not show that a link is right. That is a person’s review, recorded in ${REVIEW_FILE}.`])}
+                <p class="dl-build">Build ${esc(run.run_id)}${run.build_run_id ? ` (engine build ${esc(run.build_run_id)})` : ''}, made ${esc(fmtDate(run.generated_at))}, method ${esc(run.method_version || 'not recorded')}, engine commit ${esc((run.producer || {}).commit ? String(run.producer.commit).slice(0, 10) : 'not recorded')}. Built by hand, not every week.</p>`, open);
     }
 
     // ---------------------------------------------------------------- the live view
 
-    const state = { data: null, unit: 'submissions', coverage: '', pathway: '', query: '', page: 0, open: null, opener: null,
+    const state = { data: null, unit: 'submissions', coverage: '', pathway: '', query: '', page: 0, open: null,
+                    evidence: null, evidenceError: null, evidenceLoading: null, allLinked: false, narrow: false,
                     detail: null, detailError: null, setAside: null, setAsideError: null, setAsideLoading: false, showSetAside: false,
                     working: {}, messages: {}, toggles: {}, exportOpen: false, exportMessage: '', confirmClear: false, request: 0,
                     dataLoading: null };
-    let head = null;        // the promise of { run, summary, current }, shared with the unit cards
+    let head = null;        // the promise of { run, summary, current }, shared with the Device list's counts
     let store = null;
 
     // run.json and summary.json, checked. This family is published by hand, so the page's
@@ -970,22 +1018,26 @@
         return by;
     }
 
+    // On a phone the browser of every submission is a section that opens, like those below it.
     function paneHTML(drafts) {
         const { run, summary } = state.data;
+        const n = inState(summary, LINKED);
+        const browse = `${controlsHTML(state, run)}${listHTML(state.data, state, drafts)}`;
         return `
-            ${headHTML(run, summary)}
-            ${unitsHTML(run, summary)}
-            ${coverageHTML(run, summary)}
-            ${evidenceSummaryHTML(run, summary)}
-            <section class="dl-block dl-browser" aria-labelledby="dl-browser-h">
-                <h4 id="dl-browser-h">Submissions and families</h4>
-                <p class="note">Filters choose which rows are listed. Open a row to read its source rows, documents, coverage and every evidence record in place; Escape closes it.</p>
-                ${controlsHTML(state, run)}
-                ${listHTML(state.data, state, drafts)}
-            </section>
-            ${draftsHTML(state, run, drafts)}
-            ${demographicHTML(run, summary)}
-            ${methodsHTML(run, summary, state.toggles.methods)}`;
+            ${headHTML(summary)}
+            ${outcomesHTML(run, summary)}
+            ${n ? `<section class="tab-section"><h3 id="dl-linked-h" tabindex="-1">${n === 1 ? 'The submission and its studies' : `The ${num(n)} submissions and their studies`}</h3>
+                <div id="dl-linked">${linkedHTML(state.data, state)}</div></section>` : ''}
+            <div class="tab-section tab-columns">
+                <section>${evidenceSummaryHTML(summary)}</section>
+                <section>${notesHTML(run, summary)}</section>
+            </div>
+            ${state.narrow ? '' : `<section class="tab-section"><h3 id="dl-browse-h">Browse every submission</h3>${browse}</section>`}
+            <div class="tab-section">
+                ${state.narrow ? foldHTML('browse', 'Browse every submission', browse, state.toggles.browse) : ''}
+                ${draftsHTML(state, run, drafts)}
+                ${methodsHTML(run, summary, state.toggles.methods)}
+            </div>`;
     }
 
     // The pane's first load (head, submissions and families), shared: an open made while it is in
@@ -1008,8 +1060,12 @@
         return state.dataLoading;
     }
 
+    const phone = root.matchMedia ? root.matchMedia('(max-width: 45em)') : null;
+
     // deps.fetchJSON(path, reload) -> parsed JSON, throwing 'HTTP <status>' on an HTTP error.
-    // deps.storage (optional) stands in for localStorage; deps.today (optional) for the date.
+    // deps.meta (optional) is the element for the title line's text, and deps.listSha256 the
+    // checksum of the list that the Device list pane drew. deps.storage (optional) stands in for
+    // localStorage; deps.today (optional) for the date.
     async function open(el, deps) {
         const fetchJSON = deps.fetchJSON;
         if (!store) {
@@ -1019,19 +1075,20 @@
         }
         const today = () => (deps.today ? deps.today() : localDate());
         if (!state.data) {
-            el.innerHTML = '<p class="note" role="status">Loading the study links and evidence…</p>';
+            el.innerHTML = '<p class="tab-note" role="status">Loading the study links…</p>';
             try { await loadData(fetchJSON); } catch (err) {
                 // An open that shares a load which failed draws the failure only while no data is
                 // held; the pane is never replaced by an error once it has been drawn from good data.
                 if (state.data) return;
                 const message = String((err && err.message) || err);
                 el.innerHTML = /HTTP 404/.test(message)
-                    ? '<div class="panel-hero"><h3>Study links and evidence</h3><p class="note">The study-link data is not available on this site.</p></div>'
-                    : `<p class="note" role="alert">The study-link data could not be read: ${esc(message)}.</p>`;
+                    ? '<p class="tab-note">The study-link data is not available on this site.</p>'
+                    : `<p class="tab-note" role="alert">The study-link data could not be read: ${esc(message)}.</p>`;
                 return;
             }
         }
         const data = state.data;
+        if (deps.meta) deps.meta.textContent = metaText(data.run, deps.listSha256);
 
         // A draw replaces the pane's markup, and with it whichever control had focus. The
         // caller names the element that should hold focus afterwards, by selector.
@@ -1062,40 +1119,72 @@
             }
         }
 
-        // One load of the evidence and documents files, shared: a row opened while it is in
-        // flight waits for the same load, so whichever row is open when it lands is redrawn.
+        // One load of a file's worth of state, shared by whoever waits for it, and cleared once it
+        // lands, so that a load that failed is asked again the next time.
+        function shared(key, work) {
+            if (!state[key]) {
+                const load = work();
+                state[key] = load;
+                load.then(() => { if (state[key] === load) state[key] = null; });
+            }
+            return state[key];
+        }
+        const reason = err => String((err && err.message) || err);
+        function ensureEvidence() {
+            if (state.evidence) return Promise.resolve();
+            return shared('evidenceLoading', async () => {
+                state.evidenceError = null;
+                try {
+                    const file = await data.current('evidence.json');
+                    const problem = dataProblem(data.run, data.summary, { evidence: file });
+                    if (problem) throw new Error(problem);
+                    state.evidence = { file, bySource: indexBySource(file) };
+                } catch (err) { state.evidenceError = reason(err); }
+            });
+        }
+        // What an opened row needs: the evidence records and the documents they stand in. A row
+        // opened while they load waits for the same load.
         function ensureDetail() {
             if (state.detail) return Promise.resolve();
-            if (!state.detailLoading) {
+            return shared('detailLoading', async () => {
                 state.detailError = null;
-                const load = (async () => {
-                    try {
-                        const [evidence, documents] = await Promise.all([data.current('evidence.json'), data.current('documents.json')]);
-                        const problem = dataProblem(data.run, data.summary, { evidence, documents });
-                        if (problem) throw new Error(problem);
-                        const docsById = {};
-                        for (const list of Object.values(documents.documents)) for (const d of list) docsById[d.document_id] = d;
-                        state.detail = { evidence, documents, docsById, bySource: indexBySource(evidence) };
-                    } catch (err) { state.detailError = String((err && err.message) || err); }
-                })();
-                state.detailLoading = load;
-                // Cleared once it lands, so a failed load is asked again when a row is next opened.
-                load.then(() => { if (state.detailLoading === load) state.detailLoading = null; });
-            }
-            return state.detailLoading;
+                try {
+                    const [documents] = await Promise.all([data.current('documents.json'), ensureEvidence()]);
+                    const problem = state.evidence ? dataProblem(data.run, data.summary, { documents }) : state.evidenceError;
+                    if (problem) throw new Error(problem);
+                    const docsById = {};
+                    for (const list of Object.values(documents.documents)) for (const d of list) docsById[d.document_id] = d;
+                    state.detail = { evidence: state.evidence.file, bySource: state.evidence.bySource, documents, docsById };
+                } catch (err) { state.detailError = reason(err); }
+            });
+        }
+        // Reads the studies that the linked submissions name, then fills their list alone: a draw of
+        // the whole pane would take the caret from a reader who has begun to type.
+        async function fillLinked() {
+            if (state.evidence || !inState(data.summary, LINKED)) return;
+            await ensureEvidence();
+            const part = el.querySelector('#dl-linked');
+            if (part) part.innerHTML = linkedHTML(data, state);
         }
 
-        async function openRow(id) {
+        // Opens an entry under its row. `from` is set when a control elsewhere on the pane asked
+        // for it: { study } then names the record to show, and the page scrolls to it.
+        async function openRow(id, from) {
             const request = ++state.request;
             state.open = { unit: state.unit, id };
             state.showSetAside = false;
-            draw('#dl-detail');
+            const show = () => {
+                const record = from && from.study && state.detail ? `[data-dl-study="${attr(from.study)}"]` : null;
+                const target = (record && draw(record)) || draw('#dl-detail');
+                if (from && target && target.scrollIntoView) target.scrollIntoView({ block: 'start' });
+            };
+            show();
             if (!state.detail) {
                 await ensureDetail();
                 // The latest choice wins: a file that arrives after the row was closed, or
                 // another opened, redraws nothing.
                 if (request !== state.request || !state.open || state.open.id !== id) return;
-                draw('#dl-detail');
+                show();
             }
         }
         function closeRow() {
@@ -1166,15 +1255,18 @@
             const b = ev.target && ev.target.closest ? ev.target.closest('button, summary') : null;
             if (!b || (el.contains && !el.contains(b))) return;
             const d = b.dataset || {};
+            if (d.dvName !== undefined) { root.DeviceList.toggleName(b); return; }
+            if (d.dlAll) { state.allLinked = true; draw('#dl-linked-h'); return; }
+            if (d.dlEvidence) { state.evidenceError = null; draw('#dl-linked-h'); fillLinked(); return; }
             if (d.dlToggle) { state.toggles[d.dlToggle] = !(b.parentElement && b.parentElement.open); return; }   // the browser opens it; remember for the next draw
             if (d.dlUnit) { state.unit = d.dlUnit; state.page = 0; state.open = null; state.request++; draw(`[data-dl-unit="${attr(d.dlUnit)}"]`); return; }
             if (d.dlPage !== undefined) {
-                // Focus stays on the direction pressed; at the first or last page, where that
-                // button is disabled, it moves to the other one.
+                // Focus stays on the direction pressed; at the first or last page, which has no
+                // such button, it moves to the other one.
                 const p = Math.max(0, parseInt(d.dlPage, 10) || 0);
                 const dir = p >= state.page ? 1 : -1;
                 state.page = p; state.open = null; state.request++;
-                if (!draw(`[data-dl-page="${p + dir}"]:not([disabled])`)) {
+                if (!draw(`[data-dl-page="${p + dir}"]`)) {
                     const other = el.querySelector ? el.querySelector(`[data-dl-page="${p - dir}"]`) : null;
                     if (other && other.focus) other.focus({ preventScroll: true });
                 }
@@ -1187,11 +1279,12 @@
             if (d.dlRemoveEarlier) { store.remove(d.dlRemoveEarlier); delete state.working[d.dlRemoveEarlier]; draw(store.all()[d.dlRemoveEarlier] ? null : '#dl-drafts-h'); return; }
             if (d.dlGoto) {
                 // Clear the filters and search for the entry, so its row is on the first page.
-                const [unit, id] = String(d.dlGoto).split('|');
+                const [unit, id, study] = String(d.dlGoto).split('|');
                 const entry = entryOf({ level: unit === 'families' ? 'family' : 'submission', entry: id }, data);
                 if (!entry) return;
                 state.unit = unit; state.coverage = ''; state.pathway = ''; state.query = entry.query; state.page = 0;
-                openRow(id); return;
+                state.toggles.browse = true;
+                openRow(id, { study }); return;
             }
             if (d.dlRemove) { store.remove(d.dlRemove); delete state.working[d.dlRemove]; state.messages[d.dlRemove] = 'Draft removed.'; draw(`[data-dl-save="${attr(d.dlRemove)}"]`); return; }
             if (d.dlExport) { state.exportOpen = !state.exportOpen; state.exportMessage = ''; draw(state.exportOpen ? '#dl-export-text' : '[data-dl-export]'); return; }
@@ -1227,14 +1320,18 @@
             if (s && s.setSelectionRange) s.setSelectionRange(s.value.length, s.value.length);
         };
         el.onkeydown = ev => { if (ev.key === 'Escape' && state.open) { if (ev.preventDefault) ev.preventDefault(); closeRow(); } };
+        state.narrow = Boolean(phone && phone.matches);
+        if (phone) phone.onchange = () => { state.narrow = phone.matches; redrawKeepingFocus(); };
         draw();
+        fillLinked();
     }
 
     root.DeviceLinks = {
-        open, loadHead, dataProblem, coverageOf, countsOf, expandRecord, filterSubmissions, filterFamilies,
-        draftProblem, reviewRowsCSV, draftStore, localDate, fmtDate,
-        unitCardsHTML, headHTML, unitsHTML, coverageHTML, evidenceSummaryHTML, controlsHTML, listHTML, recordHTML,
-        submissionDetailHTML, familyDetailHTML, documentsHTML, draftsHTML, demographicHTML, methodsHTML,
-        COVERAGE_LABELS, NEGATIVE_FINDING, REVIEW_COLUMNS, EXPORT_SENTENCE, SET_ASIDE_LABEL, FAMILY_MARK, STORAGE_KEY,
+        open, loadHead,
+        // for the tests
+        dataProblem, coverageOf, countsOf, expandRecord, filterSubmissions, filterFamilies, draftProblem, reviewRowsCSV,
+        draftStore, localDate, fmtDate, metaText, headHTML, outcomesHTML, studiesOf, linkedHTML, evidenceSummaryHTML, notesHTML,
+        controlsHTML, tallyText, listHTML, recordHTML, submissionDetailHTML, familyDetailHTML, documentsHTML, draftsHTML, methodsHTML,
+        COVERAGE_LABELS, COVERAGE_MEANING, NEGATIVE_FINDING, REVIEW_COLUMNS, EXPORT_SENTENCE, FAMILY_MARK, STORAGE_KEY,
     };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

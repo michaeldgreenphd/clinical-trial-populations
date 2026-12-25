@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { chartColorSource } from './chart_colors.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
@@ -37,8 +38,8 @@ const blockAt = (sig, end) => {
 const escapeHtml = (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 function rowsHarness() {
-    const context = vm.createContext({ escapeHtml, DEMO_INK: { absent: '#8A968F' } });
-    vm.runInContext(lineAt('const DONUT_ABSENT_LABELS =') + fnAt('function demoScale(maxPct)')
+    const context = vm.createContext({ escapeHtml });
+    vm.runInContext(chartColorSource(app) + lineAt('const DONUT_ABSENT_LABELS =') + fnAt('function demoScale(maxPct)')
         + fnAt('function demoRowsHtml(rows, opts = {})') + fnAt('function demoRowsFromTotals(totals, colors)'), context);
     return (src) => vm.runInContext(src, context);
 }
@@ -51,10 +52,9 @@ function raceDistribution(studies, apart = false) {
         id, set innerHTML(v) { this.html = v; }, get innerHTML() { return this.html; },
     });
     const context = vm.createContext({
-        escapeHtml, DEMO_INK: { absent: '#8A968F' }, DEMO_COLORS: { race: { white: '#0F7A4F' } },
-        charts: {}, dashboardSummary: null, document: { getElementById: element },
+        escapeHtml, charts: {}, dashboardSummary: null, document: { getElementById: element },
     });
-    vm.runInContext(lineAt('const DONUT_ABSENT_LABELS =') + blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n')
+    vm.runInContext(chartColorSource(app) + lineAt('const DONUT_ABSENT_LABELS =') + blockAt('const RACE_ETHNICITY_ONLY_LABEL', '\n}\n')
         + blockAt('// ── Middle Eastern or North African apart from White', '// (end of the Middle Eastern or North African block)') + '\n'
         + fnAt('function demoScale(maxPct)') + fnAt('function demoRowsHtml(rows, opts = {})')
         + fnAt('function demoRowsFromTotals(totals, colors)') + fnAt('function renderRaceDistribution(filtered)'), context);
@@ -149,7 +149,9 @@ test('the note is hidden until the label is hovered or focused', () => {
     assert.match(css, /\.demo-label-noted:hover ~ \.demo-note,\s*\.demo-label-noted:focus ~ \.demo-note,\s*\.demo-note:hover \{ display: block; \}/);
     assert.match(css, /\.demo-label-noted:focus-visible \{ outline:/);
     const rule = css.slice(css.indexOf('.demo-note {'), css.indexOf('}', css.indexOf('.demo-note {')));
-    assert.match(rule, /background: #[0-9a-f]{6};/i);
+    // Opaque, so it reads the same over any panel: a token that is a plain hex.
+    const [, token] = rule.match(/background: var\((--[\w-]+)\);/);
+    assert.match(css, new RegExp(`${token}: #[0-9a-f]{6};`, 'i'));
 });
 
 test('the note spans its row in the flow, within the panel', () => {

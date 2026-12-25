@@ -4,8 +4,7 @@
  * isMobileDevice is fixed when the page loads, so a desktop window narrowed
  * afterwards kept every chart's desktop text: axis titles longer than their
  * axis ran off the canvas, an event caption landed on the Overview's y title,
- * the FDA dot plot's rows collapsed until values sat on the row above, and the
- * Overview chart, once narrowed, never grew back. The functions here are
+ * and the Overview chart, once narrowed, never grew back. The functions here are
  * app.js's own, sliced out and run in a vm against stub charts whose text
  * width is 7px a character.
  *
@@ -21,6 +20,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { chartColorSource } from './chart_colors.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
@@ -130,7 +130,6 @@ test('a title with no short form is hidden rather than cut; a chart without titl
 
 test('the axis-title plugin is registered, and the clipped titles carry a short form', () => {
     assert.match(app, /Chart\.register\(civicWatermarkPlugin, civicEventLinesPlugin, civicAxisTitleFitPlugin\)/);
-    assert.equal((app.match(/text: 'Number of list rows', short: 'List rows'/g) || []).length, 2, 'an AI Devices chart lost its short title');
     assert.match(fnSource('function demoConfig(config, spec = {})'), /short: spec\.yTitleShort/);
     assert.match(fnSource('function renderIndustryTrend(rows)'), /'Median % female per trial', short: '% female'/);
 });
@@ -150,7 +149,7 @@ function eventChart({ px, left = 60, right = 560, top = 40, above = false, label
 
 test('an event caption goes right of its line, else left, else is left out, and above the plot never goes left', () => {
     const { run, ctx } = context({ CHART_EVENT_LINES: {} });
-    run(objSource('const civicEventLinesPlugin = {') + 'globalThis.civicEventLinesPlugin = civicEventLinesPlugin;');
+    run(chartColorSource(app) + objSource('const civicEventLinesPlugin = {') + 'globalThis.civicEventLinesPlugin = civicEventLinesPlugin;');
     const plugin = ctx.civicEventLinesPlugin;
     const label = 'FDAAA Final Rule effective';   // 26 characters: 182px
     const right = eventChart({ px: 200 });
@@ -177,18 +176,30 @@ test('an event caption goes right of its line, else left, else is left out, and 
     assert.equal(aboveRight.ctx.drawn[0].y, aboveRight.chartArea.top - 10, 'the caption above the plot moved');
 });
 
-test('every chart with a captioned marker names its markers in a footnote too', () => {
-    // Leaving a caption out is safe only because the page still says what
-    // the line is.
+test('every chart that draws the 2017 line has the foot line that says what it is', () => {
+    // Most charts draw the line without a caption, and a caption that does not
+    // fit is left out, so the line at the foot of the tab has to name it.
     const block = app.slice(app.indexOf('const CHART_EVENT_LINES = {'), app.indexOf('};', app.indexOf('const CHART_EVENT_LINES = {')));
-    const captioned = [...block.matchAll(/'([\w-]+-chart)': \[([\s\S]*?)\](?=,\n|\n)/g)]
-        .filter(([, , body]) => /label: '[^']+'/.test(body)).map(([, id]) => id);
-    assert.deepEqual(captioned.sort(), ['ai-nonk-chart', 'ai-timeline-chart', 'reporting-trends-chart']);
-    for (const id of captioned) {
+    const marked = [...block.matchAll(/'([\w-]+-chart)':\s+\[\{ x: '(\d+)'/g)].map(([, id, year]) => [id, year]);
+    // The current Sex and Gender tabs pass theirs with the chart.
+    const passed = { sgRenderPercentFemale: 'sg-pf-chart', sgRenderGenderTrend: 'sg-gender-trend-chart' };
+    for (const [fn, id] of Object.entries(passed)) {
+        const at = app.indexOf(`function ${fn}(`);
+        const year = /eventLines: \[\{ x: '(\d+)'/.exec(app.slice(at, app.indexOf('\n}\n', at)))?.[1];
+        assert.ok(year, `${fn} draws no line`);
+        marked.push([id, year]);
+    }
+    assert.equal(app.split(/\beventLines: \[\{/).length - 1, Object.keys(passed).length, 'another chart passes a line of its own: add it here');
+    assert.ok(marked.length >= 14, `found only ${marked.length} charts with a line`);
+    // The zoomed charts are where a change after 2017 can be seen.
+    for (const id of ['sg-quality-zoom-chart', 'sg-gender-zoom-chart']) assert.ok(marked.some(([m]) => m === id), `${id} draws no line`);
+    for (const [id, year] of marked) {
         const at = html.indexOf(`<canvas id="${id}"`);
         assert.ok(at > 0, `${id} is not in index.html`);
-        const after = html.slice(at, html.indexOf('</div>', html.indexOf('</div>', at) + 1));
-        assert.match(after, /class="chart-footnote[^"]*">(Dashed 2017 marker|Markers:)/, `${id} has no footnote naming its markers`);
+        const group = html.slice(at, Math.min(...['<div class="sg-legacy">', '</section>'].map((end) => html.indexOf(end, at)).filter((i) => i > 0)));
+        const foot = /<p class="chart-footnote[^"]*">(.*?)<\/p>/.exec(group)?.[1] ?? '';
+        assert.ok(foot.startsWith('Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, '
+            + `in effect since January ${year}. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>`), `${id} has no foot line that names its line: "${foot}"`);
     }
 });
 
@@ -245,21 +256,7 @@ test('the Overview chart takes its height from its box, records what it drew, an
     assert.match(css, /#overview \.overview-trends-canvas \{[^}]*min-height: 0;/);
 });
 
-// ── The FDA dot plot and the Industry trend ──
-
-test("the FDA dot plot's height has a floor, and its narrow treatment follows the chart's width", () => {
-    assert.match(html, /<div class="fda-reporting-canvas" id="fda-reporting-wrap"><canvas id="fda-reporting-chart"><\/canvas><\/div>/);
-    assert.match(css, /\.fda-reporting-canvas \{[^}]*aspect-ratio: 2\.6;[^}]*min-height: 360px;/);
-    const src = app.slice(app.indexOf('function renderFdaOversight(filtered)'), app.indexOf('plugins: [ChartDataLabels, fdaRowConnectorPlugin]'));
-    assert.match(src, /const narrow = \(chart\) => isMobileDevice \|\| chart\.width < 640;/);
-    assert.match(src, /maintainAspectRatio: false/);
-    assert.doesNotMatch(src, /aspectRatio: isMobileDevice \? 1 : 2\.6/);
-    assert.match(src, /if \(!narrow\(this\.chart\)\) return text;\s*text = text\.replace\(/, 'the row names keep their (n=…) on a narrow chart');
-    assert.match(src, /display: \(c\) => \(narrow\(c\.chart\) \? 'auto' : true\)/, 'colliding values on a narrow chart are drawn over each other');
-    assert.match(src, /align: \(c\) => \(narrow\(c\.chart\) && c\.datasetIndex === 1 \? 'bottom' : 'top'\)/);
-    // The archive without FDA data hides the box as well as the canvas.
-    assert.match(src, /const wrap = document\.getElementById\('fda-reporting-wrap'\);\s*if \(wrap\) wrap\.style\.display = 'none';/);
-});
+// ── The Industry trend ──
 
 test('the Industry legend goes under a narrow plot, and the trend box has a floor', () => {
     const { run, ctx } = context({ CHART_LEGEND_POSITION: 'right' });

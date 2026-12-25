@@ -6,7 +6,9 @@
  *
  *  - app.js reads no record field the contract leaves out (so a new read
  *    has to be added to the contract, where the engine will see it), and
- *    the contract lists no field app.js never reads;
+ *    the contract lists no field that neither app.js nor paper_pilot.js
+ *    reads (tests/paper_pilot.test.mjs holds that module's reads to the
+ *    contract);
  *  - every published record carries every listed path, in the files the
  *    dataset's layout gives its class: all of them on the parts of an inline
  *    dataset; core on the parts, studies_tab in the studies_tab part aligned
@@ -114,7 +116,7 @@ function recordReads(source) {
 
 test('app.js reads no record field the contract leaves out', () => {
     const chains = recordReads(app);
-    const table = html.slice(html.indexOf('class="studies-table'), html.indexOf('</thead>', html.indexOf('class="studies-table')));
+    const table = html.slice(html.indexOf('<table id="studies-table"'), html.indexOf('</thead>', html.indexOf('<table id="studies-table"')));
     assert.ok(table.length > 0, 'index.html lost the studies table header');
     for (const m of table.matchAll(/data-sort="([^"]+)"/g)) chains.push([m[1]]);
     const unlisted = [...new Set(chains.map(uncovered).filter(Boolean))].sort();
@@ -142,8 +144,8 @@ test('the source scan follows nested reads, not only top-level names', () => {
 // Everything else in app.js (the filters, the charts, the table's sort and
 // search, share links, the approval queue) runs over the records as loaded,
 // so a field it reads must be core, or the split would quietly empty it.
-const CLASS_AWARE = ['breakdownHtml', 'deriveFundingSource', 'pubLabel', 'publicationsHtml', 'renderDemographicCell',
-    'renderPublications', 'renderPublicationsDetail', 'renderStudySites', 'studyDetailsHtml'];
+const CLASS_AWARE = ['breakdownHtml', 'breakdownSource', 'deriveFundingSource', 'labelMark', 'leftOutRowsHtml', 'pubLabel', 'publicationsHtml',
+    'publicationsListHtml', 'renderDemographicCell', 'renderPublications', 'reviewedEvidenceHtml', 'studyDetailsHtml', 'studySitesHtml'];
 // The entry points that hand those renderers a record from studyView.
 const CLASS_VIEWS = ['renderStudiesTable', 'showStudyDetails', 'showBreakdown', 'showPublications', 'showGeographyBreakdown'];
 
@@ -188,7 +190,7 @@ test('every record field read outside the views that wait for their class is cor
         if (klass && klass !== 'core') needs.push(`${chain.join('.')} (${klass})`);
     }
     // The table sorts every row by its data-sort key.
-    const table = html.slice(html.indexOf('class="studies-table'), html.indexOf('</thead>', html.indexOf('class="studies-table')));
+    const table = html.slice(html.indexOf('<table id="studies-table"'), html.indexOf('</thead>', html.indexOf('<table id="studies-table"')));
     for (const m of table.matchAll(/data-sort="([^"]+)"/g)) {
         const klass = readClass([m[1]]);
         if (klass !== 'core') needs.push(`sort key ${m[1]} (${klass})`);
@@ -265,10 +267,11 @@ test('members read through a list item variable are listed on every list it serv
         'app.js reads list-item fields the contract does not list; add each to a class, or to optional if records may lack it');
 });
 
-test('the contract lists no field app.js never reads', () => {
+test('the contract lists no field the site never reads', () => {
+    const source = app + read('paper_pilot.js');
     const unread = [...new Set(readPaths.map((p) => p.split('.').at(-1).replace('[]', '')))]
-        .filter((name) => !new RegExp(`[.'"\\[]${name}\\b`).test(app));
-    assert.deepEqual(unread, [], `listed but never read by app.js: ${unread.join(', ')}`);
+        .filter((name) => !new RegExp(`[.'"\\[]${name}\\b`).test(source));
+    assert.deepEqual(unread, [], `listed but never read: ${unread.join(', ')}`);
 });
 
 // Why a dataset's published files break the contract, as a list (empty when
@@ -514,6 +517,10 @@ test('the layout section says what the split spec says, word for word', () => {
         'ethnicity.raw_categories[].category': 'studies_tab',
         'sex.raw_categories[].omb_category': 'studies_tab',
         'gender.raw_categories[].omb_category': 'studies_tab',
+        'race.raw_categories[].count': 'studies_tab',
+        'ethnicity.raw_categories[].count': 'studies_tab',
+        'sex.raw_categories[].count': 'studies_tab',
+        'gender.raw_categories[].count': 'studies_tab',
         'race.unknown_ethnicity_only': 'core',
         'race.mena_in_white': 'core'
     });

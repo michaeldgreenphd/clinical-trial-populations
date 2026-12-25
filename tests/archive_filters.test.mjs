@@ -89,6 +89,7 @@ function harness({ mobile = false, summary = null } = {}) {
     const el = (id) => (els[id] ||= element(id));
     el('filter-summary-toggle').setAttribute('aria-expanded', 'false');
     el('filters').hidden = true;
+    el('study-type').value = 'INTERVENTIONAL';
     const context = vm.createContext({
         document: { getElementById: el },
         URLSearchParams,   // a Node global, not part of a bare vm context
@@ -106,7 +107,7 @@ test('on a desktop archive the line names the archive, not the device', () => {
     h.run('dashboardSummary = ' + JSON.stringify(ARCHIVE) + '; renderFilterSummary(77176, true);');
     const text = h.text();
     assert.doesNotMatch(text, /desktop feature/, 'a desktop reader is told the filters are a desktop feature');
-    assert.match(text, /^<b>77,176<\/b> trials · the full dataset, unfiltered · /);
+    assert.match(text, /^<b>77,176<\/b> studies · the full dataset, unfiltered · /);
     assert.match(text, /this archive keeps totals only/);
     assert.match(text, /filters apply to the latest data and the complete snapshots/);
     assert.doesNotMatch(text, /bi-?weekly/i, 'the engine now keeps three complete snapshots about two weeks apart');
@@ -115,7 +116,7 @@ test('on a desktop archive the line names the archive, not the device', () => {
 test('the phone view keeps its text', () => {
     const h = harness({ mobile: true, summary: ARCHIVE });
     h.run('initFilterSummary(); renderFilterSummary(77176, true);');
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 test('the Filters button is off on an archive and back on the latest data and a complete snapshot', () => {
@@ -254,7 +255,7 @@ test('a phone whose summary did not load gets the desktop archive line and a gre
 // same controls the view reads (yearWindowEnds, condition-primary/-secondary
 // values), and is redrawn wherever the button is synced: a tab click, the
 // /#industry route and every renderDashboard.
-const ARCHIVE_LINE = '<b>77,176</b> trials · the full dataset, unfiltered · ' +
+const ARCHIVE_LINE = '<b>77,176</b> studies · the full dataset, unfiltered · ' +
     'this archive keeps totals only; filters apply to the latest data and the complete snapshots';
 // years is a range, '2009–2027', or an open end, 'from 2009'.
 const industryLine = (years, conditions = 'all conditions') =>
@@ -286,7 +287,7 @@ test('on an archive with the Industry tab open the line says what the Industry v
     setControls(h, { start: '2015', end: '2020', primary: 'Heart & <Lung>', secondary: 'Breast <Cancer> & more' });
     h.run('renderFilterSummary(77176, true);');
     assert.equal(h.text(), industryLine('2015–2020',
-        'condition <b>Heart &amp; &lt;Lung&gt;</b> · subcategory <b>Breast &lt;Cancer&gt; &amp; more</b>'));
+        'condition: <b>Heart &amp; &lt;Lung&gt;</b> · subcategory: <b>Breast &lt;Cancer&gt; &amp; more</b>'));
     assert.doesNotMatch(h.text(), /\d+,\d+<\/b> trials/, 'the archive total is not the Industry count');
 });
 
@@ -362,7 +363,7 @@ test('moving the year on the Industry tab over an archive redraws the Industry l
     const cp = h.el('condition-primary');
     cp.value = 'Oncology';
     cp.listeners.change();
-    assert.equal(h.text(), industryLine('from 2015', 'condition <b>Oncology</b>'));
+    assert.equal(h.text(), industryLine('from 2015', 'condition: <b>Oncology</b>'));
 });
 
 test('leaving the Industry tab over an archive puts the archive line back', () => {
@@ -384,7 +385,7 @@ test('on the latest data the Industry tab keeps today’s line', () => {
     h.run('initFilterSummary();');
     h.el('industry').classList.add('active');
     h.run('renderFilterSummary(1234);');
-    const latest = '<b>1,234</b> trials · results posted <b>2009–2026</b> · all sponsors, purposes and conditions';
+    const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2009–2026</b>';
     assert.equal(h.text(), latest);
     h.run('syncFilterToggle();');
     assert.equal(h.text(), latest, 'a tab switch on the latest data rewrote the line');
@@ -396,17 +397,17 @@ test('the phone summary view keeps its line on the Industry tab', () => {
     h.run('initFilterSummary();');
     h.el('industry').classList.add('active');
     h.run('renderFilterSummary(77176, true); syncFilterToggle();');
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 // index.html puts a fixed "Showing" label in front of the line on every tab,
-// so each line opens with what is shown: a count of trials or a noun phrase
-// starting "the". A clause there ("Showing Industry Sponsors uses …") reads
-// as a garden-path sentence.
+// for a screen reader, so each line opens with what is shown: a count of
+// trials or studies, or a noun phrase starting "the". A clause there ("Showing Industry
+// Sponsors uses …") reads as a garden-path sentence.
 test('every line completes the Showing label in front of it', () => {
-    assert.match(html, /<span class="filter-summary-label">Showing<\/span>\s*<span class="filter-summary-text" id="filter-summary-text">/,
+    assert.match(html, /<span class="sr-only">Showing<\/span>\s*<span class="filter-summary-text" id="filter-summary-text">/,
         'the label the lines are written to follow moved or changed');
-    const opens = (text) => assert.match(text, /^(<b>[\d,]+<\/b> trials|the )/,
+    const opens = (text) => assert.match(text, /^(<b>[\d,]+<\/b> (?:trials|studies)|the )/,
         `"Showing ${text.split(' · ')[0]}" does not read as a phrase`);
     const lines = [];
     const h = harness();
@@ -419,7 +420,7 @@ test('every line completes the Showing label in front of it', () => {
     const p = harness({ mobile: true, summary: ARCHIVE });
     p.run('initFilterSummary(); renderFilterSummary(77176, true);'); lines.push(p.text());
     lines.forEach(opens);
-    assert.equal(lines[1], industryLine('from 2015', 'condition <b>Oncology</b>'));
+    assert.equal(lines[1], industryLine('from 2015', 'condition: <b>Oncology</b>'));
 });
 
 // Not every Industry sub-view applies the Year Range and Condition controls.
@@ -504,7 +505,7 @@ test('the trend view’s line names the years and conditions its rows honour', (
 
     setControls(h, { start: '2015', end: '2020', primary: 'Oncology', secondary: 'Breast' });
     h.run('renderFilterSummary(77176, true);');
-    assert.equal(h.text(), industryLine('2015–2020', 'condition <b>Oncology</b> · subcategory <b>Breast</b>'));
+    assert.equal(h.text(), industryLine('2015–2020', 'condition: <b>Oncology</b> · subcategory: <b>Breast</b>'));
 });
 
 // An open end (the end thumb at the window's end, no bound asked for) is no
@@ -543,7 +544,7 @@ test('an open end names the newest results year the Industry view includes, not 
     // A start thumb is a bound and keeps its year.
     setControls(h, { start: '2015', primary: 'Oncology' });
     h.run('renderFilterSummary(77176, true);');
-    assert.equal(h.text(), industryLine('2015–2027', 'condition <b>Oncology</b>'));
+    assert.equal(h.text(), industryLine('2015–2027', 'condition: <b>Oncology</b>'));
     assert.deepEqual(rowYears(h), [2027, null, 0, 2026]);
 });
 
@@ -603,7 +604,7 @@ test('the latest data keeps its line on the Industry tab whatever the sponsor da
     h.el('industry').classList.add('active');
     h.run(`industryData = ${sponsorData([2012, 2027])};`);
     h.run('renderFilterSummary(1234); syncFilterToggle();');
-    assert.equal(h.text(), '<b>1,234</b> trials · results posted <b>2009–2026</b> · all sponsors, purposes and conditions');
+    assert.equal(h.text(), '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2009–2026</b>');
 });
 
 // The View switch itself, on the tab's own markup and listeners
@@ -650,8 +651,8 @@ test('switching between the views over an archive shows the line where it applie
 
 test('a sub-view switch on the latest data and in the phone view leaves their lines alone', async () => {
     // The page's own controls: Study Type opens on Interventional.
-    const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2009–2026</b> · all sponsors, purposes and conditions';
-    const phone = '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature';
+    const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2009–2026</b>';
+    const phone = '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature';
     for (const [opts, line] of [[{ archive: false }, latest], [{ mobile: true }, phone]]) {
         const p = await viewPage(opts);
         for (const view of ['heatmap', 'sponsors', 'trend']) {
@@ -826,7 +827,7 @@ test('the phone summary view: /#industry after FAQ keeps the Filters button hidd
     assert.equal(h.btn.hidden, true, 'the phone summary view shows a Filters button');
     assert.equal(h.btn.getAttribute('aria-disabled'), null);
     assert.equal(h.panel.hidden, true, 'the phone summary view opened the panel');
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 // Changing the primary condition with a subcategory set. The Industry view
@@ -902,7 +903,7 @@ for (const archive of [true, false]) {
         h.pick('condition-primary', 'Oncology');
         h.pick('condition-secondary', 'Breast');
         assert.deepEqual(h.renders().at(-1), { pri: 'Oncology', sec: 'Breast', rows: 1 });
-        if (archive) assert.equal(h.text(), industryLine('2009–2018', 'condition <b>Oncology</b> · subcategory <b>Breast</b>'));
+        if (archive) assert.equal(h.text(), industryLine('2009–2018', 'condition: <b>Oncology</b> · subcategory: <b>Breast</b>'));
 
         h.pick('condition-primary', 'Cardiology');
         assert.equal(h.el('condition-secondary').value, 'all', 'the subcategory survived a new primary');
@@ -911,8 +912,8 @@ for (const archive of [true, false]) {
         assert.deepEqual(renders[0], { pri: 'Cardiology', sec: 'all', rows: 2 },
             'Industry drew the new condition with the old subcategory');
         assert.equal(h.run('industryFilteredRows().length'), renders[0].rows);
-        if (archive) assert.equal(h.text(), industryLine('2009–2018', 'condition <b>Cardiology</b>'));
-        else assert.match(h.text(), /condition <b>Cardiology<\/b>$/);
+        if (archive) assert.equal(h.text(), industryLine('2009–2018', 'condition: <b>Cardiology</b>'));
+        else assert.match(h.text(), /condition: <b>Cardiology<\/b>$/);
 
         // Back to all: one draw, both controls at all.
         h.pick('condition-primary', 'all');
@@ -1059,7 +1060,7 @@ for (const [name, failure] of [['an HTTP 500', HTTP_500], ['a body that is not J
 test('a failed sponsor load on the latest data keeps the line and the Filters button', async () => {
     const h = loadHarness({ archive: false });
     h.run('renderFilterSummary(1234); syncFilterToggle();');
-    const latest = '<b>1,234</b> trials · results posted <b>2015–2026</b> · all sponsors, purposes and conditions';
+    const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2015–2026</b>';
     assert.equal(h.text(), latest);
     h.respond(HTTP_500);
     await h.load();
@@ -1079,7 +1080,7 @@ test('the phone summary view leaves its hidden button alone when the sponsor dat
     h.run(`industryLoadFailed = true; syncFilterToggle(); renderFilterSummary(77176, true);`);
     assert.equal(h.btn.hidden, true);
     assert.equal(h.btn.getAttribute('aria-disabled'), null);
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 // JSON that is not the sponsor dataset (Codex, PR #255): {} used to be kept
@@ -1142,7 +1143,7 @@ test('the first published sponsor format still loads, and a reopen keeps it with
 test('{} for the sponsor data on the latest data keeps the line and the Filters button, and a reopen fetches again', async () => {
     const h = loadHarness({ archive: false });
     h.run('renderFilterSummary(1234); syncFilterToggle();');
-    const latest = '<b>1,234</b> trials · results posted <b>2015–2026</b> · all sponsors, purposes and conditions';
+    const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2015–2026</b>';
     h.respond(EMPTY);
     await h.load();
     assert.match(h.el('industry-state').textContent, /^Could not load the industry sponsor dataset/);

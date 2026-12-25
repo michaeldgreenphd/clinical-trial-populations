@@ -51,6 +51,9 @@ import vm from 'node:vm';
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const app = read('app.js');
 const html = read('index.html');
+// The heading over the Overview's shares names what they are shares of. It is
+// the page's own text: no way of painting the Overview may write over it.
+const SHARE_HEADING = 'Share of total studies';
 
 function fnSource(signature) {
     const at = app.indexOf(signature);
@@ -276,6 +279,7 @@ const SITE = [
     fnSource('function renderDashboard()'),
     fnSource('function escapeHtml('),
     fnSource('function renderReportingTrends('),
+    fnSource('function yearTick(value, index, ticks)'),
     fnSource('function setDataPulledDate(iso)'),
     fnSource('function sgQueryParams(hash, search)'),
     // The archive selector's dates (history.json).
@@ -292,7 +296,7 @@ const SITE = [
     fnSource('function firstViewSummaryProblem(summary, run)'),
     fnSource('function firstViewProblem(summary, run)'),
     fnSource('function overviewOnScreen()'),
-    fnSource('function paintOverviewFromBlock(b, years)'),
+    fnSource('function paintOverviewFromBlock(b)'),
     fnSource('function paintFirstView(summary)'),
     fnSource('async function firstViewOrFigure(summary)'),
     fnSource('function withdrawFirstView()'),
@@ -754,7 +758,7 @@ test('the year window is sized to the block\'s newest year before it is checked'
     assert.equal(p.el('year-end').max, '2027');
     assert.equal(p.el('year-end').value, '2027');
     assert.match(p.text('filter-summary-text').html, /results posted <b>2009–2027<\/b>/);
-    assert.equal(p.text('stat-sub-total').text, 'results posted 2009–2027');
+    assert.equal(p.text('stat-sub-total').text, SHARE_HEADING);
     // The records size it the same way: nothing moves when they arrive.
     const painted = p.overview();
     p.loadRecords(records);
@@ -829,6 +833,48 @@ test('equal records leave the first view as it is; the rest of the page opens', 
     const charts = p.trendCharts();
     assert.equal(charts.length, 2);
     assert.equal(charts[1].config.options.animation, undefined, 'a filter change after the hand-over does not animate');
+});
+
+test('with no trials on screen no share is given and every count is 0, from the records and from a summary', () => {
+    const shares = ['race-reporting', 'ethnicity-reporting', 'both-reporting', 'sex-reporting', 'gender-reporting', 'sex-gender-reporting', 'all-four-reporting'];
+    const p = page();
+    p.loadRecords(syntheticRecordsWithSg());
+    assert.deepEqual(shares.map((id) => p.text(id).text).slice(0, 3), ['50.0%', '33.3%', '16.7%']);
+    p.el('phase').value = 'PHASE4';   // no synthetic record has a phase
+    p.run('renderDashboard();');
+    assert.equal(p.run('getFilteredData().length'), 0);
+    const fromSummary = page();
+    fromSummary.run(`dashboardSummary = { totalStudies: 0, byYear: {}, cards: { raceCount: 0, ethCount: 0, bothCount: 0 } }; renderDashboard();`);
+    for (const [q, rows] of [[p, shares], [fromSummary, shares.slice(0, 3)]]) {
+        assert.equal(q.text('finding-headline').text, 'No trials match these filters.');
+        assert.equal(q.text('total-studies').text, '0');
+        assert.equal(q.text('stat-sub-total').text, SHARE_HEADING);
+        // "0%" would say that trials were counted and none of them report it.
+        for (const id of rows) assert.equal(q.text(id).text, '\u2014', id);
+        for (const id of rows) assert.equal(q.text(`stat-sub-${id.replace('-reporting', '')}`).text, '0', id);
+    }
+});
+
+test('the trend chart stands on a stronger base line, labels its last year and names each line with its last share', () => {
+    const p = page();
+    p.loadRecords(syntheticRecordsWithSg());
+    const { data, options, plugins } = p.trendCharts().at(-1).config;
+    const [base, line] = [0, 25].map((value) => options.scales.y.grid.color({ tick: { value } }));
+    assert.ok(base && line && base !== line);
+    // Its years are labeled as on the other year charts, the last one always.
+    const axis = { width: 909, getLabels: () => data.labels, getLabelForValue: (i) => data.labels[i] };
+    const labels = data.labels.map((_, i, all) => options.scales.x.ticks.callback.call(axis, i, i, all));
+    assert.equal(options.scales.x.ticks.autoSkip, false);
+    assert.equal(labels.at(-1), data.labels.at(-1));
+    assert.ok(labels.includes(null) === data.labels.length > 10 && labels.filter(Boolean).length <= 10);
+    const words = [];
+    const pen = { save() {}, restore() {}, measureText: () => ({ width: 10 }), fillText: (text) => words.push(text) };
+    plugins[0].afterDatasetsDraw({ ctx: pen, data, chartArea: { left: 0, right: 900, top: 28, bottom: 400 },
+        getDatasetMeta: (i) => ({ data: data.datasets[i].data.map((share) => ({ y: 400 - 4 * share })) }) });
+    const last = Object.fromEntries(data.datasets.map((d) => [d.label, `${d.data.at(-1).toFixed(1)}%`]));
+    assert.deepEqual(Object.keys(last), ['Race', 'Ethnicity', 'Race and ethnicity', 'Sex', 'Gender']);
+    assert.equal(words.pop(), '% of Studies');
+    assert.deepEqual(Object.fromEntries(words.flatMap((w, i) => (i % 2 ? [] : [[w, words[i + 1]]]))), last);
 });
 
 test('keyboard focus on a control the first view closes moves to the Overview tab, not to <body>', async () => {
@@ -1479,7 +1525,7 @@ test('the engine\'s gate checks the sex/gender rows this app.js paints, from rec
     assert.equal(report.site.trials_reporting_sex, 108);
     assert.equal(report.site.trials_reporting_gender, 72);
     assert.equal(report.site.painted['sex-reporting'], '50.0%');
-    assert.equal(report.site.painted['stat-sub-gender'], '72 of 216 trials');
+    assert.equal(report.site.painted['stat-sub-gender'], '72');
 });
 
 test('the engine\'s gate passes on this app.js and index.html, run as the weekly publish runs it', () => {
@@ -1638,11 +1684,11 @@ test('a phone opens on the desktop\'s first-view Overview: 75,607 trials, 58.9% 
     assert.equal(onPhone['race-reporting'].text, '58.9%');
     assert.equal(onPhone['ethnicity-reporting'].text, '40.6%');
     assert.equal(onPhone['both-reporting'].text, '38.3%');
-    assert.equal(onPhone['stat-sub-total'].text, 'results posted 2009–2026');
-    assert.equal(onPhone['stat-sub-race'].text, '44,516 of 75,607 trials');
+    assert.equal(onPhone['stat-sub-total'].text, SHARE_HEADING);
+    assert.equal(onPhone['stat-sub-race'].text, '44,516');
     assert.equal(onPhone['finding-headline'].html, '<strong>58.9%</strong> of these trials report race, but only <strong>38.3%</strong> report race and ethnicity together.');
     assert.equal(onPhone['finding-context'].text, '75,607 trials · 20.5-point gap · ethnicity reported by 40.6%');
-    same(phone.lastCounts(), [b.trials, b.trials_reporting_race, b.trials_reporting_ethnicity, b.trials_reporting_race_and_ethnicity]);
+    same(phone.lastCounts(), [b.trials, b.trials_reporting_race, b.trials_reporting_ethnicity, b.trials_reporting_race_and_ethnicity, 'INTERVENTIONAL']);
 
     // The trend chart: each year's ratio from by_results_year, over its trials.
     const years = Object.keys(b.by_results_year).sort();
@@ -1673,7 +1719,7 @@ test('a phone\'s other tabs stay on the all-study-type aggregates, and say so', 
     }
     for (const tab of ['race', 'ethnicity', 'sex', 'gender', 'studies', 'fda-oversight']) {
         openTab(phone, tab);
-        assert.equal(phone.text('filter-summary-text').html, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`, `the ${tab} tab`);
+        assert.equal(phone.text('filter-summary-text').html, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`, `the ${tab} tab`);
     }
     openTab(phone, 'overview');
     assert.equal(phone.text('filter-summary-text').html, `<b>75,607</b> trials · Interventional studies, results posted 2009–2026${DESKTOP_ONLY}`);
@@ -1694,9 +1740,9 @@ test('without the block a phone paints as before, and says All study types', asy
     same(a.chart, b.chart);
     assert.equal(a['total-studies'].text, '80,320');
     assert.equal(a['race-reporting'].text, '57.4%');
-    assert.equal(a['stat-sub-total'].text, 'trials with results posted');
-    assert.equal(b['filter-summary-text'].html, `<b>80,320</b> trials · the full dataset, unfiltered${DESKTOP_ONLY}`);
-    assert.equal(a['filter-summary-text'].html, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(a['stat-sub-total'].text, SHARE_HEADING);
+    assert.equal(b['filter-summary-text'].html, `<b>80,320</b> studies · the full dataset, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(a['filter-summary-text'].html, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`);
     const years = Object.keys(summary.byYear).sort();
     assert.ok(a.chart.series[0].data.every((v, i) => Object.is(v, (summary.byYear[years[i]].race_reported / summary.byYear[years[i]].total) * 100)));
     same(now.infos, [], 'a summary without the block is reported');
@@ -1733,7 +1779,7 @@ test('a block that fails the desktop\'s checks leaves the phone on all study typ
         const shown = p.overview();
         for (const id of OVERVIEW_IDS) same(shown[id], noBlock[id], `${name}: #${id}`);
         same(shown.chart, noBlock.chart, `${name}: the chart`);
-        assert.equal(shown['filter-summary-text'].html, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`, name);
+        assert.equal(shown['filter-summary-text'].html, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`, name);
         assert.equal(p.infos.length, 1, `${name}: not reported`);
         assert.match(p.infos[0][0], /^The phone Overview counts all study types: /);
     }
@@ -1757,7 +1803,7 @@ test('a phone keeps the block only while its summary is on screen', async () => 
     phone.run('dashboardSummary = __archive; renderDashboard();');
     assert.equal(phone.run('phoneFirstViewOnScreen()'), null);
     assert.equal(phone.text('total-studies').text, '70,000');
-    assert.equal(phone.text('filter-summary-text').html, `<b>70,000</b> trials · All study types, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(phone.text('filter-summary-text').html, `<b>70,000</b> studies · All study types, unfiltered${DESKTOP_ONLY}`);
     // loadData's phone branch takes the verdict before the summary goes on screen.
     assert.match(fnSource('async function loadData(date)'),
         /if \(summary\) \{[^}]*?phoneFirstView = await phoneFirstViewFor\(summary\);\s*dashboardSummary = summary;/);
@@ -1804,7 +1850,7 @@ test('a desktop paints exactly as before: its first view, and an archive summary
     same(paint(false), paint(true));
     // On a desktop the archive's line says why its filters are off (PR #255).
     assert.equal(paint(false)['filter-summary-text'].html,
-        '<b>80,320</b> trials · the full dataset, unfiltered · this archive keeps totals only; filters apply to the latest data and the complete snapshots');
+        '<b>80,320</b> studies · the full dataset, unfiltered · this archive keeps totals only; filters apply to the latest data and the complete snapshots');
     // A tab switch on a desktop leaves its line as its filters wrote it.
     for (const withRecords of [false, true]) {
         const p = page();
@@ -1822,11 +1868,12 @@ test('a desktop paints exactly as before: its first view, and an archive summary
             assert.equal(p.text('filter-summary-text').html, records);
         }
     }
-    // The desktop's first view still reads its year controls for the total's line.
+    // The desktop's first view still names its year controls, in the line above the tabs.
     const desk = page({ runStamp: PHONE_SUMMARY.extracted_at, run: stampsOf(PHONE_SUMMARY) });
     assert.equal(await desk.run('firstViewOrFigure')(phoneSummary()), true);
-    assert.equal(desk.text('stat-sub-total').text, `results posted ${desk.el('year-start').value}–${desk.el('year-end').value}`);
+    assert.deepEqual([desk.el('year-start').value, desk.el('year-end').value], ['2009', '2026']);
     assert.match(desk.text('filter-summary-text').html, /<b>75,607<\/b> trials · <b>interventional<\/b> · results posted <b>2009–2026<\/b>/);
+    assert.equal(desk.text('stat-sub-total').text, SHARE_HEADING);
     // A phone never takes the desktop's first view (it has no records to hand over to).
     assert.equal((await phonePage(phoneSummary())).run('firstViewProblem')(phoneSummary(), null), 'a phone reads the summary itself');
     // renderDashboard reaches the phone's step only where it is defined, so
@@ -1836,7 +1883,7 @@ test('a desktop paints exactly as before: its first view, and an archive summary
     same(render.replace(/^\s*\/\/.*$/gm, '').match(/phone\w*/gi), ['phoneOverview', 'phoneOverview'], 'renderDashboard calls more phone code');
     assert.match(render, /if \(typeof phoneOverview === 'function'\) phoneOverview\(\);/);
     for (const sig of ['function phoneFirstViewProblem(summary, run)', 'async function phoneFirstViewFor(summary)',
-        'function renderPhoneScope()', 'function phoneOverview()', 'function paintOverviewFromBlock(b, years)']) {
+        'function renderPhoneScope()', 'function phoneOverview()', 'function paintOverviewFromBlock(b)']) {
         assert.doesNotMatch(fnSource(sig), /dashboardSummary\s*=[^=]/, `${sig} assigns dashboardSummary`);
     }
 });
@@ -1860,6 +1907,7 @@ test('a phone checks the block against the declared default study type, not a re
         const p = await restored(value);
         assert.equal(p.text('total-studies').text, '75,607', `a restored ${value}`);
         assert.equal(p.text('race-reporting').text, '58.9%', `a restored ${value}`);
+        assert.match(p.text('finding-headline').html, /of these trials report race/, `a restored ${value}`);
         assert.equal(p.text('filter-summary-text').html, `<b>75,607</b> trials · Interventional studies, results posted 2009–2026${DESKTOP_ONLY}`, `a restored ${value}`);
         same(p.infos, [], `a restored ${value}`);
     }
@@ -1898,7 +1946,7 @@ test('a phone opened on /#industry says All study types, as the Industry tab doe
     const tab = await phonePage(phoneSummary());
     openTab(tab, 'industry');
     const clicked = tab.text('filter-summary-text').html;
-    assert.equal(clicked, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(clicked, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`);
     assert.equal(await viaRoute(false), clicked, 'the route left the Overview\'s line over Industry');
     assert.equal(await viaRoute(true), clicked);
 });
