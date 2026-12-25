@@ -835,6 +835,14 @@ test('the stylesheet is balanced: every rule block that opens is closed', () => 
   assert.equal(d, 0, 'the AI Devices rules are not nested in another block');
 });
 
+test('a rule that prints a column name before a cell names its own table', () => {
+  // Other tabs use data-label too, on a button or with a label of their own, so a bare [data-label] doubles their words.
+  const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{[^{}]*attr\(data-label\)[^{}]*\}/g)].map(([, selector]) => selector.trim());
+  assert.ok(rules.some(selector => selector.includes('.dl-list')), 'the device tables lost their labels');
+  assert.deepEqual(rules.filter(selector => !/^(:is\()?[.#][\w-]+/.test(selector)), []);
+});
+
 test('absent data says so, and data that fails the contract is refused rather than half-drawn', async () => {
   const f = family();
   let L = fresh(); let p = pane();

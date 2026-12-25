@@ -5097,7 +5097,7 @@ footer p {
     .dl-by-submission > tbody > .dl-row > td:nth-child(5) { flex: 1 1 calc(100% - 5rem); }
     .dl-list > tbody > .dl-row > :last-child { margin-left: auto; }
     .dl-row .text-link { min-height: 2.75rem; margin: -0.6875rem 0; }   /* a full touch target that adds no height to the row */
-    [data-label]::before { content: attr(data-label) ": "; color: var(--ink-2); }
+    :is(.dl-linked, .dl-list, .dl-inner) [data-label]::before { content: attr(data-label) ": "; color: var(--ink-2); }
     .dl-inner > tbody > tr { display: block; padding: 0.5rem 0; border-bottom: 1px solid var(--rule-row); }
     .dl-inner > tbody > tr > :is(th, td) { padding: 0.0625rem 0; border: 0; }
     .dl-detail { padding-left: 1rem; }
