@@ -854,6 +854,22 @@ test('with no trials on screen no share is given and every count is 0, from the 
     }
 });
 
+test('the trend chart stands on a stronger base line and names each line with its last share', () => {
+    const p = page();
+    p.loadRecords(syntheticRecordsWithSg());
+    const { data, options, plugins } = p.trendCharts().at(-1).config;
+    const [base, line] = [0, 25].map((value) => options.scales.y.grid.color({ tick: { value } }));
+    assert.ok(base && line && base !== line);
+    const words = [];
+    const pen = { save() {}, restore() {}, measureText: () => ({ width: 10 }), fillText: (text) => words.push(text) };
+    plugins[0].afterDatasetsDraw({ ctx: pen, data, chartArea: { left: 0, right: 900, top: 28, bottom: 400 },
+        getDatasetMeta: (i) => ({ data: data.datasets[i].data.map((share) => ({ y: 400 - 4 * share })) }) });
+    const last = Object.fromEntries(data.datasets.map((d) => [d.label, `${d.data.at(-1).toFixed(1)}%`]));
+    assert.deepEqual(Object.keys(last), ['Race', 'Ethnicity', 'Race and ethnicity', 'Sex', 'Gender']);
+    assert.equal(words.pop(), '% of Studies');
+    assert.deepEqual(Object.fromEntries(words.flatMap((w, i) => (i % 2 ? [] : [[w, words[i + 1]]]))), last);
+});
+
 test('keyboard focus on a control the first view closes moves to the Overview tab, not to <body>', async () => {
     const p = page();
     const doc = p.context.document;

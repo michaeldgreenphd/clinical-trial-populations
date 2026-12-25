@@ -1,10 +1,11 @@
 /**
- * The header and the row of tabs, on every page of the site.
+ * The header, the row of tabs and the footer, on every page of the site.
  *
  * What is pinned: the current tab, and the menu that holds it, are named to a
- * screen reader however the tab was opened; both rows keep to the width of the
- * content below them; the tagline never makes the header taller; nothing in it
- * passes the edge of a narrow page; and on a phone every target is 44px high.
+ * screen reader however the tab was opened; both rows, and the footer, keep to
+ * the width of the content; the tagline never makes the header taller; nothing
+ * in it passes the edge of a narrow page; on a phone every target is 44px high;
+ * and the footer's date stays in one piece.
  *
  * The script runs over index.html's own markup (page_stub.mjs). There is no
  * layout here: the style tests read the values that decide it.
@@ -58,6 +59,16 @@ test('the current tab and its menu are named to a screen reader, however the tab
     }
 });
 
+test('the footer says when the data was pulled, and a narrow page does not break the date', () => {
+    const { document } = pageStub(/<footer>[\s\S]*?<\/footer>/.exec(html)[0]);
+    const escapeHtml = (s) => String(s).replace(/</g, '&lt;');
+    vm.runInNewContext(fnSource('function setDataPulledDate(') + "setDataPulledDate('2026-12-20T13:05:00.123456+00:00');", { window: {}, document, escapeHtml });
+    const source = document.querySelector('footer p');
+    assert.equal(source.textContent, 'Data source: ClinicalTrials.gov · Data last pulled 2026-12-20');
+    assert.equal(source.querySelector('time').textContent, '2026-12-20');
+    assert.equal(style('footer time')['white-space'], 'nowrap');
+});
+
 test('the row of tabs has a name', () => {
     assert.match(nav, /^<nav class="tabs" aria-label="[^"]+">/);
 });
@@ -100,9 +111,9 @@ const px = (value) => {
 };
 const PHONE = '(max-width: 45em)', NARROW = '(max-width: 768px)';
 
-test('both rows of the header line up with the content below them', () => {
+test('both rows of the header, and the footer, line up with the content between them', () => {
     const main = style('main');
-    for (const row of ['header', '.tabs']) {
+    for (const row of ['header', '.tabs', 'footer']) {
         const [, least, half, inset] = /^max\((\S+), calc\(50% - (\S+) \+ (\S+)\)\)$/.exec(style(row)['padding-inline']);
         assert.equal(px(half) * 2, px(main['max-width']), `${row}: half of main's width`);
         assert.deepEqual([least, inset], [main.padding, main.padding], `${row}: main's padding`);

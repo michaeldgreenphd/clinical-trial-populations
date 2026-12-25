@@ -675,10 +675,11 @@ h1, h2, h3, h4, h5, h6 {
 
 /* The site's name, the data's date and the tabs, on the page's own ground
    under one thin rule, as on the Overview's design board: the finding is then
-   the strongest thing on the page. Both rows keep to the width of the content
-   below them (main). */
+   the strongest thing on the page. Both rows, and the footer, keep to the
+   width of the content between them (main). */
 header,
-.tabs {
+.tabs,
+footer {
     padding-inline: max(2rem, calc(50% - 700px + 2rem));
     background: var(--background);
 }
@@ -1411,13 +1412,6 @@ main {
     color: var(--text-secondary);
 }
 
-/* Footer provenance: when the data was last pulled from the registry. */
-.footer-extracted {
-    font-family: var(--font-sans);
-    font-size: var(--fs-body);
-    opacity: 0.85;
-}
-
 .study-count {
     color: var(--text-secondary);
     font-size: var(--fs-body);
@@ -1644,12 +1638,11 @@ main {
 }
 
 footer {
-    text-align: center;
-    padding: 2.5rem 2rem;
-    background: var(--card-background);
-    border-top: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    font-size: var(--fs-body);
+    padding-block: 0.875rem 1.25rem;
+    border-top: 1px solid var(--rule);
+    color: var(--ink-muted);
+    font-size: var(--fs-small);
+    line-height: 1.45;
 }
 
 footer a {
@@ -1657,7 +1650,12 @@ footer a {
 }
 
 footer p {
-    margin: 0.25rem 0;
+    margin: 0;
+}
+
+/* A narrow line would break the date at a hyphen. */
+footer time {
+    white-space: nowrap;
 }
 
 @media (max-width: 768px) {
@@ -1702,8 +1700,14 @@ footer p {
     }
 
     header,
-    .tabs {
+    .tabs,
+    footer {
         padding-inline: 1rem;
+    }
+
+    /* Each source is two or three lines long here. */
+    footer p + p {
+        margin-top: 0.375rem;
     }
 }
 

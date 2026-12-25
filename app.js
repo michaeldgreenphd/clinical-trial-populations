@@ -4391,7 +4391,7 @@ function setDataPulledDate(iso) {
     if (!iso) return;
     window.__dataExtractedAt = String(iso).slice(0, 10);
     const el = document.getElementById('footer-extracted');
-    if (el) el.textContent = ' · Data last pulled ' + window.__dataExtractedAt;
+    if (el) el.innerHTML = ` · Data last pulled <time>${escapeHtml(window.__dataExtractedAt)}</time>`;
 }
 
 // Every chart canvas advertises its container's title and note as its text
@@ -7187,7 +7187,7 @@ function renderReportingTrends(filtered, counted) {
     // The engine's weekly check (scripts/first_view_parity.mjs) runs this
     // function without the constants at the top of the file, so it has its
     // own copy of CHART_INK's values (tests/shared_tokens.test.mjs).
-    const INK = { ink: '#1d2420', muted: '#6b756f', rule: '#e4e7e3', paper: '#ffffff' };
+    const INK = { ink: '#1d2420', muted: '#6b756f', rule: '#e4e7e3', ruleStrong: '#9aa39d', paper: '#ffffff' };
     // On a narrow canvas the lines are named by a key above the chart, not
     // at their ends, so each line also has its own dash (and its key the
     // same dash): no series is told apart by colour alone. Wide canvases name
@@ -7273,7 +7273,7 @@ function renderReportingTrends(filtered, counted) {
                     beginAtZero: true,
                     max: 100,
                     ticks: { font: tickFont, color: INK.muted, stepSize: 25, callback: (v) => (v === 100 ? '100%' : v) },
-                    grid: { color: INK.rule },
+                    grid: { color: (c) => (c.tick?.value === 0 ? INK.ruleStrong : INK.rule) },   // the base line is the stronger one
                     title: { display: narrow, text: '% of Studies', font: tickFont }
                 }
             },
