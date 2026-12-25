@@ -19,9 +19,10 @@
  *
  * The real selector handler (initHistorySelector), loadDataAndRender,
  * syncYearWindow and its helpers, renderDashboard, renderFilterSummary,
- * syncFilterToggle, industryFilteredRows, renderIndustry and start-up's
- * drawing steps run in a vm with a stub document. loadData, the chart renderers and the Industry view's
- * three drawings are stubbed; the drawings record the rows they were given.
+ * syncFilterToggle, industryFilteredRows, renderIndustry, renderIndustryMeta
+ * and start-up's drawing steps run in a vm with a stub document. loadData, the
+ * chart renderers and the Industry view's three drawings are stubbed; the
+ * drawings record the rows they were given.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,8 +71,9 @@ const SOURCES = [
     fnSource('function industryActive()'),
     line('let industryData = null;'),
     line('let industryLoadFailed = false;'),
-    line("let industryView = 'heatmap';"),
+    line("let industryView = 'sponsors';"),
     fnSource('function industryFilteredRows()'),
+    fnSource('function renderIndustryMeta(rows)'),
     fnSource('function renderIndustry()')
 ].join('\n');
 
@@ -117,16 +119,14 @@ function sgActive() { return false; } function sgApplyMode() {} function sgAfter
 function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // The Industry view around renderIndustry: one sponsor, the Sex tier, and
 // its three drawings recording what they were given.
-let industryRole = 'any', industryDemo = 'sex';
+let industryRole = 'any', industryDemo = 'sex', industryBenchmark = 'cohort';
 function industryTrialValue() { return 50; }
-const INDUSTRY_VIEW_QUESTIONS = { heatmap: '{metric}', trend: '{metric}', forest: '' };
-function industryMetricLabel() { return 'female'; }
-function industrySelectedOrdered() { return { list: ['Pfizer'], total: 1, start: 0 }; }
+function industrySyncChrome() {} function renderIndustryHeading() {}
 function renderIndustryPager() {} function updateIndustryShareUrl() {}
 const drawn = [];
 function renderIndustryHeatmap(rows) { drawn.push({ view: 'heatmap', years: rows.map(t => t[2]) }); }
 function renderIndustryTrend(rows) { drawn.push({ view: 'trend', years: rows.map(t => t[2]) }); }
-function renderIndustryForest() { drawn.push({ view: 'forest', years: null }); }
+function renderIndustryComparison() { drawn.push({ view: 'sponsors', years: null }); }
 `;
 
 // Latest: study records whose results run 2009-2026. The archive: a summary
@@ -144,7 +144,7 @@ const DATASETS = {
 // The sponsor data: one trial per results year, and one with none.
 const SPONSOR_YEARS = [2010, 2012, 2020, 2024, 2025, 2026, 2027, null];
 const SPONSOR_DATA = {
-    cohort_n: SPONSOR_YEARS.length, primaries: ['Oncology'], secondaries: ['Breast'],
+    source_extracted_at: '2026-10-04', cohort_n: SPONSOR_YEARS.length, primaries: ['Oncology'], secondaries: ['Breast'],
     trials: SPONSOR_YEARS.map(y => [0, 50, y, 2011, 0, 0, 0, 1])
 };
 
@@ -227,14 +227,16 @@ async function harness({ view = 'heatmap', industryOpen = true, sponsorLoaded = 
     return h;
 }
 
+// The title row's count of a view narrowed to `n` of the sponsor data's trials.
+const counted = (n) => `${n} of ${SPONSOR_YEARS.length} industry-sponsored trials match the current choices, primary completion 2009 or later · data of 4 October 2026`;
+
 // The chart, the count above it and the line all describe the same rows:
 // what industryFilteredRows() returns for the controls now on screen.
 function assertInStep(h, years, lineYears, why) {
     const last = h.last();
     assert.deepEqual(h.rows(), years, `${why}: the controls select other rows`);
     assert.deepEqual(last.years, years, `${why}: the ${last.view} was drawn from another window`);
-    assert.equal(h.meta(), `${years.length} of ${SPONSOR_YEARS.length} cohort trials in the current filter`,
-        `${why}: the cohort count is the old window's`);
+    assert.equal(h.meta(), counted(years.length), `${why}: the trial count is the old window's`);
     assert.match(h.text(), new RegExp(`results posted <b>${lineYears}</b>`), `${why}: the line names another window`);
 }
 
@@ -281,24 +283,19 @@ test('a start the archive clamps redraws the view: an open end reaches the newes
     await h.choose('latest');
     assert.equal(h.draws() - before, 1);
     assert.deepEqual(h.last().years, [2026, 2027, null]);
-    assert.equal(h.meta(), `3 of ${SPONSOR_YEARS.length} cohort trials in the current filter`);
+    assert.equal(h.meta(), counted(3));
 });
 
-test('the forest is redrawn once per switch, and its line still claims no window', async () => {
-    const h = await harness({ view: 'forest', start: '2012', end: '2025' });
-    let before = h.draws();
-    await h.choose('2026-02-22');
-    assert.equal(h.draws() - before, 1);
-    assert.equal(h.last().view, 'forest');
-    // The forest is fitted on a fixed cohort, so its scope line names that cohort, not a filtered count
-    // (Codex, PR 285; tested in industry_filter_reset.test.mjs). The redraw is checked by the draw count.
-    const fixed = 'Adjusted estimates are fitted on the full cohort; the Year Range and Condition filters do not apply';
-    assert.equal(h.meta(), fixed);
-    assert.match(h.text(), /adjusted estimates over all years and conditions/);
-    before = h.draws();
-    await h.choose('latest');
-    assert.equal(h.draws() - before, 1);
-    assert.equal(h.meta(), fixed);
+test('the sponsor comparison is redrawn once per switch, from no window', async () => {
+    // It draws the engine's figures over the whole file, so no rows are picked for it. That its count
+    // stays the whole file's whatever the filters say is tested in industry_filter_reset.test.mjs.
+    const h = await harness({ view: 'sponsors', start: '2012', end: '2025' });
+    for (const dataset of ['2026-02-22', 'latest']) {
+        const before = h.draws();
+        await h.choose(dataset);
+        assert.equal(h.draws() - before, 1, `${dataset}: one switch, one Industry drawing`);
+        assert.deepEqual(h.last(), { view: 'sponsors', years: null });
+    }
 });
 
 test('a closed Industry view, or one whose sponsor data has not loaded, is not drawn by a switch', async () => {
