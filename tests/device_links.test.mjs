@@ -883,7 +883,7 @@ test('opening moves focus to the detail, Escape closes it and returns focus, and
 });
 
 test('a file that arrives after the row was closed draws nothing', async () => {
-  const f = family(); const L = fresh(); const { el, click } = pane();
+  const f = family(); const L = fresh(); const { el, click, focused } = pane();
   let release;
   const held = new Promise((resolve) => { release = () => resolve(clone(f.evidence)); });
   await L.open(el, { fetchJSON: serve(f, { 'evidence.json': () => held }), storage: null });
@@ -892,9 +892,10 @@ test('a file that arrives after the row was closed draws nothing', async () => {
   click({ dlClose: '1' });
   // the late file names the studies of the linked submissions; the rest of the pane, the closed row included, is as it was
   const rest = () => el.innerHTML.replace(/<div id="dl-linked">[\s\S]*?<\/div><\/section>/, '');
-  const closed = rest();
+  const closed = rest(), moves = focused.length;
   release(); await tick(); await tick();
   assert.equal(rest(), closed, 'the late file must not reopen the row');
+  assert.equal(focused.length, moves, 'nor move the focus');
   assert.match(el.innerHTML, /data-dl-goto="submissions\|K990001\|NCT99000001"/);
 });
 
