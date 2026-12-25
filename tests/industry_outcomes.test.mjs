@@ -333,16 +333,18 @@ test('an evidence record that arrives after another trial was opened is dropped'
   assert.equal(panel.focused, 1, 'only the current request moves focus');
 });
 
-test('index.html: the switch, the hidden outcomes pane and the keyed script before app.js', () => {
+test('index.html: the switch, the hidden outcomes pane and the keyed scripts before app.js', () => {
   const html = read('index.html');
   const section = html.slice(html.indexOf('<section id="industry"'), html.indexOf('</section>', html.indexOf('<section id="industry"')));
   assert.match(section, /id="industry-pane-switch"[^>]*role="group"/);
-  assert.match(section, /data-ipane="demographics" aria-pressed="true">Participant demographics</);
+  assert.match(section, /data-ipane="demographics" aria-pressed="true">Participants</);
   assert.match(section, /data-ipane="outcomes" aria-pressed="false">Trial outcomes</);
   assert.match(section, /id="industry-demographics-pane"/);
   assert.match(section, /id="industry-outcomes-pane" hidden/);
-  const outcomes = html.indexOf('src="industry_outcomes.js?v=');
-  assert.ok(outcomes > 0 && outcomes < html.indexOf('src="app.js?v='), 'industry_outcomes.js must load, keyed, before app.js');
+  for (const name of ['industry_outcomes.js', 'industry_comparison.js']) {
+    const at = html.indexOf(`src="${name}?v=`);
+    assert.ok(at > 0 && at < html.indexOf('src="app.js?v='), `${name} must load, keyed, before app.js`);
+  }
 });
 
 test('app.js switches panes, hides the global filters on outcomes and keeps pane in the share URL', () => {
@@ -371,7 +373,7 @@ test('phone layout: an open row keeps only its toggle, and the selects sit two p
   // The rules live in the outcomes pane's own narrow blocks (the stylesheet has other 720px
   // and 480px blocks), so locate them by the selector that only the outcomes block uses.
   const narrowAt = css.indexOf('.oc-meter-row { grid-template-columns: 1fr auto; }');
-  const phoneAt = css.indexOf('.industry-pane-switch .view-btn { padding: 0.5rem 0.7rem;');
+  const phoneAt = css.indexOf('.oc-filter select { max-width: 100%; }', narrowAt);
   assert.ok(narrowAt > 0 && phoneAt > narrowAt);
   const narrow = css.slice(narrowAt, phoneAt);
   // The evidence panel repeats every cell of the row it opens under, so the stacked row
