@@ -20,6 +20,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { industryPage, published, withComparison, withoutComparison } from './industry_page.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -46,8 +47,11 @@ const SOURCES = [
     fnSource('function showFilterChrome(tabId)'),
     fnSource('function redrawArchiveSummary()'),
     fnSource('function industryActive()'),
-    // The Industry sub-view (heatmap, trend or forest) the line describes.
-    line("let industryView = 'heatmap';"),
+    // The Industry sub-view on screen: By condition (heatmap) and Over time
+    // (trend) read the filters, the sponsor comparison does not.
+    line("let industryView = 'sponsors';"),
+    line("let industryPane = 'demographics';"),
+    fnSource('function industryUsesFilters()'),
     // The sponsor data, null until the Industry view loads it: an open end of
     // the Year Range names its newest results year (industryNewestResultsYear).
     line('let industryData = null;'),
@@ -419,69 +423,69 @@ test('every line completes the Showing label in front of it', () => {
 });
 
 // Not every Industry sub-view applies the Year Range and Condition controls.
-// The heatmap and the trend draw industryFilteredRows(); the Adjusted
-// Differences view (forest) draws the engine's model estimates, fitted once
-// over the whole cohort, and its footnote says they do not respond to the
-// year/condition filters. Over an archive the line says what the visible
-// sub-view applies, and is redrawn when the sub-view changes.
-const forestLine = 'the latest sponsor data · adjusted estimates over all years and conditions · ' +
-    "other tabs show this archive's totals, unfiltered";
-
+// By condition and Over time draw industryFilteredRows(). With other sponsors
+// draws the engine's comparison, made once over the whole cohort, and says
+// that the dashboard filters do not change it: there the filters and their
+// line are not shown at all (showFilterChrome), over an archive or not.
 function industryArchive(h, view, controls = {}) {
     setControls(h, controls);
     h.run('initFilterSummary(); dashboardSummary = ' + JSON.stringify(ARCHIVE) + `; industryView = '${view}';`);
     h.el('industry').classList.add('active');
 }
+const chromeShown = (h) => ['filters', 'filter-summary'].map((id) => h.el(id).style.display !== 'none');
 
-test('the forest view’s line claims no year or condition narrowing and stays put when they change', () => {
-    // What the forest view itself says about the filters.
-    assert.match(fnSource('function renderIndustryForest()'),
-        /respond to the Role toggle but not to the year\/condition filters/,
-        'the forest footnote changed: re-read what the line should say');
-    assert.doesNotMatch(fnSource('function renderIndustryForest()'), /industryFilteredRows|yearWindowEnds|condition-primary/,
-        'the forest view now reads the filters: its line should name them');
-
-    const h = harness();
-    industryArchive(h, 'forest');
-    h.run('syncFilterToggle();');
-    assert.equal(h.text(), forestLine);
-    assert.doesNotMatch(h.text(), /results posted|condition <b>|subcategory/);
-
-    setControls(h, { start: '2015', end: '2020', primary: 'Oncology', secondary: 'Breast Cancer' });
-    h.run('renderFilterSummary(77176, true);');
-    assert.equal(h.text(), forestLine, 'the year or condition change rewrote the forest line');
+test('the sponsor comparison reads no filter, says so, and shows neither the filters nor their line', () => {
+    const draw = fnSource('function renderIndustryComparison()');
+    assert.doesNotMatch(draw, /industryFilteredRows|yearWindowEnds|condition-primary/,
+        'the comparison now reads the filters: the tab should show them there');
+    assert.match(readFileSync(new URL('../industry_comparison.js', import.meta.url), 'utf8'), /'The dashboard filters do not change this view\.'/,
+        'the comparison no longer says that it ignores the filters');
+    for (const summary of [ARCHIVE, null]) {
+        const h = harness();
+        industryArchive(h, 'sponsors');
+        h.run(`dashboardSummary = ${JSON.stringify(summary)}; showFilterChrome('industry');`);
+        assert.deepEqual(chromeShown(h), [false, false]);
+        for (const view of ['heatmap', 'trend']) {
+            h.run(`industryView = '${view}'; showFilterChrome('industry');`);
+            assert.deepEqual(chromeShown(h), [true, true], view);
+        }
+        // The outcomes pane has filters of its own.
+        h.run("industryPane = 'outcomes'; showFilterChrome('industry');");
+        assert.deepEqual(chromeShown(h), [false, false]);
+        // Another tab shows them whatever the Industry tab was left on.
+        h.run("industryView = 'sponsors'; showFilterChrome('overview');");
+        assert.deepEqual(chromeShown(h), [true, true]);
+    }
 });
 
-test('the forest line holds when the year moves through the real change handlers', () => {
+test('a dashboard redraw, as a filter or a snapshot switch makes, leaves the filters hidden on the sponsor comparison', () => {
     const h = harness();
     setControls(h);
     h.run(DASHBOARD_STUBS + fnSource('function renderDashboard()') + '\n' + fnSource('function initFilters()'));
     h.run('document.querySelector = () => null; initFilterSummary(); initFilters();');
-    h.run('dashboardSummary = ' + JSON.stringify(ARCHIVE_YEARS) + "; industryView = 'forest'; renderDashboard();");
     h.el('industry').classList.add('active');
-    h.run('syncFilterToggle();');
-    assert.equal(h.text(), forestLine);
+    h.run('dashboardSummary = ' + JSON.stringify(ARCHIVE_YEARS) + "; showFilterChrome('industry'); renderDashboard();");
+    assert.deepEqual(chromeShown(h), [false, false]);
     const ys = h.el('year-start');
     ys.value = '2015';
     ys.listeners.input({ target: ys });
     ys.listeners.change();
-    assert.equal(h.text(), forestLine, 'moving the start year rewrote the forest line');
-    const cp = h.el('condition-primary');
-    cp.value = 'Oncology';
-    cp.listeners.change();
-    assert.equal(h.text(), forestLine);
+    assert.deepEqual(chromeShown(h), [false, false]);
+    // The line under By condition then names the window as it stands.
+    h.run("industryView = 'heatmap'; showFilterChrome('industry');");
+    assert.deepEqual(chromeShown(h), [true, true]);
+    assert.equal(h.text(), industryLine('from 2015'));
 });
 
-// The trend draws the same industryFilteredRows() as the heatmap, and says
-// so ("Respects the global Year Range (results posted) and Condition
-// filters"). The Industry column controls it hides are presentation for the
-// heatmap, never a filter, and the line never named them.
+// Over time draws the same industryFilteredRows() as By condition, and both
+// say so above the table or chart ("The dashboard's year and condition
+// filters apply."). The condition columns the reader picks are presentation
+// for the table, never a filter, and the line never names them.
 test('the trend view’s line names the years and conditions its rows honour', () => {
-    const trend = fnSource('function renderIndustryTrend(rows)');
-    assert.match(trend, /Respects the global Year Range \(results posted\) and Condition filters/);
     const render = fnSource('function renderIndustry()');
-    assert.match(render, /const rows = industryFilteredRows\(\);/);
-    assert.match(render, /else if \(industryView === 'trend'\) renderIndustryTrend\(rows\);/);
+    assert.match(render, /const rows = industryFilteredRows\(\);\n\s*renderIndustryMeta\(rows\);\n\s*renderIndustryHeading\(\);/);
+    assert.match(render, /if \(industryView === 'heatmap'\) renderIndustryHeatmap\(rows\);\n\s*else renderIndustryTrend\(rows\);/);
+    assert.match(fnSource('function renderIndustryHeading()'), / The dashboard\\u2019s year and condition filters apply\./);
 
     // industryFilteredRows applies the year and both conditions whatever the
     // sub-view, and not the column picker.
@@ -519,7 +523,7 @@ const sponsorData = (years) => JSON.stringify({ primaries: ['Oncology'], seconda
 // (industryDataProblem): today's format, every key the view reads.
 const sponsorPayload = (years) => JSON.stringify({ ...JSON.parse(sponsorData(years)),
     source_extracted_at: '2026-10-04T12:09:21+00:00', cohort_n: years.length, min_cell: 10,
-    companies: ['Pfizer'], company_n: [years.length], top_n: 10, contrasts: [], pooled: { n: years.length, r2: 0.1 } });
+    companies: ['Pfizer'], company_n: [years.length], top_n: 10 });
 const rowYears = (h) => JSON.parse(h.run('JSON.stringify(industryFilteredRows().map(t => t[2]))'));
 
 test('an open end names the newest results year the Industry view includes, not the clamped thumb', () => {
@@ -541,9 +545,6 @@ test('an open end names the newest results year the Industry view includes, not 
     h.run('renderFilterSummary(77176, true);');
     assert.equal(h.text(), industryLine('2015–2027', 'condition <b>Oncology</b>'));
     assert.deepEqual(rowYears(h), [2027, null, 0, 2026]);
-    // The forest line names no years.
-    h.run("industryView = 'forest'; redrawArchiveSummary();");
-    assert.equal(h.text(), forestLine);
 });
 
 test('an end thumb below the window’s end, or a recorded end at it, keeps the thumb’s year', () => {
@@ -579,9 +580,10 @@ test('before the sponsor data loads, an open end is said in words, never as the 
     assert.equal(h.text(), industryLine('from 2015'));
 
     // The load redraws the line (loadIndustryView, after it sets industryData).
-    // syncFilterToggle() redraws it, and sets the button a failed load turned off.
+    // showFilterChrome() ends in syncFilterToggle(), which redraws it and sets
+    // the button a failed load turned off.
     assert.match(fnSource('async function loadIndustryView()'),
-        /industryData = parsed;[\s\S]*?syncFilterToggle\(\);/);
+        /industryData = parsed;[\s\S]*?if \(industryActive\(\)\) showFilterChrome\('industry'\);[\s\S]*?\} catch/);
     h.run(`industryData = ${sponsorData([2012, 2027])}; redrawArchiveSummary();`);
     assert.equal(h.text(), industryLine('2015–2027'));
     // Each load names its own newest year.
@@ -604,104 +606,88 @@ test('the latest data keeps its line on the Industry tab whatever the sponsor da
     assert.equal(h.text(), '<b>1,234</b> trials · results posted <b>2009–2026</b> · all sponsors, purposes and conditions');
 });
 
-// The View switcher's click handler, as app.js attaches it.
-function viewSwitcher(h) {
-    const start = app.indexOf('    // View switcher.');
-    const end = app.indexOf('    // Demographic tier tabs');
-    assert.ok(start > 0 && end > start, 'app.js lost the Industry view switcher');
-    // The switch also rebuilds the sponsor menu (the adjusted view offers only the top sponsors); stubbed here,
-    // tested in industry_tab.test.mjs.
-    h.run(`let industryRenders = 0; function renderIndustry() { industryRenders++; } function renderIndustrySponsorMenu() {}
-        const viewBtns = ['heatmap', 'trend', 'forest'].map(v => {
-            const b = document.getElementById('iview-' + v); b.dataset.iview = v; return b; });
-        document.querySelectorAll = (s) => s === '#industry-view-toggle .view-btn' ? viewBtns : [];
-        ${app.slice(start, end)}`);
-    return (v) => h.el('iview-' + v).click();
+// The View switch itself, on the tab's own markup and listeners
+// (industry_page.mjs), with the real filter line, button and chrome.
+async function viewPage({ hash = '#industry', data, archive = true, mobile = false, start = '2009' } = {}) {
+    const p = await industryPage({ hash: '', active: false, data });
+    const names = ['function renderFilterSummary(total, unfiltered, scope)', 'function renderUnfilteredFilterSummary(el, total, scope)',
+        'function initFilterSummary()', 'function syncFilterToggle()', 'function showFilterChrome(tabId)', 'function redrawArchiveSummary()'];
+    p.context.isMobileDevice = mobile;
+    p.run(`${line('const ARCHIVE_FILTERS_NOTE')}${line('const NO_FILTER_TABS')}${names.map(fnSource).join('\n')}
+        dashboardSummary = ${JSON.stringify(archive ? ARCHIVE : null)}; initFilterSummary();
+        renderFilterSummary(${archive ? 77176 : 1234}, ${archive});`);
+    p.el('overview').classList.remove('active');
+    p.el('industry').classList.add('active');
+    if (start !== '2009') { p.el('year-start').value = start; p.run("noteYearChoice(document.getElementById('year-start'))"); }
+    p.context.location.hash = hash;
+    // As openIndustryView does it: the chrome once the tab is active, then the load.
+    p.run("showFilterChrome('industry')");
+    const before = chromeShown(p);
+    await p.run('loadIndustryView()');
+    return { ...p, before, line: () => p.el('filter-summary-text').innerHTML, go: (view) => p.press('industry-view-toggle', 'iview', view) };
 }
+// Year Range on the page runs to the sponsor file's newest results year while its end is open.
+const NEWEST = Math.max(...published.trials.map((t) => t[2] || 0));
 
-test('switching heatmap → forest → heatmap over an archive redraws the line each time', () => {
-    const h = harness();
-    industryArchive(h, 'heatmap', { start: '2015' });
-    const click = viewSwitcher(h);
-    h.run('syncFilterToggle();');
-    assert.equal(h.text(), industryLine('from 2015'));
-    click('forest');
-    assert.equal(h.run('industryView'), 'forest');
-    assert.equal(h.text(), forestLine, 'the switch to Adjusted Differences left the year claim on the line');
-    click('trend');
-    assert.equal(h.text(), industryLine('from 2015'), 'the switch to the trend left the forest line');
-    click('forest');
-    assert.equal(h.text(), forestLine);
-    click('heatmap');
-    assert.equal(h.text(), industryLine('from 2015'), 'the switch back to the heatmap left the forest line');
-    assert.equal(h.run('industryRenders'), 4);
+test('switching between the views over an archive shows the line where it applies, and hides it where it does not', async () => {
+    const p = await viewPage({ start: '2015' });
+    const line = industryLine(`2015–${NEWEST}`);
+    assert.deepEqual(chromeShown(p), [false, false], 'the comparison opens under filters that do not change it');
+    for (const view of ['heatmap', 'trend', 'sponsors', 'trend', 'heatmap', 'sponsors', 'heatmap']) {
+        p.go(view);
+        assert.equal(p.state('industryView'), view);
+        assert.deepEqual(chromeShown(p), view === 'sponsors' ? [false, false] : [true, true], view);
+        if (view !== 'sponsors') assert.equal(p.line(), line, `${view} is under another line`);
+        assert.equal(p.el('filter-summary-toggle').getAttribute('aria-disabled'), null, view);
+    }
+    // Trial outcomes and back.
+    p.press('industry-pane-switch', 'ipane', 'outcomes');
+    assert.deepEqual(chromeShown(p), [false, false]);
+    p.press('industry-pane-switch', 'ipane', 'demographics');
+    assert.deepEqual(chromeShown(p), [true, true]);
+    assert.equal(p.line(), line);
 });
 
-test('a sub-view switch on the latest data and in the phone view leaves their lines alone', () => {
-    const h = harness();
-    setControls(h, { start: '2015' });
-    h.run('initFilterSummary();');
-    h.el('industry').classList.add('active');
-    const click = viewSwitcher(h);
-    h.run('renderFilterSummary(1234);');
-    const latest = '<b>1,234</b> trials · results posted <b>2015–2026</b> · all sponsors, purposes and conditions';
-    assert.equal(h.text(), latest);
-    click('forest');
-    assert.equal(h.text(), latest, 'a switch on the latest data rewrote the line');
-    h.run('renderFilterSummary(1234);');
-    assert.equal(h.text(), latest, 'the latest data line depends on the sub-view');
-    click('heatmap');
-    assert.equal(h.text(), latest);
-
-    const p = harness({ mobile: true, summary: ARCHIVE });
-    setControls(p);
-    p.run('initFilterSummary(); renderFilterSummary(77176, true);');
-    p.el('industry').classList.add('active');
-    const pclick = viewSwitcher(p);
+test('a sub-view switch on the latest data and in the phone view leaves their lines alone', async () => {
+    // The page's own controls: Study Type opens on Interventional.
+    const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2009–2026</b> · all sponsors, purposes and conditions';
     const phone = '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature';
-    pclick('forest');
-    assert.equal(p.text(), phone);
-    pclick('heatmap');
-    assert.equal(p.text(), phone);
+    for (const [opts, line] of [[{ archive: false }, latest], [{ mobile: true }, phone]]) {
+        const p = await viewPage(opts);
+        for (const view of ['heatmap', 'sponsors', 'trend']) {
+            p.go(view);
+            assert.equal(p.line(), line, `${view} rewrote the line`);
+            assert.equal(p.el('filter-summary').style.display === 'none', view === 'sponsors', view);
+        }
+    }
 });
 
 test('off the Industry tab an archive keeps its line whatever the sub-view', () => {
     const h = harness();
     setControls(h);
-    h.run('initFilterSummary(); dashboardSummary = ' + JSON.stringify(ARCHIVE) + "; industryView = 'forest';");
-    h.run('syncFilterToggle();');
-    assert.equal(h.text(), ARCHIVE_LINE);
-    h.run("industryView = 'trend'; renderFilterSummary(77176, true);");
-    assert.equal(h.text(), ARCHIVE_LINE);
+    h.run('initFilterSummary(); dashboardSummary = ' + JSON.stringify(ARCHIVE) + ';');
+    for (const view of ['sponsors', 'heatmap', 'trend']) {
+        h.run(`industryView = '${view}'; syncFilterToggle(); renderFilterSummary(77176, true);`);
+        assert.equal(h.text(), ARCHIVE_LINE);
+    }
 });
 
-// /#industry?view=forest: openIndustryView syncs the button (and draws the
-// line) before the dataset loads and the route sets the sub-view, so the
-// load redraws it once the route is applied.
-test('the ?view=forest route over an archive draws the forest line', async () => {
-    const h = harness();
-    industryArchive(h, 'heatmap', { start: '2015' });
-    h.run('syncFilterToggle();');
-    assert.equal(h.text(), industryLine('from 2015'), 'what openIndustryView draws before the load');
-    h.run(`const location = { hash: '#industry?view=forest' };
-        let industryDemo = 'sex', industryCat = {}, industryBenchmark = 'cohort', industryRole = 'any',
-            industryScope = 'top10', industrySexSpecific = false, industryConditionMode = 'top',
-            industryConditionSelected = new Set(), industrySelected = null;
-        const INDUSTRY_CAT_LABELS = {}, INDUSTRY_SUBTITLES = {};
-        document.querySelectorAll = () => [];
-        function industryTop10() { return []; } function renderIndustryCatRow() {}
-        function renderIndustrySponsorMenu() {} function updateIndustryShareUrl() {}
-        function renderIndustry() {}
-        async function fetchChecked() {
-            return { ok: true, json: async () => (${sponsorPayload([2012])}) };
-        }
-        ${fnSource('function industryDataProblem(d)')}
-        ${line('let industryRouteApplied = false;')}
-        ${fnSource('function applyIndustryShareParams()')}
-        ${fnSource('async function loadIndustryView()')}`);
-    await h.run('loadIndustryView()');
-    assert.equal(h.run('industryView'), 'forest');
-    assert.equal(h.text(), forestLine, 'the ?view=forest route left the heatmap line');
+// The route shows the chrome before the sponsor file and the link's own view
+// are in (openIndustryView); the load sets it again once the link is applied.
+test('a link opens its view with the filters that go with it, once the sponsor file is in', async () => {
+    const opened = async (hash, data) => { const p = await viewPage({ hash, data }); return [p.state('industryView'), ...chromeShown(p)]; };
+    for (const data of [withComparison(), withoutComparison()]) {
+        assert.deepEqual(await opened('#industry?view=trend', data), ['trend', true, true]);
+        assert.deepEqual(await opened('#industry?demo=race&cat=asian', data), ['heatmap', true, true]);
+        // The adjusted differences' old link: they are in the comparison now.
+        assert.deepEqual(await opened('#industry?view=forest', data), ['sponsors', false, false]);
+    }
+    assert.deepEqual(await opened('#industry', withComparison()), ['sponsors', false, false]);
+    // A file from before the engine compared sponsors opens on By condition.
+    const p = await viewPage({ data: withoutComparison() });
+    assert.deepEqual(p.before, [false, false], 'the filters show before it is known which view opens');
+    assert.deepEqual([p.state('industryView'), ...chromeShown(p)], ['heatmap', true, true]);
+    assert.equal(p.line(), industryLine(`2009–${NEWEST}`));
 });
 
 // /#industry reached after a tab with no filters. Geography, FAQ, About and
@@ -711,7 +697,9 @@ test('the ?view=forest route over an archive draws the forest line', async () =>
 // view's Year Range and Condition controls, and the line saying it applies
 // them, stay invisible though its Filters button is on. The real initTabs and
 // openIndustryView run here, over four tabs, with the real closeNavGroups a
-// tab click calls first (no nav menus on this page: it closes none).
+// tab click calls first (no nav menus on this page: it closes none). The tab
+// is on By condition unless a test says otherwise: the sponsor comparison
+// reads no filter, and both ways in leave them hidden there.
 const TABS_PAGE = `
 const TAB_IDS = ['overview', 'geography', 'faq', 'industry'];
 document.querySelectorAll = (sel) => sel === '.tab'
@@ -730,9 +718,10 @@ async function promptForBetaAccess() { return true; }
 async function loadIndustryView() {}
 function renderGeographyDashboard() {} function updateShareUrl() {} function labelChartsForA11y() {}
 `;
-function tabsHarness(opts) {
+function tabsHarness({ view = 'heatmap', ...opts } = {}) {
     const h = harness(opts);
     setControls(h);
+    h.run(`industryView = '${view}';`);
     // renderPhoneScope (PR #259) writes a phone's scope line; it returns at
     // once off a phone, and these tests check #255's line, so it is inert here.
     h.run(TABS_PAGE + 'function renderPhoneScope() {}\n' + fnSource('function closeNavGroups(except)') + '\n' + fnSource('function initTabs()') + '\n'
@@ -796,8 +785,22 @@ test('on the latest data, /#industry after FAQ shows the filters and keeps the p
     assert.equal(h.panel.hidden, true, 'the route expanded the collapsed panel');
 });
 
+test('/#industry after FAQ leaves the filters hidden on the sponsor comparison', async () => {
+    for (const summary of [null, ARCHIVE]) {
+        const h = tabsHarness({ summary, view: 'sponsors' });
+        await h.clickTab('overview');
+        assert.deepEqual([h.filtersShown(), h.summaryShown()], [true, true]);
+        await h.clickTab('faq');
+        await h.route();
+        assert.equal(h.el('industry').classList.contains('active'), true);
+        assert.deepEqual([h.filtersShown(), h.summaryShown()], [false, false]);
+        await h.clickTab('overview');
+        assert.deepEqual([h.filtersShown(), h.summaryShown()], [true, true], 'the next tab stays without its filters');
+    }
+});
+
 test('the /#industry route shows and hides what a click on the Industry tab does', async () => {
-    for (const opts of [{}, { summary: ARCHIVE }, { mobile: true, summary: ARCHIVE }]) {
+    for (const opts of [{}, { summary: ARCHIVE }, { mobile: true, summary: ARCHIVE }, { view: 'sponsors' }, { summary: ARCHIVE, view: 'sponsors' }]) {
         const viaTab = tabsHarness(opts);
         await viaTab.clickTab('faq');
         await viaTab.clickTab('industry');
@@ -932,8 +935,8 @@ test('off the Industry tab a primary-condition change draws no Industry view', (
 });
 
 // The sponsor data failing to load over an archive (an HTTP error or a body
-// that is not JSON). loadIndustryView() leaves industryData null and puts an
-// error in the view; the line said "the latest sponsor data · results posted
+// that is not JSON). loadIndustryView() leaves industryData null and says so
+// where the view would be; the line said "the latest sponsor data · results posted
 // …" and the Filters button stayed on, though no sponsor data was loaded and
 // the controls changed nothing. Three states now: loading (no data, no
 // failure yet: the line as before), loaded, and failed: a line that says the
@@ -953,10 +956,14 @@ function loadHarness({ archive = true, view = 'heatmap' } = {}) {
         let industryDemo = 'sex', industryCat = {}, industryBenchmark = 'cohort', industryRole = 'any',
             industryScope = 'top10', industrySexSpecific = false, industryConditionMode = 'top',
             industryConditionSelected = new Set(), industrySelected = null;
-        const INDUSTRY_CAT_LABELS = {}, INDUSTRY_SUBTITLES = {};
+        const INDUSTRY_CAT_LABELS = {};
+        // These files are from before the engine compared sponsors: the tab opens on By condition.
+        const industryCompares = () => false;
+        ${line('const INDUSTRY_MEASURE_DEFAULT')}${line('const INDUSTRY_SECOND')}
         document.querySelectorAll = () => [];
-        function renderIndustryCatRow() {}
+        document.getElementById('industry').classList.toggle = () => {};
         function renderIndustrySponsorMenu() {} function updateIndustryShareUrl() {}
+        ${fnSource('function industryShowState(text)')}
         // The real top-10 cut (Codex's case: {} threw there), and a render
         // that reads the rows, as renderIndustry does (industryFilteredRows).
         ${fnSource('function industryTop10()')}
@@ -1012,16 +1019,16 @@ for (const [name, failure] of [['an HTTP 500', HTTP_500], ['a body that is not J
         assert.equal(h.panel.hidden, false);
         h.respond(failure);
         await h.load();
-        assert.match(h.el('industry-view-heatmap').innerHTML, /Could not load the industry sponsor dataset/);
+        assert.match(h.el('industry-state').textContent, /^Could not load the industry sponsor dataset/);
         assert.equal(h.text(), FAILED_LINE, 'the line claims sponsor data that did not load');
         off(h, 'after the sponsor data failed');
         assert.equal(h.panel.hidden, true, 'the panel stayed open over controls that change nothing');
         h.btn.click();
         assert.equal(h.panel.hidden, true, 'the greyed-out button opened the panel');
 
-        // Every redraw keeps it: the forest sub-view, renderDashboard's line.
-        h.run("industryView = 'forest'; redrawArchiveSummary();");
-        assert.equal(h.text(), FAILED_LINE, 'the forest line claims sponsor data that did not load');
+        // Every redraw keeps it: the other view, renderDashboard's line.
+        h.run("industryView = 'trend'; redrawArchiveSummary();");
+        assert.equal(h.text(), FAILED_LINE, 'the trend line claims sponsor data that did not load');
         h.run("industryView = 'heatmap'; renderFilterSummary(77176, true);");
         assert.equal(h.text(), FAILED_LINE);
         // Another tab: the archive's own line and reason.
@@ -1041,6 +1048,7 @@ for (const [name, failure] of [['an HTTP 500', HTTP_500], ['a body that is not J
         h.respond(GOOD);
         await h.load();
         assert.equal(h.run('industryRenders'), 1);
+        assert.equal(h.el('industry-state').textContent, '', 'a successful load left the failure under the title');
         assert.equal(h.text(), industryLine('2015–2027'), 'a successful load left the failure line');
         on(h, 'after the sponsor data loaded');
         h.btn.click();
@@ -1089,7 +1097,7 @@ for (const [name, body] of [['{}', EMPTY], ['a file without its trial rows', NO_
         assert.equal(h.panel.hidden, false);
         h.respond(body);
         await h.load();
-        assert.match(h.el('industry-view-heatmap').innerHTML, /Could not load the industry sponsor dataset \(not the sponsor dataset: .*trials/);
+        assert.match(h.el('industry-state').textContent, /^Could not load the industry sponsor dataset \(not the sponsor dataset: .*trials/);
         assert.equal(h.run('industryData'), null, 'a body that is not the sponsor dataset was kept');
         assert.equal(h.run('industryLoadFailed'), true);
         assert.equal(h.text(), FAILED_LINE, 'the line claims sponsor data that did not load');
@@ -1119,7 +1127,7 @@ test('the first published sponsor format still loads, and a reopen keeps it with
     h.respond(FIRST_FORMAT);
     await h.load();
     assert.equal(h.run('industryLoadFailed'), false);
-    assert.doesNotMatch(h.el('industry-view-heatmap').innerHTML, /Could not load/);
+    assert.equal(h.el('industry-state').textContent, '');
     assert.deepEqual(JSON.parse(h.run('JSON.stringify([...industrySelected])')),
         ['Novartis', 'GlaxoSmithKline', 'Merck Sharp & Dohme', 'Pfizer', 'Eli Lilly and Company', 'AstraZeneca',
             'Bristol-Myers Squibb', 'Johnson & Johnson', 'Boehringer Ingelheim', 'Roche'],
@@ -1137,7 +1145,7 @@ test('{} for the sponsor data on the latest data keeps the line and the Filters 
     const latest = '<b>1,234</b> trials · results posted <b>2015–2026</b> · all sponsors, purposes and conditions';
     h.respond(EMPTY);
     await h.load();
-    assert.match(h.el('industry-view-heatmap').innerHTML, /Could not load the industry sponsor dataset/);
+    assert.match(h.el('industry-state').textContent, /^Could not load the industry sponsor dataset/);
     assert.equal(h.text(), latest);
     on(h, 'on the latest data: its controls still filter the dataset the line counts');
     // The reopen used to throw here, outside the loader's catch.
@@ -1151,7 +1159,7 @@ test('{} for the sponsor data on the latest data keeps the line and the Filters 
     assert.equal(h.text(), latest);
 });
 
-// A step after a good file parsed that throws (here the category row) used
+// A step after a good file parsed that throws (here the sponsor menu) used
 // to keep the half-set-up data as loaded: the view showed the error, but
 // the line and the Filters button said the data was there, and a reopen
 // skipped the fetch and drew the half-set-up view outside the catch. The
@@ -1159,15 +1167,15 @@ test('{} for the sponsor data on the latest data keeps the line and the Filters 
 // up again from a fresh fetch.
 test('a step after the sponsor data parsed that throws drops the data: a failed load, and a reopen fetches again', async () => {
     const h = loadHarness();
-    h.run("renderIndustryCatRow = () => { throw new Error('cat row'); };");
+    h.run("renderIndustrySponsorMenu = () => { throw new Error('sponsor menu'); };");
     h.respond(GOOD);
     await h.load();
-    assert.match(h.el('industry-view-heatmap').innerHTML, /cat row/);
+    assert.match(h.el('industry-state').textContent, /sponsor menu/);
     assert.equal(h.run('industryData'), null, 'half-set-up sponsor data was kept');
     assert.equal(h.run('industryLoadFailed'), true);
     assert.equal(h.text(), FAILED_LINE);
     off(h, 'with no usable sponsor data');
-    h.run('renderIndustryCatRow = () => {};');
+    h.run('renderIndustrySponsorMenu = () => {};');
     await h.load();
     assert.equal(h.run('fetches'), 2, 'the reopen did not fetch the sponsor data again');
     assert.equal(h.run('industryRenders'), 1);

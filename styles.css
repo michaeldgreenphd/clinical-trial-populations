@@ -4087,661 +4087,310 @@ footer p {
 }
 
 
-/* ===== (Gated) Industry Sponsor Representation — /#industry ===== */
-/* Flat technical-editorial: hierarchy from spacing and hairlines only. */
+/* ══ Industry sponsors tab (/#industry, gated) ══════════════════════════
+   Rows, thin rules and direct labels, as on the other redesigned tabs. The
+   three views share one frame: data-for on a piece names the views it belongs
+   to, and data-view on the pane names the one on screen. The sponsor tables
+   take the layouts app.js draws: two groups of columns from 75em, one below
+   it, and stacked rows to 45em. */
+#industry { font-family: var(--font-sans); color: var(--ink); font-variant-numeric: lining-nums; }
+.ind-race, .ind-ethnicity { --below: #6b7280; }
+.ind-race { --c: var(--series-race); }
+.ind-ethnicity { --c: var(--series-ethnicity); }
+.ind-female { --c: var(--series-female); --below: var(--series-male); }
+.ind-below { --c: var(--below); }
 
-.industry-view-question {
-    font-size: var(--fs-body);
-    color: var(--text-secondary);
-    margin: 0 0 1rem;
-}
-
-.industry-controls {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-    margin: 1rem 0 0.75rem;
-}
-
-.industry-chrome {
+.ind-title {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
-    align-items: center;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 1.5rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--rule);
 }
-
-.industry-ctl-group { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
-.industry-controls .industry-view-question { margin: 0; }
-.industry-chrome .industry-cat-row { margin: 0; }
-#industry-view-toggle .view-btn { font-size: var(--fs-body); padding: 0.5rem 1.25rem; }
-
-.industry-sponsor-menu {
-    position: relative;
+.ind-title h2 { margin: 0; font-size: var(--fs-xl); line-height: 1.3; letter-spacing: 0; }
+.ind-title p { margin: 0; color: var(--ink-2); }
+.ind-bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 2.75rem; margin-top: 0.875rem; }
+.ind-headline {
+    max-width: 36em;
+    margin: 1.375rem 0 0.625rem;
+    font-size: var(--fs-headline);
+    line-height: 1.22;
+    letter-spacing: -0.005em;
 }
+.ind-lead { margin: 0; color: var(--ink-2); }
+#industry-state { margin-top: 1.375rem; }
+.ind-controls { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 2.75rem; margin: 1.375rem 0 0.875rem; }
+[data-view="sponsors"] #industry-role-toggle, [data-view="trend"] #industry-role-toggle { margin-right: auto; }
+#industry-cat-row, [data-view="heatmap"] .ind-more { flex: 1 0 100%; }
+.ind-more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2.75rem; }
+.ind-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; margin-left: auto; }
+[data-view="sponsors"] :is(.ind-more, .ind-links) { display: contents; }   /* only Reset is in them there, and not always */
+.ind-section { margin-top: 2.75rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+.ind-section > h3 { margin: 0 0 0.375rem; font-size: var(--fs-xl); line-height: 1.3; letter-spacing: 0; }
+.ind-note, .ind-key { max-width: none; margin: 0.75rem 0 0; font-size: var(--fs-small); line-height: 1.45; color: var(--ink-2); }
+.ind-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.ind-empty { margin: 1.5rem 0; color: var(--ink-2); }
 
-.industry-sponsor-menu summary {
-    list-style: none;
+/* An underlined word that acts: a link in looks, a button or a menu in fact. */
+.ind-link {
+    display: inline-block;
+    margin: 0;
+    padding: 0.3rem 0;
+    font: inherit;
+    color: var(--primary-color);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    background: none;
+    border: 0;
     cursor: pointer;
-    user-select: none;
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: var(--card-background);
-    font-size: var(--fs-small);
-    font-weight: 500;
-    color: var(--text-primary);
 }
-
-.industry-sponsor-menu summary::-webkit-details-marker { display: none; }
-
-.industry-sponsor-menu summary::after {
-    content: ' \25BE';
-    color: var(--text-secondary);
+#industry-demographics-pane :is(input, select), .ind-table button {
+    font: inherit;
 }
-
-.industry-sponsor-menu[open] summary {
-    border-color: var(--primary-color);
+#industry-demographics-pane :is(input:not([type="checkbox"]), select) {
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    color: var(--ink);
+    background: var(--background);
+    border: 1px solid var(--ink-muted);
+    border-radius: var(--radius-sm);
 }
+.ind-link:focus-visible, .ind-picker li button:focus-visible, .ind-methods summary:focus-visible, .ind-scroll:focus-visible,
+#industry-demographics-pane :is(input, select, a):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 
-.industry-sponsor-options {
+/* A menu lies over the page on a wide screen and in its flow on a phone. */
+.ind-menu { position: relative; }
+.ind-menu > summary { list-style: none; }
+.ind-menu > summary::-webkit-details-marker { display: none; }
+.ind-menu-panel {
     position: absolute;
     z-index: 30;
-    top: calc(100% + 4px);
+    top: calc(100% + 0.375rem);
     left: 0;
-    min-width: 240px;
-    background: var(--card-background);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 0.5rem;
-}
-
-.industry-sponsor-option {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.3rem 0.4rem;
-    font-size: var(--fs-body);
+    width: 22rem;
+    padding: 1rem;
+    background: var(--background);
+    border: 1px solid var(--rule);
     border-radius: var(--radius-sm);
-    cursor: pointer;
+    box-shadow: var(--elev-overlay);
 }
+.ind-menu-end .ind-menu-panel { right: 0; left: auto; }
+.ind-menu-panel > label { display: block; margin-bottom: 0.25rem; color: var(--ink-2); }
+.ind-menu-panel > input { width: 100%; }
+.ind-menu-panel > p { margin: 0.5rem 0 0; font-size: var(--fs-small); color: var(--ink-2); }
+.ind-menu-panel > p:empty { display: none; }
+.ind-menu-panel .text-switch { margin-bottom: 0.75rem; }
+.ind-menu-panel fieldset { min-width: 0; max-height: 18rem; margin: 0.75rem 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border: 0; }
+.ind-menu-panel legend { padding: 0 0 0.25rem; font-size: var(--fs-small); color: var(--ink-muted); }
+.ind-menu-panel fieldset label { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.3rem 0 0.3rem 0.25rem; cursor: pointer; }
+.ind-menu-panel fieldset label:hover { background: var(--tint); }
+.ind-menu-panel fieldset input { flex: none; accent-color: var(--primary-color); }
+.ind-menu-panel fieldset small { margin: 0 0.5rem 0 auto; font-size: var(--fs-small); color: var(--ink-2); }
+.ind-menu-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
 
-.industry-sponsor-option:hover { background: var(--tint); }
+/* — Tables — */
+.ind-scroll { position: relative; overflow-x: auto; }
+.ind-table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: lining-nums tabular-nums; }
+.ind-table :is(th, td) { padding: 0.3125rem 0; font-weight: 400; line-height: 1.35; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--rule-row); }
+.ind-table thead :is(th, td) { padding: 0 0 0.5rem; font-size: var(--fs-small); font-weight: 500; color: var(--ink-2); vertical-align: bottom; border-bottom-color: var(--ink); }
+.ind-table small { display: block; font-size: var(--fs-small); color: var(--ink-2); }
+.ind-table :is(.ind-n, .ind-num) { text-align: right; }
+.ind-table .ind-n, .ind-unclear, .ind-table .ind-absent { font-size: var(--fs-small); color: var(--ink-2); }
+.ind-table b { font-weight: 600; }
+.ind-nowrap { white-space: nowrap; }
+/* The first column stays in place while the others scroll under it. */
+.ind-scroll .ind-table tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--background); }
 
-.industry-sponsor-option input { accent-color: var(--primary-color); }
+/* The largest sponsors. The names of the groups and the lines under them are
+   part of the head, above its rule. */
+.ind-sponsors { table-layout: fixed; }
+.ind-col-name { width: 11rem; }
+.ind-col-n { width: 3.25rem; }
+.ind-col-diff { width: 7rem; }
+.ind-sponsors-two .ind-col-n { width: 2.5rem; }
+.ind-sponsors-two .ind-col-second { width: 4.5rem; }
+.ind-sponsors-two .ind-col-diff { width: 6.5rem; }
+.ind-sponsors-two :is(.ind-n ~ .ind-n, .ind-over > :nth-child(3), .ind-basis > :nth-child(3)) { padding-left: 2rem; }
+.ind-table .ind-over > :is(th, td) { padding: 0; font-size: var(--fs-lead); font-weight: 600; color: var(--ink); border-bottom: 0; }
+.ind-table .ind-basis > td { padding-bottom: 0.75rem; font-weight: 400; vertical-align: top; border-bottom: 0; }
+.ind-table .ind-n + td { padding-left: 0.75rem; }
+.ind-table .ind-bell-head { text-align: center; }
+.ind-table .ind-group th { padding: 1.125rem 0 0.375rem; font-size: var(--fs-small); font-weight: 600; }
+.ind-table thead + tbody .ind-group th { padding-top: 0.625rem; }
 
-.industry-sponsor-menu-actions {
-    display: flex;
-    gap: 0.5rem;
-    border-top: 1px solid var(--border-color);
-    margin-top: 0.4rem;
-    padding-top: 0.5rem;
-}
-
-/* Type-to-filter box at the top of the industry sponsor menu. */
-.industry-sponsor-search {
+/* One sponsor's average trial (filled) and the others' (open), on the span
+   that --own and --other are shares of. Each value is printed outside its dot,
+   and the room at both ends is theirs. */
+.ind-bell {
+    --l: var(--own);
+    --r: var(--other);
+    --at-l: calc(3.875rem + (100% - 7.75rem) * var(--l));
+    --at-r: calc(3.875rem + (100% - 7.75rem) * var(--r));
+    position: relative;
     display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin-bottom: 0.4rem;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: transparent;
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    color: var(--text-primary);
+    height: 1.375rem;
+}
+.ind-bell-above { --l: var(--other); --r: var(--own); }
+.ind-bell > * { position: absolute; bottom: 0; line-height: 1.375rem; white-space: nowrap; }
+.ind-bell > i { bottom: 0.625rem; left: var(--at-l); width: calc((100% - 7.75rem) * (var(--r) - var(--l))); height: 2px; background: var(--c); }
+.ind-bell > :is(.ind-dot-own, .ind-dot-other) { bottom: 0.375rem; width: 0.625rem; height: 0.625rem; margin-left: -0.3125rem; border-radius: 50%; }
+.ind-bell > .ind-dot-other { left: var(--at-r); background: var(--background); border: 1.5px solid var(--ink-2); }
+.ind-bell-above > .ind-dot-other { left: var(--at-l); }
+.ind-bell-above > .ind-dot-own { left: var(--at-r); }
+.ind-value-own { font-weight: 600; }
+.ind-value-other { color: var(--ink-2); }
+.ind-bell:not(.ind-bell-above) > .ind-value-own, .ind-bell-above > .ind-value-other { right: calc(100% - var(--at-l) + 0.625rem); }
+.ind-bell:not(.ind-bell-above) > .ind-value-other, .ind-bell-above > .ind-value-own { left: calc(var(--at-r) + 0.625rem); }
+/* The first row says which dot is which, over the dots. Elsewhere the words are
+   for screen readers. The two never meet and never leave the column. */
+.ind-bell-named {
+    --mid: ((var(--at-l) + var(--at-r)) / 2);
+    --word-l: clamp(5.25rem, min(var(--at-l) + 0.3rem, var(--mid) - 0.25rem), 100% - 6.7rem);
+    height: 2.625rem;
+}
+.ind-word-own, .ind-word-other { font-size: var(--fs-small); color: var(--ink-2); }
+.ind-bell:not(.ind-bell-named) > :is(.ind-word-own, .ind-word-other) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ind-bell-named > :is(.ind-word-own, .ind-word-other) { bottom: 1.25rem; }
+.ind-bell-named:not(.ind-bell-above) > .ind-word-own, .ind-bell-named.ind-bell-above > .ind-word-other { right: calc(100% - var(--word-l)); }
+.ind-bell-named:not(.ind-bell-above) > .ind-word-other, .ind-bell-named.ind-bell-above > .ind-word-own {
+    left: clamp(var(--word-l) + 0.5rem, max(var(--at-r) - 0.3rem, var(--mid) + 0.25rem), 100% - 6.2rem);
 }
 
-.industry-sponsor-search:focus {
-    outline: none;
-    border-color: var(--primary-color);
-}
+/* — Area by area — */
+.ind-area-controls { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 2.75rem; margin: 0.5rem 0 1rem; }
+.ind-picker { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; }
+.ind-picker > span { font-size: var(--fs-label); color: var(--ink-muted); }
+.ind-picker ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0; padding: 0; list-style: none; }
+.ind-picker ul:empty { display: none; }
+.ind-picker li button { min-width: 1.5rem; min-height: 1.5rem; padding: 0; font: inherit; color: var(--ink-muted); background: none; border: 0; cursor: pointer; }
+.ind-picker li button:hover { color: var(--ink); }
+.ind-areas { table-layout: fixed; min-width: calc(22.25rem + var(--sponsors, 0) * 13.5rem); }
+.ind-col-area { width: 14.5rem; }
+.ind-col-share { width: 4.25rem; }
+.ind-areas .ind-col-n { width: 3.5rem; }
+.ind-col-value { width: 5rem; }
+.ind-areas .ind-n + :is(.ind-num, .ind-sponsor) { padding-left: 1.25rem; }
+.ind-areas thead .ind-sponsor { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+.ind-areas .ind-absent { text-align: center; }
+/* The line runs from 0 to a figure the key under the table names. */
+.ind-track { position: relative; display: block; height: 1rem; margin: 0 0.625rem 0 0.875rem; }
+.ind-track::before { content: ""; position: absolute; top: 50%; right: 0; left: 0; height: 1px; background: var(--rule); }
+.ind-track > * { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.ind-track > i { left: calc(100% * var(--tick)); }
+.ind-track > b { left: calc(100% * var(--dot)); }
+.ind-track > i, .ind-key-tick { width: 1.5px; height: 0.9375rem; background: var(--ink); }
+.ind-track > b, .ind-key-dot { width: 0.625rem; height: 0.625rem; background: var(--c); border-radius: 50%; }
+.ind-key :is(.ind-key-dot, .ind-key-tick, .ind-swatch) { display: inline-block; margin-right: 0.5rem; vertical-align: -0.0625rem; }
+.ind-key .ind-key-tick { vertical-align: -0.1875rem; }
 
-/* Sponsors-per-page pager on the industry view. */
-.industry-pager {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
-    margin: 0 0 0.9rem;
-}
+/* — By condition — */
+.ind-heatmap, .ind-key { --even: #efefea; }
+/* Columns of one width (--share, app.js) while they fit; none narrower than its longest word. */
+.ind-heatmap thead th { width: var(--share); min-width: 4.75rem; padding: 0 0.125rem 0.5rem; text-align: center; }
+.ind-heatmap .ind-condition { display: block; }
+.ind-heatmap tr > :first-child { width: 14%; padding-right: 0.75rem; padding-left: 0; text-align: left; white-space: nowrap; }
+.ind-heatmap tbody th { padding-block: 0; }
+/* The color stops a pixel short of the cell's edge, which parts the cells. */
+.ind-heatmap td { height: 2.625rem; padding: 1px; text-align: center; background-clip: content-box; border-bottom: 0; }
+.ind-heatmap .ind-few { font-size: var(--fs-small); color: var(--ink-2); }
+/* From no difference to the color of the direction; --t is how far (app.js). */
+.ind-cell { background-color: color-mix(in srgb, var(--c) var(--t), var(--even)); }
+.ind-swatch { width: 0.875rem; height: 0.75rem; background: color-mix(in srgb, var(--c) 62%, var(--even)); }
+.ind-swatch.ind-even { background: var(--even); }
+.ind-cellrange { white-space: nowrap; }
+#industry-demographics-pane .ind-cellrange input { width: 3.5rem; height: 1.75rem; padding: 0 0.25rem; text-align: center; appearance: textfield; }
+.ind-cellrange input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.ind-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.875rem; }
+.ind-pager .text-switch { margin-left: auto; }
+.ind-pager .outline-btn:disabled { color: var(--ink-muted); border-color: var(--rule); background: none; cursor: default; }
+.ind-pager:empty { display: none; }
 
-.industry-pager:empty { margin: 0; }
-
-.industry-pager-nav {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin: 0;
-}
-
-.industry-sponsor-menu-actions button {
-    flex: 1;
-    padding: 0.3rem 0;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: var(--card-background);
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    cursor: pointer;
-    color: var(--text-secondary);
-}
-
-.industry-sponsor-menu-actions button:hover {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-}
-
-.industry-meta {
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    color: var(--text-secondary);
-    margin-bottom: 1.25rem;
-}
-
-/* — Condition-baseline heatmap — */
-.industry-condition-controls { margin-bottom: 1.25rem; border-block: 1px solid var(--border-color); padding: 1rem 0; }
-.industry-condition-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.industry-condition-toolbar p { margin: 0.3rem 0 0; font-size: var(--fs-small); color: var(--text-secondary); }
-.industry-condition-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.industry-condition-controls button,
-.industry-condition-controls summary { font: inherit; font-size: var(--fs-small); cursor: pointer; color: var(--text-primary); }
-.industry-condition-controls button { padding: 0.5rem 0.8rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--card-background); }
-.industry-condition-controls button[aria-pressed="true"] { border-color: var(--primary-color); box-shadow: inset 0 -2px var(--primary-color); font-weight: 700; }
-.industry-condition-controls summary { padding: 0.6rem 0; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
-.industry-condition-controls :is(button, summary, input):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
-#industry-condition-picker { margin-top: 0.5rem; }
-#industry-condition-search { display: block; box-sizing: border-box; width: min(100%, 28rem); padding: 0.65rem; margin: 0.4rem 0 0.75rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); font: inherit; }
-#industry-condition-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.2rem 1rem; max-height: 18rem; overflow-y: auto; margin: 0.75rem 0; padding: 0.5rem; border: 1px solid var(--border-color); }
-#industry-condition-options legend { font-size: var(--fs-small); color: var(--text-secondary); }
-#industry-condition-options label { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem; cursor: pointer; font-size: var(--fs-small); }
-#industry-condition-options label[hidden] { display: none; }
-#industry-condition-options input { flex-shrink: 0; accent-color: var(--primary-color); }
-.industry-benchmark-source, .industry-source-details p { font-size: var(--fs-small); color: var(--text-secondary); line-height: 1.6; margin: 0.75rem 0 0; }
-.industry-condition-name { display: block; min-width: 5rem; max-width: 10rem; margin-inline: auto; text-transform: none; letter-spacing: 0; color: var(--text-primary); }
-.industry-legend { display: flex; flex-wrap: wrap; gap: 0.6rem 1.25rem; margin-bottom: 0.75rem; font-size: var(--fs-small); color: var(--text-secondary); }
-.industry-legend > span { display: inline-flex; align-items: center; gap: 0.4rem; }
-.industry-legend i { display: inline-block; width: 1rem; height: 1rem; border: 1px solid var(--border-color); }
-.industry-legend-thin { font-family: var(--font-sans); }
-.industry-heatmap-caption { text-align: left; padding: 0.75rem; font-size: var(--fs-small); color: var(--text-secondary); }
-
-.industry-heatmap-wrap {
-    overflow-x: auto;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-}
-
-.industry-heatmap {
-    border-collapse: collapse;
-    width: 100%;
-    min-width: 940px;
-    font-size: var(--fs-body);
-}
-
-.industry-heatmap th {
-    font-size: var(--fs-small);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-secondary);
-    padding: 0.6rem 0.5rem;
-    text-align: center;
-    vertical-align: bottom;
-    background: var(--card-background);
-    border-bottom: 1px solid var(--border-color);
-    line-height: 1.35;
-}
-
-.industry-heatmap tbody th {
-    text-align: left;
-    text-transform: none;
-    letter-spacing: 0;
-    font-size: var(--fs-body);
-    color: var(--text-primary);
-    white-space: nowrap;
-    border-bottom: none;
-    padding: 0 0.75rem;
-}
-
-.industry-heatmap-base {
-    display: block;
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0.02em;
-    margin-top: 0.2rem;
-}
-
-.industry-heatmap td {
-    text-align: center;
-    font-family: var(--font-sans);
-    font-variant-numeric: tabular-nums;
-    padding: 0.85rem 0.4rem;
-    border: 2px solid var(--card-background);
-    color: var(--text-primary);
-    min-width: 62px;
-}
-
-.industry-cell-dark, .industry-heatmap td .industry-cell-dark { color: #fff; }
-
-.industry-heatmap td.industry-cell-thin { color: var(--text-secondary); background: var(--card-background); }
-
-/* Trials-per-cell window — numeric bounds deciding which heatmap cells get
-   a computed deviation; sized to sit beside the flat mini-toggles. */
-.industry-cellrange {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    font-size: var(--fs-small);
-}
-
-.industry-ctl-label,
-.industry-cellrange-label {
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
-
-.industry-cellrange-dash { color: var(--text-secondary); }
-
-.industry-cellrange input {
-    width: 3rem;
-    padding: 0.42rem 0.1rem;
-    border: none;
-    background: transparent;
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    color: var(--text-primary);
-    text-align: center;
-    appearance: textfield;
-    -moz-appearance: textfield;
-}
-
-.industry-cellrange input:focus {
-    background: var(--tint);
-}
-
-/* The tint alone is nearly invisible against the card, so keyboard focus
-   keeps a real ring here like every other control on the page. */
-.industry-cellrange input:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 1px;
-}
-
-.industry-cellrange input::-webkit-outer-spin-button,
-.industry-cellrange input::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-}
-
-.industry-cell-empty { background: var(--card-background); }
-
-/* — Trend — */
-/* The trend chart's box sets its height (app.js renderIndustryTrend,
+/* — Over time —
+   The trend chart's box sets its height (app.js renderIndustryTrend,
    maintainAspectRatio: false): 2:1, with a floor so a narrowed window keeps
    room for ten lines and the legend under them. */
 .industry-canvas-wrap { position: relative; width: 100%; aspect-ratio: 2; min-height: 340px; }
 
-/* — Forest plot — */
-.industry-forest {
-    margin-top: 0.5rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 1.25rem 1.5rem;
+/* — Methods — */
+.ind-methods details { border-bottom: 1px solid var(--rule-row); }
+.ind-methods summary { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.625rem 0; list-style: none; cursor: pointer; }
+.ind-methods summary::-webkit-details-marker { display: none; }
+.ind-methods summary::after { content: '+'; content: '+' / ''; color: var(--ink-muted); }
+.ind-methods details[open] > summary { font-weight: 600; }
+.ind-methods details[open] > summary::after { content: '\2212'; content: '\2212' / ''; font-weight: 400; }
+.ind-methods p { max-width: 44rem; margin: 0 0 0.75rem; color: var(--ink-2); }
+.ind-methods a { color: var(--primary-color); text-underline-offset: 2px; }
+
+/* Two groups of columns from 75em; a narrower screen shows one measure at a time. */
+@media not all and (min-width: 75em) {
+    .ind-sponsors .ind-col-name { width: 12rem; }
+    .ind-sponsors .ind-col-diff { width: 8rem; }
+}
+@media (max-width: 45em) {
+    .ind-headline { margin-top: 1rem; font-size: var(--fs-xl); line-height: 1.28; }
+    .ind-section { margin-top: 2rem; padding-top: 1.25rem; }
+    .ind-section > h3 { font-size: var(--fs-lead); }
+    .ind-controls { margin-top: 1rem; }
+    .ind-controls > *, #industry-view-toggle, .ind-links, .ind-menu[open], .ind-picker { flex: 1 0 100%; }
+    #industry-view-toggle, #industry-measure-toggle { justify-content: space-between; }
+    .ind-link { min-height: 44px; line-height: calc(44px - 0.6rem); }
+    .ind-links { gap: 0.25rem 1rem; margin-left: 0; }
+    .ind-menu-panel { position: static; width: auto; margin: 0.25rem 0 0.75rem; box-shadow: none; }
+    .ind-menu-panel fieldset label { padding: 0.625rem 0 0.625rem 0.25rem; }
+    #industry-demographics-pane :is(.ind-menu-panel > input, select) { width: 100%; height: 44px; }
+    .ind-picker label { font-size: var(--fs-label); color: var(--ink-2); }
+    .ind-area-controls { margin-top: 0.25rem; }
+    .ind-methods summary { min-height: 44px; }
+    .ind-cellrange { display: block; margin-top: 0.5rem; white-space: normal; }
+    #industry-demographics-pane .ind-cellrange input { height: 44px; }
+    .ind-heatmap thead th { min-width: 5.25rem; }
+    .ind-heatmap tr > :first-child { min-width: 7.75rem; padding-right: 0.25rem; white-space: normal; }
+    .industry-canvas-wrap { min-height: 30rem; }   /* the legend stands under the plot */
+
+    /* Three short lines a sponsor: the difference stands beside the first two. */
+    p.ind-basis { margin: 0.75rem 0 1rem; font-size: var(--fs-small); color: var(--ink-2); }
+    .ind-sponsors-phone tr > .ind-num { width: 6.5rem; }
+    .ind-sponsors-phone tbody :is(th, td) { padding: 0.125rem 0; vertical-align: top; }
+    .ind-sponsors-phone tbody tr:not(.ind-group) > th { padding-top: 0.625rem; }
+    .ind-sponsors-phone tbody .ind-num { padding-top: 0.625rem; }
+    .ind-sponsors-phone tbody tr:not(.ind-group, .ind-last) > :is(th, td) { border-bottom: 0; }
+    .ind-sponsors-phone .ind-last > td { padding: 0.25rem 0 0.625rem; font-size: var(--fs-small); color: var(--ink-2); }
+    .ind-areas-phone { min-width: 0; }
+    .ind-areas-phone thead th:first-child { width: 40%; }
+    .ind-areas-phone thead th:nth-child(2) { width: 14.5%; }
+    .ind-areas-phone thead th:last-child { width: 12%; }
 }
 
-.industry-forest-head,
-.industry-forest-row {
-    display: grid;
-    grid-template-columns: 190px 1fr 230px;
-    align-items: center;
-    gap: 1rem;
-}
+/* What each state leaves out. These rules only hide, so the pieces keep the
+   display they were given above. */
+#industry-demographics-pane[data-view="sponsors"] [data-for]:not([data-for~="sponsors"]),
+#industry-demographics-pane[data-view="heatmap"] [data-for]:not([data-for~="heatmap"]),
+#industry-demographics-pane[data-view="trend"] [data-for]:not([data-for~="trend"]),
+#industry-demographics-pane[data-view="none"] :is([data-for], .ind-controls),
+.ind-bar [hidden], #industry-demographics-pane [hidden] { display: none; }
+/* Before the sponsor file arrives, or when it does not: one line, and nothing under it. */
+.ind-waiting #industry-view-toggle,
+.ind-waiting #industry-demographics-pane > :not(#industry-state),
+#industry:not(.ind-waiting) #industry-state { display: none; }
+/* The outcomes have their own dates and controls. */
+.ind-outcomes :is(#industry-meta, #industry-view-toggle, #industry-reset-phone) { display: none; }
+.ind-outcomes .industry-outcomes-pane { margin-top: 1.375rem; }
+@media (max-width: 45em) { #industry .ind-wide { display: none; } }
+@media not all and (max-width: 45em) { #industry .ind-phone { display: none; } }
+@media (min-width: 75em) { #industry .ind-narrow { display: none; } }
+@media not all and (min-width: 75em) { #industry .ind-xwide { display: none; } }
 
-.industry-forest-head {
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--text-secondary);
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border-color);
-    margin-bottom: 0.5rem;
-}
-
-/* Both are blocks on purpose: the zero tick is placed by a percentage of
-   the column's width, and an inline span whose only child is absolutely
-   positioned has no width to take a percentage of. */
-.industry-forest-axiswrap { display: block; }
-.industry-forest-axis { display: block; position: relative; height: 1em; }
-
-.industry-forest-zerolabel { position: absolute; transform: translateX(-50%); }
-
-/* Axis cell of the header: the zero tick, and under it a plain-words
-   statement of which direction means more and which means fewer. Sentence
-   case, because the group nouns are proper names ("Black/African American
-   participants") that uppercasing makes harder to read, not easier. */
-.industry-forest-dir {
-    display: block;
-    margin-top: 0.15rem;
-    text-align: center;
-    text-transform: none;
-    letter-spacing: 0;
-    line-height: 1.3;
-}
-
-.industry-forest-row { padding: 0.55rem 0; }
-
-.industry-forest-row + .industry-forest-row { border-top: 1px solid var(--border-color); }
-
-.industry-forest-name { font-size: var(--fs-body); font-weight: 500; }
-
-.industry-forest-plot { position: relative; height: 18px; }
-
-.industry-forest-zero {
-    position: absolute;
-    top: -4px;
-    bottom: -4px;
-    width: 0;
-    border-left: 1px dashed var(--border-color);
-}
-
-.industry-forest-ci {
-    position: absolute;
-    top: 8px;
-    height: 2px;
-    border-radius: 1px;
-}
-
-.industry-forest-dot {
-    position: absolute;
-    top: 4px;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    transform: translateX(-50%);
-    border: 1.5px solid var(--card-background);
-}
-
-/* Estimate, interval and n on one line, in that order. Held on one line
-   because the estimate is the point of the row and used to wrap onto a
-   second line for every negative sponsor. */
-.industry-forest-stats {
-    display: flex;
-    justify-content: flex-end;
-    align-items: baseline;
-    gap: 0.45rem;
-    white-space: nowrap;
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
-    text-align: right;
-}
-
-.industry-forest-stats strong { color: var(--text-primary); font-weight: 500; }
-
-.industry-footnote {
-    font-size: var(--fs-small);
-    line-height: 1.55;
-    color: var(--text-secondary);
-    margin: 1rem 0 0;
-}
-
-@media (max-width: 700px) {
-    .industry-forest-head, .industry-forest-row { grid-template-columns: 110px 1fr; }
-    .industry-forest-stats, .industry-forest-head span:last-child { grid-column: 2; text-align: left; }
-    /* Stacked under the bar, the stats line starts at the left edge. */
-    .industry-forest-stats { justify-content: flex-start; }
-}
-
-/* — Industry: demographic tier, role/scope toggles, footnote, FAQ — */
-/* Tier 1 of the Industry hero: the purpose line between the title and the
-   demographic tier. Reuses Overview's finding classes for type; this rule
-   only sets the gap so the mono context line does not sit on the tier. */
-.industry-claim {
-    margin: 0.25rem 0 1.1rem;
-}
-
-.industry-demo-nav {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin: 0 0 1rem;
-}
-
-.industry-demo-tab {
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: transparent;
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: border-color 0.15s, color 0.15s;
-}
-
-.industry-demo-tab.active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: #fff;
-    font-weight: 600;
-}
-
-.industry-subtitle { max-width: none; }
-
-.industry-controls-left {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-}
-
+/* A row of small segments: the pathway filter on the AI Devices tab. */
 .industry-mini-toggle .view-btn {
     padding: 0.45rem 0.9rem;
     font-size: var(--fs-small);
     border-radius: var(--radius-md);
 }
-
-.industry-methods-footnote {
-    margin-top: 1.75rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border-color);
-}
-
-.industry-methods-footnote p {
-    font-size: var(--fs-small);
-    line-height: 1.6;
-    color: var(--text-secondary);
-}
-
-.industry-faq {
-    margin-top: 2rem;
-    padding-top: 0.25rem;
-}
-
-.industry-faq-title {
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
-    color: var(--text-secondary);
-    margin-bottom: 0.25rem;
-}
-
-.industry-faq .faq-section summary h4 {
-    font-size: var(--fs-body);
-}
-
-/* — Industry sponsor dropdown: full-list mode — */
-
-/* Names the two columns below it, so the n= badge on each row reads as a
-   trial count rather than an unexplained number. */
-.industry-sponsor-listhead {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.3rem 0.4rem;
-    border-bottom: 1px solid var(--border-color);
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--text-secondary);
-}
-
-/* Occupies a row checkbox's box without drawing one, so the header's
-   "Sponsor" starts where the names below it start. */
-.industry-sponsor-listhead-spacer { visibility: hidden; }
-
-.industry-sponsor-list {
-    max-height: 320px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.industry-sponsor-option {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.industry-sponsor-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.industry-sponsor-n {
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
-    flex-shrink: 0;
-}
-
-.industry-sponsor-options { min-width: 300px; max-width: 360px; }
-
-/* — Industry view: mobile legibility — */
-
-/* Sticky sponsor column: row labels stay pinned while the condition
-   columns scroll horizontally (all screen sizes). */
-.industry-heatmap thead tr th:first-child,
-.industry-heatmap tbody th {
-    position: sticky;
-    left: 0;
-    z-index: 3;
-    background: var(--card-background);
-    border-right: 1px solid var(--border-color);
-}
-
 @media (max-width: 768px) {
-    /* Segmented controls: stacked, full-width segments instead of pills
-       wrapping mid-container. */
-    .industry-controls,
-    .industry-chrome {
-        flex-direction: column;
-        align-items: stretch;
-        width: 100%;
-    }
-
-    .industry-mini-toggle,
-    .industry-view-toggle {
-        display: flex;
-        width: 100%;
-    }
-
-    .industry-cellrange {
-        width: 100%;
-        justify-content: space-between;
-    }
-
-    .industry-cellrange input { flex: 1 1 0; }
-
-    .industry-mini-toggle .view-btn,
-    #industry-view-toggle .view-btn {
-        flex: 1 1 0;
-        text-align: center;
-        padding: 0.6rem 0.25rem;
-        font-size: var(--fs-small);
-        white-space: normal;
-        line-height: 1.25;
-    }
-
-    .industry-sponsor-menu summary { width: 100%; text-align: left; }
-    .industry-sponsor-options { left: 0; right: 0; max-width: none; }
-
-    .industry-meta {
-        font-size: var(--fs-label);
-        letter-spacing: 0.04em;
-        line-height: 1.6;
-    }
-
-    /* Heatmap: tighter cells, smaller labels, narrower pinned column. */
-    .industry-heatmap { min-width: 760px; font-size: var(--fs-small); }
-    .industry-heatmap th { font-size: var(--fs-label); padding: 0.45rem 0.3rem; }
-    .industry-heatmap tbody th {
-        font-size: var(--fs-small);
-        padding: 0 0.5rem;
-        max-width: 118px;
-        white-space: normal;
-        line-height: 1.2;
-    }
-    .industry-heatmap td { padding: 0.55rem 0.25rem; min-width: 46px; font-size: var(--fs-small); }
-    .industry-heatmap-base { font-size: var(--fs-label); }
-
-    .industry-forest { padding: 1rem 0.75rem; }
-}
-
-/* — Industry: demographic category chips (Race / Ethnicity tiers) — */
-.industry-cat-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: -0.25rem 0 1rem;
-}
-
-.industry-cat-chip {
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: transparent;
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.industry-cat-chip.active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: #fff;
-    font-weight: 600;
-}
-
-/* Category swatch inside race/ethnicity chips — same color the main Race
-   and Ethnicity tab charts use for the category. */
-.industry-cat-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 0.45rem;
-    vertical-align: 0.05em;
+    .industry-mini-toggle { display: flex; width: 100%; }
+    .industry-mini-toggle .view-btn { flex: 1 1 0; padding: 0.6rem 0.25rem; line-height: 1.25; text-align: center; white-space: normal; }
 }
 
 /* ══ Geography tab ══════════════════════════════════════════════════════
@@ -5480,14 +5129,11 @@ footer p {
     .demo-list-row { grid-template-columns: minmax(0, 1fr) 70px 40px; }
 }
 
-/* ── Industry tab: pane switch and the Trial outcomes pane (industry_outcomes.js) ──
+/* ── Industry tab: the Trial outcomes pane (industry_outcomes.js) ──
    State colours and textures adapt the 2026-11-09 outcomes prototype (validated for contrast and
    colour-vision separation there): green and rose for the two decided states, a textured grey for
    every absence, amber cross-hatch for conflict, and a new vertical-stripe grey for "roll-up not
    supported", the eighth state the prototype lacked. Every swatch sits beside its text label. */
-.industry-pane-switch { width: fit-content; max-width: 100%; margin: 0 0 1rem; }
-.industry-pane-switch .view-btn { white-space: nowrap; }
-.industry-pane-switch .view-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--card-background), inset 0 0 0 4px var(--primary-color); }
 .industry-outcomes-pane {
     --c-met: #0F7A4F; --c-notmet: #C2477E; --c-conflict: #C77A0A; --c-absent: #8A968F; --c-absent-ink: #5c6a63;
 }
@@ -5699,7 +5345,6 @@ footer p {
     .oc-h-sub { display: block; margin: 0.15rem 0 0; }
 }
 @media (max-width: 480px) {
-    .industry-pane-switch .view-btn { padding: 0.5rem 0.7rem; font-size: var(--fs-small); }
     .oc-filter select { max-width: 100%; }
     /* Search on its own row, the six selects two per row: the first trial starts after four
        rows of controls instead of seven. */
@@ -5713,40 +5358,6 @@ footer p {
 .oc-empty-dl dt, .oc-empty .oc-note,
 .oc-trials > tbody > tr:not(.oc-detail-row):hover .oc-sub, .oc-trials > tbody > tr:not(.oc-detail-row):hover .oc-open-hint,
 .oc-trials > tbody > tr:has(+ .oc-detail-row) .oc-sub, .oc-trials > tbody > tr:has(+ .oc-detail-row) .oc-open-hint { color: var(--c-absent-ink); }
-
-/* ===== Industry: question first (2026-11-13) =====
-   The participant-demographics pane opens with the question, the population and the data date
-   in one scope line, then the controls the comparison needs; methodological options sit in a
-   disclosure whose summary names their state. Scoped to the pane so other tabs are untouched. */
-#industry-demographics-pane > .panel-hero { padding-bottom: 0; }
-#industry-demographics-pane > .panel-hero h3 { font-size: var(--fs-xl); margin: 0 0 0.3rem; letter-spacing: -0.01em; }
-#industry-demographics-pane > .panel-hero .finding-headline { font-size: var(--fs-body); font-weight: 400; color: var(--text-secondary); text-wrap: pretty; }
-.industry-scope-line { margin: 0.55rem 0 0.9rem; font-size: var(--fs-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.industry-scope-line .industry-meta { font-family: inherit; font-size: inherit; color: var(--text-primary); font-weight: 600; margin: 0; }
-.industry-primary { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: flex-end; }
-.industry-primary .industry-ctl-group[hidden] { display: none; }
-.industry-reset {
-    font: inherit; font-size: var(--fs-small); min-height: 2.25rem; padding: 0.4rem 0.9rem;
-    border: 1px solid var(--border-color); border-radius: var(--radius-md);
-    background: transparent; color: var(--primary-color); cursor: pointer;
-}
-.industry-reset:hover { border-color: var(--primary-color); }
-.industry-options { width: 100%; border-top: 1px solid var(--border-color); padding-top: 0.6rem; }
-.industry-options > summary { cursor: pointer; font-size: var(--fs-small); font-weight: 600; color: var(--primary-color); min-height: 1.75rem; }
-.industry-options-state { font-weight: 400; color: var(--text-secondary); margin-left: 0.4rem; }
-.industry-options > .industry-chrome { margin-top: 0.6rem; }
-.industry-options .industry-ctl-group[hidden] { display: none; }
-.industry-options > .note { margin: 0.5rem 0 0; font-size: var(--fs-small); max-width: 88ch; }
-#industry-demographics-pane .industry-subtitle { font-size: var(--fs-small); margin: 0; max-width: 88ch; }
-.industry-fixed-note {
-    margin: 0 0 1rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--primary-color);
-    background: var(--surface-sunk); font-size: var(--fs-small); max-width: 88ch;
-}
-@media (max-width: 600px) {
-    #industry-demographics-pane > .panel-hero h3 { font-size: var(--fs-lead); }
-    .industry-primary { gap: 0.6rem 0.9rem; }
-    .industry-options-state { display: block; margin: 0.15rem 0 0; }
-}
 
 /* Industry outcomes: the compact status line and the loading / failure states (2026-11-13). */
 .oc-status { margin: 0.35rem 0 0.6rem; font-size: var(--fs-small); color: var(--text-secondary); max-width: var(--oc-measure); font-variant-numeric: tabular-nums; }
@@ -5763,19 +5374,6 @@ footer p {
     font: inherit; font-size: var(--fs-small); min-height: 2.25rem; padding: 0.4rem 1rem;
     border: 1px solid var(--primary-color); border-radius: var(--radius-md); background: var(--primary-color); color: #fff; cursor: pointer;
 }
-#industry-demographics-pane .industry-demo-nav { margin-bottom: 0.25rem; }
-#industry-demographics-pane > .industry-controls { margin-top: 0.75rem; }
-/* The condition-column controls in a compact band: heading and status on one line beside their
-   buttons, the picker and the benchmark source as quiet lines under them. */
-#industry-demographics-pane .industry-condition-controls { padding: 0.6rem 0; margin-bottom: 0.9rem; }
-#industry-demographics-pane .industry-condition-toolbar > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; }
-#industry-demographics-pane .industry-condition-toolbar p { margin: 0; }
-#industry-demographics-pane .industry-condition-controls summary { padding: 0.35rem 0; }
-#industry-demographics-pane #industry-condition-picker { margin-top: 0.15rem; }
-#industry-demographics-pane .industry-benchmark-source { margin-top: 0.35rem; }
-#industry-demographics-pane .industry-source-details > summary { padding: 0.2rem 0; }
-#industry-demographics-pane .industry-view-question { font-weight: 600; color: var(--text-primary); }
-
 /* ── Geography tab: the Site-area benchmarks pane (census_benchmarks.js) ──
    Tables, not charts: every figure is a published value beside its denominator and margin. */
 #geography-census-pane, #geography-census-pane .panel-hero { padding: 0; background: none; border: 0; border-radius: 0; }

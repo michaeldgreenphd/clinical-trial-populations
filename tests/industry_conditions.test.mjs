@@ -1,91 +1,102 @@
+/**
+ * The columns of the Industry tab's By condition table: how many it opens
+ * with, what a reader's own choice keeps, and that a cell reads the same
+ * whichever columns stand beside it. The tab's own code runs on index.html's
+ * markup over the shipped sponsor file (industry_page.mjs).
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
+import { industryPage } from './industry_page.mjs';
 
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-const data = JSON.parse(readFileSync(new URL('../data/industry_sponsors.json', import.meta.url)));
+const open = (width = 'wide') => industryPage({ hash: '#industry?view=heatmap', width });
+const choose = (p, names) => {
+    const boxes = p.el('industry-condition-options').querySelectorAll('input');
+    for (const box of boxes) if (box.checked !== names.includes(box.value)) { box.checked = !box.checked; box.dispatchEvent({ type: 'change' }); }
+};
+const status = (p) => p.text('industry-condition-status');
 
-function harness() {
-    const host = { innerHTML: '' };
-    const mobile = { matches: false, addEventListener() {} };
-    const context = vm.createContext({
-        data, URLSearchParams, location: { hash: '#industry' },
-        history: { replaceState(_state, _title, hash) { context.location.hash = hash; } },
-        // The snapshot in the address (tests/address_dataset.test.mjs).
-        keepAddressOnDataset() {},
-        shareUrlReady: true,   // start-up is done (updateIndustryShareUrl)
-        window: { matchMedia: () => mobile, addEventListener() {} },
-        document: { addEventListener() {}, querySelectorAll: () => [], getElementById: () => host },
-        escapeHtml: text => String(text).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
-        COLORS: { race: { black_african_american: '#457b9d' }, ethnicity: { hispanic_latino: '#52b788' } }
-    });
-    vm.runInContext(app.slice(app.indexOf("const INDUSTRY_PINK =")), context);
-    vm.runInContext(`industryData = data; industrySelected = new Set(industryTop10());
-        renderIndustryConditionControls = () => {}; industrySyncHeatmapScrollNote = () => {};
-        renderIndustryCatRow = () => {}; industryActive = () => true;`, context);
-    return { host, mobile, run: code => vm.runInContext(code, context) };
-}
-
-test('condition defaults follow viewport size; all and custom survive resizing', () => {
-    const h = harness();
-    const visible = () => JSON.parse(h.run('JSON.stringify(industryVisibleConditions(industryConditions(data.trials)))'));
-    const desktop = visible();
+test('condition defaults follow viewport size; all and custom survive resizing', async () => {
+    const p = await open();
+    const heads = () => p.table().heads;
+    const desktop = heads();
     assert.equal(desktop.length, 10);
-    h.mobile.matches = true;
-    assert.deepEqual(visible(), desktop.slice(0, 5));
-    h.run("industryConditionMode = 'all'");
-    assert.ok(visible().length > 100);
-    h.run("industryConditionMode = 'custom'; industryConditionSelected = new Set(['Asthma', 'Hepatitis'])");
-    const chosen = visible();
-    h.mobile.matches = false;
-    assert.deepEqual(visible(), chosen);
-    assert.equal(chosen.length, 2);
+    assert.equal(p.text('industry-condition-top'), '10 largest');
+    p.resize('phone');
+    assert.deepEqual(heads(), desktop.slice(0, 5));
+    assert.equal(p.text('industry-condition-top'), '5 largest');
+    p.el('industry-condition-all').click();
+    assert.ok(heads().length > 100);
+    const all = heads();
+    p.resize('wide');
+    assert.deepEqual(heads(), all);
+    choose(p, ['Asthma', 'Hepatitis']);
+    const chosen = heads();
+    assert.deepEqual([...chosen].sort(), ['Asthma', 'Hepatitis']);
+    p.resize('phone');
+    assert.deepEqual(heads(), chosen);
+    p.el('industry-condition-top').click();
+    assert.deepEqual(heads(), desktop.slice(0, 5));
 });
 
-test('custom selections retain unavailable categories and respect sex-specific exclusions', () => {
-    const h = harness();
-    h.run("industryConditionMode = 'custom'; industryConditionSelected = new Set(['Asthma', 'Breast Cancer'])");
-    assert.equal(h.run('industryVisibleConditions(industryConditions(data.trials)).length'), 1);
-    assert.equal(h.run('industryVisibleConditions(industryConditions([])).length'), 0);
-    h.run('industrySexSpecific = true');
-    assert.equal(h.run('industryVisibleConditions(industryConditions(data.trials)).length'), 2);
-    assert.equal(h.run('industryConditionSelected.size'), 2);
-    h.run('industryConditionSelected.clear()');
-    h.run('renderIndustryHeatmap(data.trials)');
-    assert.match(h.host.innerHTML, /No condition columns selected/);
+test('custom selections retain unavailable categories and respect sex-specific exclusions', async () => {
+    const p = await open();
+    p.el('industry-sexspec').click();
+    choose(p, ['Asthma', 'Breast Cancer']);
+    assert.equal(p.table().heads.length, 2);
+    assert.doesNotMatch(status(p), /chosen/);
+    p.el('industry-sexspec').click();
+    assert.deepEqual(p.table().heads, ['Asthma'], 'a sex-specific condition stays off the Sex tier until it is asked for');
+    assert.match(status(p), /^1 of \d+ conditions, most reporting trials first\. 1 chosen condition has no reporting trials under the current filters\.$/);
+    assert.equal(p.run('industryConditionSelected.size'), 2, 'the choice is kept for when it can be shown');
+    // Race and ethnicity always include them.
+    p.press('industry-demo-toggle', 'idemo', 'race');
+    assert.equal(p.table().heads.length, 2);
+    // A filter that leaves no trial says so, and keeps the choice too.
+    p.run("industryFilteredRows = () => []; renderIndustry()");
+    assert.equal(p.text('industry-view-heatmap'), 'No conditions have reporting trials under the current filters.');
+    assert.match(status(p), /^0 of 0 conditions, most reporting trials first\. 2 chosen conditions have no reporting trials under the current filters\.$/);
+    assert.equal(p.run('industryConditionSelected.size'), 2);
+    const q = await open();
+    q.el('industry-condition-clear').click();
+    assert.match(q.text('industry-view-heatmap'), /^No conditions are chosen\./);
 });
 
-function cells(markup) {
-    const names = [...markup.matchAll(/class="industry-condition-name">([^<]+)</g)].map(m => m[1]);
-    return [...markup.matchAll(/<tr><th scope="row">([^<]+)<\/th>(.*?)<\/tr>/g)].flatMap(row =>
-        [...row[2].matchAll(/<td\b.*?<\/td>/g)].map((cell, i) => [`${row[1]}:${names[i]}`, cell[0]]));
+// Every cell of the table as it is drawn: its color, its title and its text.
+function cells(p) {
+    const table = p.document.querySelector('#industry-view-heatmap table'), names = p.table().heads;
+    return table.querySelectorAll('tbody tr').flatMap((row) => row.children.slice(1).map((td, i) =>
+        [`${row.children[0].textContent}:${names[i]}`, [td.className, td.getAttribute('style'), td.getAttribute('title'), td.textContent].join('|')]));
 }
 
-test('limiting or choosing columns preserves every corresponding rendered cell across tiers and benchmarks', () => {
-    const h = harness();
+test('limiting or choosing columns preserves every corresponding rendered cell across tiers and benchmarks', async () => {
+    const p = await open();
     for (const [demo, benchmark] of [['sex', 'cohort'], ['sex', 'parity'], ['race', 'cohort'], ['race', 'census'], ['ethnicity', 'census']]) {
-        h.run(`industryDemo = '${demo}'; industryBenchmark = '${benchmark}'; industryConditionMode = 'all'; renderIndustryHeatmap(data.trials)`);
-        const full = new Map(cells(h.host.innerHTML));
+        p.press('industry-demo-toggle', 'idemo', demo);
+        p.press('industry-benchmark-toggle', 'ibench', benchmark);
+        p.el('industry-condition-all').click();
+        const full = new Map(cells(p));
         assert.ok(full.size > 100);
+        assert.ok([...full.values()].filter((c) => /median [\d.]+% against [\d.]+%/.test(c)).length > 20, `${demo}/${benchmark} has colored cells`);
         for (const mode of ['top', 'custom']) {
-            h.run(`industryConditionMode = '${mode}'; industryConditionSelected = new Set(['Asthma', 'Hepatitis']); renderIndustryHeatmap(data.trials)`);
-            const subset = cells(h.host.innerHTML);
+            if (mode === 'top') p.el('industry-condition-top').click();
+            else choose(p, ['Asthma', 'Hepatitis']);
+            const subset = cells(p);
             assert.ok(subset.length > 0 && subset.length < full.size);
             for (const [key, cell] of subset) assert.equal(cell, full.get(key), `${demo}/${benchmark}: ${key}`);
         }
     }
 });
 
-test('shared links round-trip custom names, all mode and deliberately empty selections', () => {
-    const h = harness();
-    for (const mode of ['all', 'custom']) {
-        h.run(`industryConditionMode = '${mode}'; industryConditionSelected = new Set(["Alzheimer's Disease and Dementia", 'Asthma']); updateIndustryShareUrl()`);
-        h.run("industryConditionMode = 'top'; industryConditionSelected.clear(); industryRouteApplied = false; applyIndustryShareParams()");
-        assert.equal(h.run('industryConditionMode'), mode);
-        if (mode === 'custom') assert.equal(h.run('industryConditionSelected.size'), 2);
-    }
-    h.run("industryConditionSelected.clear(); updateIndustryShareUrl(); industryConditionMode = 'top'; industryRouteApplied = false; applyIndustryShareParams()");
-    assert.equal(h.run('industryConditionMode'), 'custom');
-    assert.equal(h.run('industryConditionSelected.size'), 0);
+test('shared links round-trip custom names, all mode and deliberately empty selections', async () => {
+    const p = await open();
+    const reopened = async () => { const q = await industryPage({ hash: p.address() }); return [q.state('industryConditionMode'), q.state('[...industryConditionSelected]'), q.table().heads]; };
+    p.el('industry-condition-all').click();
+    const [mode, , heads] = await reopened();
+    assert.equal(mode, 'all');
+    assert.deepEqual(heads, p.table().heads);
+    choose(p, ["Alzheimer's Disease and Dementia", 'Asthma']);
+    assert.deepEqual(await reopened(), ['custom', p.state('[...industryConditionSelected]'), p.table().heads]);
+    assert.equal(p.table().heads.length, 2);
+    p.el('industry-condition-clear').click();
+    assert.deepEqual(await reopened(), ['custom', [], []]);
 });
