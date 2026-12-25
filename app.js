@@ -5690,20 +5690,6 @@ function renderUnfilteredFilterSummary(el, total, scope) {
             ].join(' · ');
             return;
         }
-        // Only the heatmap and the trend draw industryFilteredRows(). The
-        // Adjusted Differences view draws model estimates fitted over the
-        // whole cohort, which its footnote says do not respond to the
-        // year/condition filters (renderIndustryForest), so its line
-        // claims no narrowing. A sub-view switch redraws the line
-        // (redrawArchiveSummary).
-        if (industryView === 'forest') {
-            el.innerHTML = [
-                'the latest sponsor data',
-                'adjusted estimates over all years and conditions',
-                "other tabs show this archive's totals, unfiltered"
-            ].join(' \u00b7 ');
-            return;
-        }
         const { start, end } = yearWindowEnds();
         const newest = end === Infinity ? industryNewestResultsYear() : null;
         const years = end !== Infinity ? `<b>${escapeHtml(start + '\u2013' + end)}</b>`
@@ -5749,7 +5735,8 @@ function initFilterSummary() {
 }
 
 // Tabs that apply no dashboard filter: the panel and the line above it are
-// not shown there at all.
+// not shown there at all. The Industry tab joins them while it shows a view
+// that uses none (industryUsesFilters).
 const NO_FILTER_TABS = ['faq', 'about', 'ai-devices', 'geography', 'fda-extraction', 'lit-extraction', 'approval-queue'];
 
 // Shared by both ways onto a tab, a tab click (initTabs) and the /#industry
@@ -5759,7 +5746,7 @@ const NO_FILTER_TABS = ['faq', 'about', 'ai-devices', 'geography', 'fda-extracti
 // closes it on an archive tab). On the phone summary view the panel stays
 // collapsed: its Filters button is hidden (initFilterSummary).
 function showFilterChrome(tabId) {
-    const display = NO_FILTER_TABS.includes(tabId) ? 'none' : '';
+    const display = NO_FILTER_TABS.includes(tabId) || (tabId === 'industry' && !industryUsesFilters()) ? 'none' : '';
     const filtersSection = document.getElementById('filters');
     const filterSummary = document.getElementById('filter-summary');
     if (filtersSection) filtersSection.style.display = display;
@@ -5811,10 +5798,9 @@ function syncFilterToggle() {
     redrawArchiveSummary();
 }
 
-// On an archive the line above the panel depends on the tab and, on the
-// Industry tab, on its sub-view (renderFilterSummary): a tab change, a
-// sub-view switch and the #industry?view= route redraw it. The latest data
-// and complete snapshots keep theirs, drawn with the dashboard.
+// On an archive the line above the panel depends on the tab
+// (renderFilterSummary), so a tab change redraws it. The latest data and
+// complete snapshots keep theirs, drawn with the dashboard.
 function redrawArchiveSummary() {
     if (dashboardSummary) renderFilterSummary(dashboardSummary.totalStudies || 0, true);
 }
@@ -11268,19 +11254,6 @@ function showLitExtractionDetails(idx) {
 }
 window.showLitExtractionDetails = showLitExtractionDetails;
 
-// ═══════════════════════════════════════════════════════════════════════════
-// (Gated) Industry Sponsor Representation — Tools › Industry Sponsors, and the
-// /#industry route
-//
-// Rebuilds the standalone sponsor analysis (condition-baseline deviations,
-// female share over time, adjusted contrasts vs Other Industry) on top of
-// data/industry_sponsors.json, which the civicsample-engine weekly
-// pipeline derives from the extraction. The tab button is gated through
-// BETA_GATED_TABS in initTabs(); the hash route is gated in openIndustryView().
-// Neither path initializes the view until the shared Beta password has
-// validated for the session.
-// ═══════════════════════════════════════════════════════════════════════════
-
 // ── Sex/gender parser v2 (sg=v2) ─────────────────────────────────────────
 // Everything the ?sg=v2 beta adds lives between this marker and the
 // "end sg=v2" marker, so tests/sex_gender_v2.test.mjs can evaluate the block
@@ -12485,26 +12458,43 @@ function sgAnalysisDetailHtml(study) {
 
 // ── end sg=v2 ────────────────────────────────────────────────────────────
 
-const INDUSTRY_PINK = '#C26C8E';   // above baseline / more women (sex tier)
-const INDUSTRY_BLUE = '#4A7BA6';   // below baseline / fewer women (sex tier)
-const INDUSTRY_MID  = '#EBEBEB';   // zero deviation
-const INDUSTRY_GREY = '#6b7280';   // underrepresentation on race/ethnicity tiers
+// ═══════════════════════════════════════════════════════════════════════════
+// (Gated) Industry sponsors: Tools › Industry Sponsors, and the /#industry route
+//
+// Three views of data/industry_sponsors.json, which the civicsample-engine
+// weekly pipeline derives from the extraction. 'sponsors' sets the ten largest
+// sponsors against the others: industry_comparison.js prints figures the
+// engine computed over every trial. 'heatmap' (By condition) and 'trend' (Over
+// time) take medians of the file's trial rows under the dashboard's filters.
+// The tab button is gated through BETA_GATED_TABS in initTabs(); the hash
+// route is gated in openIndustryView(). Neither path initializes the view
+// until the shared Beta password has validated for the session.
+// ═══════════════════════════════════════════════════════════════════════════
 const INDUSTRY_TREND_MIN_N = 5;    // suppress sponsor-year medians under this n
 
 let industryData = null;           // parsed industry_sponsors.json
 let industryLoadFailed = false;    // the last load of it failed (HTTP error, not JSON, not the sponsor dataset, or set-up threw); cleared by a load that succeeds
-let industrySelected = null;       // Set of selected sponsor names
-let industryView = 'heatmap';
+let industrySelected = null;       // Set of the sponsors By condition and Over time show
+let industryView = 'sponsors';
 let industryRole = 'any';      // 'any' = lead & collaborator | 'lead' = lead-sponsored trials only
 let industryScope = 'top10';   // 'top10' | 'all' = adds the pooled Other Industry layer
 let industryCellMin = null;    // heatmap trials-per-cell floor override (null = dataset default)
 let industryCellMax = null;    // heatmap trials-per-cell cap (null = no cap)
 
-// Demographic tier: which characteristic the panel reports on, plus the
-// category layer inside the Race and Ethnicity tiers. Heatmap and trend show
-// the category's plain share of reported participants; the Adjusted
-// Differences view models the category's balance vs White (Hispanic vs Not
-// Hispanic for ethnicity), the analogue of female vs male.
+// With other sponsors. One measure heads the view and both its tables, except
+// on a wide screen: there Black participants stand beside a second measure,
+// and industryMeasure sets the area table alone.
+const INDUSTRY_MEASURE_DEFAULT = 'black_african_american';
+const INDUSTRY_SECOND = ['female', 'hispanic_latino'];   // what the second group can show, the default first
+let industryMeasure = INDUSTRY_MEASURE_DEFAULT;
+let industrySecond = INDUSTRY_SECOND[0];
+let industryPicked = null;     // sponsors in the area table (null = the three largest)
+const industryWide = window.matchMedia('(min-width: 75em)');
+const industryPhone = window.matchMedia('(max-width: 45em)');
+
+// Demographic tier of By condition and Over time, plus the category inside the
+// Race and Ethnicity tiers. Both draw the category's plain share of the
+// participants each trial reports.
 let industryDemo = 'sex';
 const INDUSTRY_CAT_LABELS = {
     white: 'White', black_african_american: 'Black/African American', asian: 'Asian',
@@ -12512,6 +12502,14 @@ const INDUSTRY_CAT_LABELS = {
     native_hawaiian_pacific_islander: 'Native Hawaiian/Pacific Islander',
     more_than_one_race: 'More than one race', other: 'Other',
     hispanic_latino: 'Hispanic or Latino', not_hispanic_latino: 'Not Hispanic or Latino'
+};
+// The same categories inside a sentence: "typical share of …".
+const INDUSTRY_CAT_PEOPLE = {
+    white: 'White participants', black_african_american: 'Black participants', asian: 'Asian participants',
+    american_indian_alaska_native: 'American Indian or Alaska Native participants',
+    native_hawaiian_pacific_islander: 'Native Hawaiian or Pacific Islander participants',
+    more_than_one_race: 'participants of more than one race', other: 'participants of another race',
+    hispanic_latino: 'Hispanic or Latino participants', not_hispanic_latino: 'participants who are not Hispanic or Latino'
 };
 // The category each tier opens with; Reset restores it, and the view is not "default" while
 // any tier has another category chosen (it would reappear on returning to that tier).
@@ -12523,6 +12521,20 @@ let industryConditionMode = 'top';     // 'top' | 'all' | 'custom'; display only
 let industryConditionSelected = new Set();
 const industryConditionMobile = window.matchMedia('(max-width: 768px)');
 
+// Whether the loaded file carries the engine's sponsor comparison: one
+// published before it does not, and the tab then opens on By condition.
+function industryCompares() {
+    return typeof IndustryComparison !== 'undefined' && IndustryComparison.has(industryData);
+}
+// A sponsor's name as the tables print it; the state, links and menus keep the file's.
+const industryShortName = (name) => (typeof IndustryComparison === 'undefined' ? name : IndustryComparison.shortName(name));
+
+// The dashboard's filters draw By condition and Over time. The sponsor
+// comparison always uses every trial, and the outcomes pane has its own filters.
+function industryUsesFilters() {
+    return industryPane === 'demographics' && industryView !== 'sponsors';
+}
+
 function industryVisibleConditions(available) {
     if (industryConditionMode === 'all') return available;
     if (industryConditionMode === 'custom') return available.filter(c => industryConditionSelected.has(c));
@@ -12530,41 +12542,36 @@ function industryVisibleConditions(available) {
 }
 
 function renderIndustryConditionControls(available, visible) {
-    const limit = industryConditionMobile.matches ? 5 : 10;
+    const custom = industryConditionMode === 'custom';
     const top = document.getElementById('industry-condition-top');
-    top.textContent = `Top ${limit}`;
+    top.textContent = `${industryConditionMobile.matches ? 5 : 10} largest`;
     top.setAttribute('aria-pressed', String(industryConditionMode === 'top'));
     const all = document.getElementById('industry-condition-all');
-    all.textContent = `Show all ${available.length}`;
+    all.textContent = `All ${available.length}`;
     all.setAttribute('aria-pressed', String(industryConditionMode === 'all'));
-    const unavailable = industryConditionMode === 'custom'
-        ? [...industryConditionSelected].filter(c => !available.includes(c)).length : 0;
+    document.getElementById('industry-condition-summary').textContent = custom ? `Chosen: ${visible.length}` : 'Choose';
+    const unavailable = custom ? [...industryConditionSelected].filter(c => !available.includes(c)).length : 0;
     document.getElementById('industry-condition-status').textContent =
-        `${visible.length} of ${available.length} conditions shown · ${industryConditionMode === 'custom' ? 'Custom selection' : 'Most reporting trials first'}` +
-        (unavailable ? ` · ${unavailable} selected conditions unavailable under the current filters; selections retained.` : '');
+        `${visible.length} of ${available.length} conditions, most reporting trials first.` +
+        (unavailable ? ` ${unavailable} chosen ${unavailable === 1 ? 'condition has' : 'conditions have'} no reporting trials under the current filters.` : '');
     const options = document.getElementById('industry-condition-options');
     // Keep the focused checkbox in place when selection alone changes.
     const key = JSON.stringify(available);
     if (options.dataset.conditions !== key) {
         options.dataset.conditions = key;
-        options.innerHTML = '<legend>Available conditions</legend>' + available.map(c =>
+        options.innerHTML = '<legend>Most reporting trials first</legend>' + available.map(c =>
             `<label><input type="checkbox" value="${escapeHtml(c)}"><span>${escapeHtml(c)}</span></label>`).join('');
     }
     options.querySelectorAll('input').forEach(input => { input.checked = visible.includes(input.value); });
-    filterIndustryConditionOptions();
-    const benchmark = industryBenchmark === 'parity' ? 'Benchmark: fixed 50% parity reference.'
-        : industryBenchmark === 'census' ? `Benchmark: ${industryData.census?.source || '2020 U.S. Census population shares'}.`
-        : 'Benchmark: trial-enrollment baseline, calculated within each condition.';
-    // The data date is stated once, in the scope line under the title (industrySyncChrome).
-    document.getElementById('industry-benchmark-source').textContent = benchmark +
-        ' Disease-prevalence data is not integrated.';
+    filterIndustryOptions('condition');
 }
 
-function filterIndustryConditionOptions() {
-    const query = document.getElementById('industry-condition-search').value.trim().toLowerCase();
-    const labels = [...document.querySelectorAll('#industry-condition-options label')];
-    labels.forEach(label => { label.hidden = !label.textContent.toLowerCase().includes(query); });
-    document.getElementById('industry-condition-no-matches').hidden = labels.some(label => !label.hidden);
+// A menu's list ('condition' or 'sponsor'), narrowed to the text in its search box.
+function filterIndustryOptions(menu) {
+    const query = document.getElementById(`industry-${menu}-search`).value.trim().toLowerCase();
+    const labels = [...document.querySelectorAll(`#industry-${menu}-options label`)];
+    labels.forEach(label => { label.hidden = !label.querySelector('span').textContent.toLowerCase().includes(query); });
+    document.getElementById(`industry-${menu}-no-matches`).hidden = labels.some(label => !label.hidden);
 }
 
 // Condition axis for the current tier: every named category with at least
@@ -12590,8 +12597,8 @@ function industryConditions(rows) {
 
 // The deviation benchmark for a condition: the cohort's own pooled median,
 // 50% parity (sex), or the category's 2020 Census population share.
-// Disease-prevalence benchmarks are pending (prevalence_benchmarks in the
-// dataset) and stay disabled in the toggle until populated.
+// Disease-prevalence benchmarks (prevalence_benchmarks in the dataset) are
+// pending, and are not offered until the file holds them.
 function industryBenchmarkFor(cohortBase) {
     if (industryBenchmark === 'parity') return 50;
     if (industryBenchmark === 'census') {
@@ -12601,46 +12608,6 @@ function industryBenchmarkFor(cohortBase) {
     }
     return cohortBase;
 }
-
-function industryBenchmarkLabel(cohortBase) {
-    if (industryBenchmark === 'parity') return 'parity 50%';
-    if (industryBenchmark === 'census') return 'census ' + industryBenchmarkFor(null) + '%';
-    return cohortBase === null ? 'no trials' : 'base ' + cohortBase.toFixed(0) + '%';
-}
-
-function renderIndustryBenchmarkToggle() {
-    const box = document.getElementById('industry-benchmark-toggle');
-    if (!box) return;
-    const alt = industryDemo === 'sex'
-        ? { key: 'parity', label: '50% Parity' }
-        : { key: 'census', label: 'Census Share' };
-    if (industryBenchmark !== 'cohort' && industryBenchmark !== alt.key) industryBenchmark = 'cohort';
-    // No Disease Prevalence option: the dataset ships prevalence_benchmarks
-    // with status "pending" and null tables, so the control could never do
-    // anything. Re-add it behind a check on that status once the engine
-    // publishes the per-condition breakdowns; the FAQ says it is coming.
-    box.innerHTML = `
-        <button type="button" class="view-btn ${industryBenchmark === 'cohort' ? 'active' : ''}" data-ibench="cohort">Cohort Baseline</button>
-        <button type="button" class="view-btn ${industryBenchmark === alt.key ? 'active' : ''}" data-ibench="${alt.key}">${alt.label}</button>`;
-    box.querySelectorAll('.view-btn[data-ibench]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            industryBenchmark = btn.dataset.ibench;
-            renderIndustryBenchmarkToggle();
-            renderIndustry();
-        });
-    });
-}
-const INDUSTRY_SUBTITLES = {
-    sex: 'Percent female is female / (female + male) within each trial, with explicitly reported Unknown counts excluded; shown by sponsor and condition over the mixed-sex, sex-reporting interventional trials with primary completion in 2009 or later, not terminated.',
-    race: 'Racial shares of explicitly reported participants, by sponsor and condition. Race-reporting interventional trials with primary completion in 2009 or later, not terminated.',
-    ethnicity: 'Ethnic shares of explicitly reported participants, by sponsor and condition. Ethnicity-reporting interventional trials with primary completion in 2009 or later, not terminated.'
-};
-
-const INDUSTRY_VIEW_QUESTIONS = {
-    heatmap: 'Is a sponsor’s typical {metric} share above or below the selected benchmark for the same condition?',
-    trend: 'Has each sponsor’s typical {metric} share moved over time?',
-    forest: 'Holding phase, size, year, countries and therapeutic area fixed, does a sponsor still differ from Other Industry?'
-};
 
 function industryCatIndex() {
     const d = industryData;
@@ -12653,6 +12620,17 @@ function industryCatIndex() {
 function industryMetricLabel() {
     if (industryDemo === 'sex') return 'female';
     return INDUSTRY_CAT_LABELS[industryCat[industryDemo]] || '';
+}
+
+// The share the view is about, inside a sentence: "female share" or "share of Black participants".
+function industryShareName() {
+    return industryDemo === 'sex' ? 'female share' : 'share of ' + (INDUSTRY_CAT_PEOPLE[industryCat[industryDemo]] || 'this category');
+}
+
+// What the share is out of, stated beside every chart and table that shows it.
+function industryShareNote() {
+    return industryDemo === 'sex' ? 'Female share is female / (female + male), in trials that enrolled both sexes.'
+        : `Shares are of the participants whose ${industryDemo} the trial reports by category.`;
 }
 
 // The per-trial metric: % female, or the selected category's share of the
@@ -12678,36 +12656,6 @@ const INDUSTRY_LINE_COLORS = [
     '#5f5aa2', '#b56576', '#457b9d', '#6b705c', '#9d4edd'
 ];
 
-function industryHexLerp(a, b, t) {
-    const ah = a.match(/\w\w/g).map(h => parseInt(h, 16));
-    const bh = b.match(/\w\w/g).map(h => parseInt(h, 16));
-    return '#' + ah.map((v, i) => Math.round(v + (bh[i] - v) * t)
-        .toString(16).padStart(2, '0')).join('');
-}
-
-// The selected category's color from the site-wide palette (COLORS.race /
-// COLORS.ethnicity), so the industry tiers stay in step with the main Race
-// and Ethnicity tabs. null on the Sex tier (pink/blue stays its encoding).
-function industryCatColor() {
-    if (industryDemo === 'sex') return null;
-    return (COLORS[industryDemo] || {})[industryCat[industryDemo]] || null;
-}
-
-// Diverging fill for a deviation in percentage points, clamped to ±15pp
-// (the analysis figure's scale limits). Sex: pink above / blue below. Race
-// and Ethnicity: the category's palette color grows richer the further the
-// sponsor sits above the benchmark and fades to grey below it.
-function industryDevColor(dev) {
-    const t = Math.max(-1, Math.min(1, dev / 15));
-    const cat = industryCatColor();
-    if (cat) {
-        return t >= 0 ? industryHexLerp(INDUSTRY_MID, cat, t)
-                      : industryHexLerp(INDUSTRY_MID, INDUSTRY_GREY, -t);
-    }
-    return t >= 0 ? industryHexLerp(INDUSTRY_MID, INDUSTRY_PINK, t)
-                  : industryHexLerp(INDUSTRY_MID, INDUSTRY_BLUE, -t);
-}
-
 // Effective trials-per-cell window for the heatmap: only cells whose trial
 // count falls inside it get a computed, colored deviation — the rest show
 // their n in grey. The floor defaults to the dataset's min_cell but both
@@ -12718,12 +12666,6 @@ function industryCellRange() {
     const min = Math.max(1, floor);
     const max = industryCellMax !== null ? Math.max(industryCellMax, min) : Infinity;
     return { min, max };
-}
-
-// White cell text once the fill is dark enough that black would strain.
-function industryDarkText(hex) {
-    const [r, g, b] = hex.match(/\w\w/g).map(h => parseInt(h, 16));
-    return (0.299 * r + 0.587 * g + 0.114 * b) < 150;
 }
 
 function industryMedian(values) {
@@ -12754,92 +12696,40 @@ function industryFilteredRows() {
     });
 }
 
-// The named-sponsor set the adjusted models use: the top volume-ranked
-// companies. company_n marks the current full-list JSON format; the older
-// cached format carried exactly top-10 + "Other Industry", where slice(0, 10)
-// still lands on the same named set.
+// The ten largest sponsors: the first of the volume-ranked companies.
+// company_n marks the current full-list JSON format; the older cached format
+// carried exactly top-10 + "Other Industry", where slice(0, 10) still lands on
+// the same named set.
 function industryTop10() {
     const d = industryData;
     return d.companies.slice(0, d.top_n || 10);
 }
 
-// The sponsor list the dropdown offers under the current Scope: the named
-// top-10, or every industry sponsor in volume order. Adjusted Differences has
-// estimates only for the named top sponsors and hides the sponsor-set control,
-// so there the menu offers those alone; a sponsor without an estimate could be
-// picked and then shown as "No sponsors selected", with no control left to
-// switch the set back.
+// The sponsors the menu offers under the current set: the ten largest, or every
+// one, in volume order either way (the order of the file).
 function industryMenuCompanies() {
     const d = industryData;
-    if (industryView === 'forest') return industryTop10();
-    if (industryScope === 'all' && Array.isArray(d.company_n)) return d.companies;
-    return industryTop10();
+    return industryScope === 'all' && Array.isArray(d.company_n) ? d.companies : industryTop10();
 }
 
 function renderIndustrySponsorMenu() {
     const box = document.getElementById('industry-sponsor-options');
-    const summary = document.getElementById('industry-sponsor-summary');
     if (!box) return;
-    const d = industryData;
-    const listed = industryMenuCompanies();
-    const nFor = i => (Array.isArray(d.company_n) && d.company_n[i] != null)
-        ? `<span class="industry-sponsor-n">n=${d.company_n[i].toLocaleString()}</span>` : '';
-    // Header row naming the two columns, so the bare n= badge says what it
-    // counts. Only when the dataset actually carries company_n; the older
-    // cached format has no counts to label. It sits outside
-    // .industry-sponsor-list and carries its own class, so the type-to-filter
-    // handler below (which hides .industry-sponsor-option rows) leaves it be.
-    // The hidden checkbox is a spacer: it takes exactly the box a row's
-    // checkbox takes in this browser, so "Sponsor" sits over the names.
-    const listHead = Array.isArray(d.company_n)
-        ? '<div class="industry-sponsor-listhead"><input type="checkbox" class="industry-sponsor-listhead-spacer" disabled tabindex="-1" aria-hidden="true"><span class="industry-sponsor-name">Sponsor</span><span>Trials in cohort</span></div>'
-        : '';
-    // The companies list is already volume-ranked descending, so index order
-    // is display order. The type-to-filter box matters on the All scope,
-    // where the list runs to thousands of sponsors.
-    box.innerHTML = `<input type="text" class="industry-sponsor-search" id="industry-sponsor-search" placeholder="Filter sponsors…" autocomplete="off">
-        ${listHead}
-        <div class="industry-sponsor-list">` + listed.map((sp, i) => `
-        <label class="industry-sponsor-option">
-            <input type="checkbox" value="${escapeHtml(sp)}" ${industrySelected.has(sp) ? 'checked' : ''}>
-            <span class="industry-sponsor-name">${escapeHtml(sp)}</span>${nFor(i)}
-        </label>`).join('') + `</div>
-        <div class="industry-sponsor-menu-actions">
-            <button type="button" id="industry-sp-all">All</button>
-            <button type="button" id="industry-sp-none">None</button>
-        </div>`;
-    box.querySelector('#industry-sponsor-search').addEventListener('input', e => {
-        const q = e.target.value.toLowerCase();
-        box.querySelectorAll('.industry-sponsor-option').forEach(row => {
-            row.style.display = !q || row.textContent.toLowerCase().includes(q) ? '' : 'none';
-        });
-    });
-    box.querySelectorAll('.industry-sponsor-option input[type="checkbox"]').forEach(cb => {
-        cb.addEventListener('change', () => {
-            if (cb.checked) industrySelected.add(cb.value); else industrySelected.delete(cb.value);
-            updateIndustrySummaryLabel(summary);
-            renderIndustry();
-        });
-    });
-    box.querySelector('#industry-sp-all').addEventListener('click', () => {
-        industrySelected = new Set(industryMenuCompanies()); renderIndustrySponsorMenu(); renderIndustry();
-    });
-    box.querySelector('#industry-sp-none').addEventListener('click', () => {
-        industrySelected = new Set(); renderIndustrySponsorMenu(); renderIndustry();
-    });
-    updateIndustrySummaryLabel(summary);
+    const counts = Array.isArray(industryData.company_n) ? industryData.company_n : null;
+    box.innerHTML = `<legend>${counts ? 'With their trials in the data' : 'Largest first'}</legend>` + industryMenuCompanies().map((sp, i) =>
+        `<label><input type="checkbox" value="${escapeHtml(sp)}"${industrySelected.has(sp) ? ' checked' : ''}><span>${escapeHtml(sp)}</span>${
+            counts ? `<small>${counts[i].toLocaleString()}</small>` : ''}</label>`).join('');
+    filterIndustryOptions('sponsor');
+    updateIndustrySummaryLabel();
 }
 
-function updateIndustrySummaryLabel(summary) {
-    if (!summary) summary = document.getElementById('industry-sponsor-summary');
-    // Count only the sponsors the menu offers: a selection made under the All
-    // set keeps its other sponsors, which the adjusted view's menu does not list.
+function updateIndustrySummaryLabel() {
     const listed = industryMenuCompanies();
     const n = listed.filter(c => industrySelected.has(c)).length, total = listed.length;
-    summary.textContent = ((industryScope !== 'all' || industryView === 'forest') && n === total) ? 'Sponsors: All top 10'
-        : n === 0 ? 'Sponsors: none selected'
-        : n === 1 ? 'Sponsor: ' + listed.find(c => industrySelected.has(c))
-        : `Sponsors: ${n.toLocaleString()} of ${total.toLocaleString()}`;
+    document.getElementById('industry-sponsor-summary').textContent = n === 0 ? 'Sponsors: none'
+        : n === 1 ? 'Sponsor: ' + industryShortName(listed.find(c => industrySelected.has(c)))
+        : n < total ? `Sponsors: ${n.toLocaleString()} of ${total.toLocaleString()}`
+        : `Sponsors: all ${total === 10 ? 'ten' : total.toLocaleString()}`;
 }
 
 // Selected sponsors in volume order, paginated: the heatmap and trend show
@@ -12858,36 +12748,19 @@ function industrySelectedOrdered() {
     return { list: all.slice(start, start + per), total: all.length, start, page: industrySponsorPage, totalPages };
 }
 
-// Sponsors-per-page selector + Prev/Next pager under the meta line. Hidden
-// while everything already fits on one 15-row page, and on the forest view
-// (adjusted models only exist for the named top sponsors).
+// Sponsors-per-page selector + Prev/Next, under the table or chart. Hidden
+// while every chosen sponsor already fits on one 15-row page.
 function renderIndustryPager() {
     const box = document.getElementById('industry-pager');
     if (!box) return;
     const ord = industrySelectedOrdered();
-    if (industryView === 'forest' || ord.total <= 15) { box.innerHTML = ''; return; }
-    let html = `<div class="rows-per-page"><span class="rows-label">Sponsors / page</span>`;
-    [15, 25, 50].forEach(n => {
-        html += `<button type="button" class="rows-btn ${industryRowsPerPage === n ? 'active' : ''}" data-rows="${n}">${n}</button>`;
-    });
-    html += '</div>';
-    if (ord.totalPages > 1) {
-        html += `<div class="pagination-controls industry-pager-nav">
-            <button class="page-btn" ${ord.page === 0 ? 'disabled' : ''} data-ipage="${ord.page - 1}">&#8592; Prev</button>
-            <span class="pager-range">${ord.start + 1}&ndash;${ord.start + ord.list.length} of ${ord.total.toLocaleString()}</span>
-            <button class="page-btn" ${ord.page >= ord.totalPages - 1 ? 'disabled' : ''} data-ipage="${ord.page + 1}">Next &#8594;</button>
-        </div>`;
-    }
-    box.innerHTML = html;
-    box.querySelectorAll('.rows-btn').forEach(btn => btn.addEventListener('click', () => {
-        industryRowsPerPage = parseInt(btn.dataset.rows, 10);
-        industrySponsorPage = 0;
-        renderIndustry();
-    }));
-    box.querySelectorAll('.page-btn[data-ipage]').forEach(btn => btn.addEventListener('click', () => {
-        industrySponsorPage = parseInt(btn.dataset.ipage, 10);
-        renderIndustry();
-    }));
+    if (ord.total <= 15) { box.innerHTML = ''; return; }
+    const step = (by, label, off) => `<button type="button" class="outline-btn" data-istep="${by}"${off ? ' disabled' : ''}>${label}</button>`;
+    box.innerHTML = (ord.totalPages > 1 ? step(-1, 'Previous', ord.page === 0) +
+            `<span>Sponsors ${(ord.start + 1).toLocaleString()} to ${(ord.start + ord.list.length).toLocaleString()} of ${ord.total.toLocaleString()}</span>` +
+            step(1, 'Next', ord.page >= ord.totalPages - 1) : '') +
+        '<div class="text-switch" role="group" aria-label="Sponsors on a page"><span>On a page</span>' + [15, 25, 50].map(n =>
+        `<button type="button" aria-pressed="${industryRowsPerPage === n}" data-rows="${n}">${n}</button>`).join('') + '</div>';
 }
 
 function renderIndustryHeatmap(rows) {
@@ -12897,7 +12770,7 @@ function renderIndustryHeatmap(rows) {
     const conditions = industryVisibleConditions(available);
     renderIndustryConditionControls(available, conditions);
     if (!conditions.length) {
-        host.innerHTML = `<p class="note">${available.length ? 'No condition columns selected. Use Top 10 or Choose conditions under Condition columns, below, to populate the table.' : 'No conditions have reporting trials under the current filters.'}</p>`;
+        host.innerHTML = `<p class="ind-empty">${available.length ? 'No conditions are chosen. Open Choose, above, or go back to the largest.' : 'No conditions have reporting trials under the current filters.'}</p>`;
         return;
     }
     const topN = d.top_n || 10;
@@ -12906,9 +12779,8 @@ function renderIndustryHeatmap(rows) {
 
     // Pooled per-condition baselines over ALL industry rows in the filter,
     // then sponsor-by-condition medians. Deviations in percentage points.
-    // "Other Industry" stays defined as every trial outside the named top
-    // sponsors (company index >= topN), matching the adjusted models'
-    // reference bucket regardless of the dropdown selection.
+    // "Other Industry" is every trial outside the ten largest sponsors
+    // (company index >= topN) regardless of the menu's selection.
     const byCond = {};
     conditions.forEach(c => { byCond[c] = { all: [], bySponsor: {} }; });
     const secName = i => d.secondaries[i];
@@ -12925,68 +12797,63 @@ function renderIndustryHeatmap(rows) {
         }
     });
 
-    const metric = industryMetricLabel();
     const { min: cellMin, max: cellMax } = industryCellRange();
-    // An uncoloured cell is outside the trials-per-cell window at either end,
-    // so the legend names the window rather than calling every one "too few".
-    const rangeDesc = cellMax === Infinity ? `fewer than ${cellMin} trials` : `a trial count outside ${cellMin}&ndash;${cellMax}`;
-    let html = `<div class="industry-legend">
-        <span><i aria-hidden="true" style="background:${industryDevColor(-15)}"></i>fewer ${escapeHtml(metric)} than benchmark</span>
-        <span><i aria-hidden="true" style="background:${industryDevColor(0)}"></i>at benchmark</span>
-        <span><i aria-hidden="true" style="background:${industryDevColor(15)}"></i>more ${escapeHtml(metric)} than benchmark</span>
-        <span><span class="industry-legend-thin">(n)</span> ${rangeDesc} (n shown)</span>
-    </div><div class="industry-heatmap-wrap"><table class="industry-heatmap"><caption class="industry-heatmap-caption">Columns: ${conditions.length.toLocaleString()} condition ${conditions.length === 1 ? 'category' : 'categories'} with reporting trials in the current filter${conditions.length > 1 ? ', most trials first' : ''}.<span class="industry-heatmap-scrollnote" hidden> The table scrolls sideways for the rest.</span> Under each name: the benchmark the cells are measured against.</caption><thead><tr><th scope="col">Sponsor</th>`;
-    conditions.forEach(c => {
-        const base = industryMedian(byCond[c].all);
-        html += `<th scope="col" title="${byCond[c].all.length.toLocaleString()} reporting trials in the current filter"><span class="industry-condition-name">${escapeHtml(c)}</span><span class="industry-heatmap-base">${escapeHtml(industryBenchmarkLabel(base))}</span></th>`;
-    });
-    html += '</tr></thead><tbody>';
-    sponsors.forEach(sp => {
-        html += `<tr><th scope="row">${escapeHtml(sp)}</th>`;
-        conditions.forEach(c => {
-            const vals = byCond[c].bySponsor[sp] || [];
-            const base = industryMedian(byCond[c].all);
-            const bench = industryBenchmarkFor(base);
-            if (vals.length >= cellMin && vals.length <= cellMax && bench !== null) {
-                const dev = industryMedian(vals) - bench;
-                const bg = industryDevColor(dev);
-                html += `<td style="background:${bg}" title="${escapeHtml(sp)} — ${escapeHtml(c)}: median ${industryMedian(vals).toFixed(1)}% vs ${bench.toFixed(1)}% benchmark (n=${vals.length})"><span class="${industryDarkText(bg) ? 'industry-cell-dark' : ''}">${dev >= 0 ? '+' : ''}${dev.toFixed(0)}</span></td>`;
-            } else if (vals.length > 0) {
-                html += `<td class="industry-cell-thin" title="${vals.length < cellMin ? 'Below' : 'Above'} the trials-per-cell window (n=${vals.length})">(${vals.length})</td>`;
-            } else {
-                html += '<td class="industry-cell-empty"></td>';
-            }
-        });
-        html += '</tr>';
-    });
-    html += '</tbody></table></div>';
-    const benchDesc = industryBenchmark === 'parity' ? 'a 50% parity benchmark'
-        : industryBenchmark === 'census' ? `the category's 2020 U.S. Census population share (${industryBenchmarkFor(null)}%)`
-        : "the condition's pooled median across all industry trials in the current filter";
-    const smallNote = cellMin < (d.min_cell || 10)
-        ? ` (medians over so few trials are volatile &mdash; the default floor is ${d.min_cell})` : '';
-    html += `<p class="industry-footnote">Each colored cell is the sponsor's median within-trial percent ${escapeHtml(metric)} minus ${benchDesc}, in percentage points, clamped at &plusmn;15. Cells with ${rangeDesc} show their n uncoloured${smallNote}.</p>`;
-    host.innerHTML = html;
-    industrySyncHeatmapScrollNote();
+    const own = industryBenchmark === 'cohort';   // each condition has its own benchmark, printed under its name
+    const share = industryShareName();
+    const tone = { sex: 'ind-female', race: 'ind-race', ethnicity: 'ind-ethnicity' }[industryDemo];
+    // The tint deepens up to 15 points, where it is 62% of the tier's color
+    // (--t, styles.css), light enough for the dark number printed on it. The
+    // sign is printed too, so the color never carries the value alone.
+    const tint = dev => `--t:${(62 * Math.min(1, Math.abs(dev) / 15) ** 0.9).toFixed(0)}%`;
+    const signed = dev => (Math.round(Math.abs(dev)) === 0 ? '0' : (dev < 0 ? '\u2212' : '+') + Math.abs(dev).toFixed(0));
+    const cell = (sp, c, base) => {
+        const vals = byCond[c].bySponsor[sp] || [];
+        const bench = industryBenchmarkFor(base);
+        if (!vals.length) return '<td></td>';
+        if (vals.length < cellMin || vals.length > cellMax || bench === null) return `<td class="ind-few">(${vals.length})</td>`;
+        const median = industryMedian(vals), dev = median - bench;
+        return `<td class="ind-cell${dev < 0 ? ' ind-below' : ''}" style="${tint(dev)}" title="${escapeHtml(sp)}, ${escapeHtml(c)}: median ${median.toFixed(1)}% against ${bench.toFixed(1)}%, ${vals.length} trials">${signed(dev)}</td>`;
+    };
+    const bases = Object.fromEntries(conditions.map(c => [c, industryMedian(byCond[c].all)]));
+    // An uncolored count can sit above the maximum as well as below the
+    // minimum, so the key names the window rather than calling every one few.
+    const outside = cellMax === Infinity ? `fewer than ${cellMin} trials` : `fewer than ${cellMin} or more than ${cellMax} trials`;
+    host.innerHTML = `<div class="ind-scroll"><table class="ind-table ind-heatmap ${tone}" style="--share:${(86 / conditions.length).toFixed(2)}%">
+        <caption class="sr-only">Each sponsor\u2019s ${escapeHtml(share)} by condition: its median trial minus the benchmark, in percentage points.</caption>
+        <thead><tr><th scope="col">Sponsor${own ? '<small>industry median</small>' : ''}</th>${conditions.map(c =>
+            `<th scope="col" title="${byCond[c].all.length.toLocaleString()} reporting trials"><span class="ind-condition">${escapeHtml(c)}</span>${own ? `<small>${bases[c].toFixed(0)}%</small>` : ''}</th>`).join('')}</tr></thead>
+        <tbody>${sponsors.map(sp => `<tr><th scope="row">${escapeHtml(industryShortName(sp))}</th>${conditions.map(c => cell(sp, c, bases[c])).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="ind-key ${tone}"><span><i class="ind-swatch ind-below" aria-hidden="true"></i>smaller ${escapeHtml(share)}</span><span><i class="ind-swatch ind-even" aria-hidden="true"></i>no difference</span><span><i class="ind-swatch" aria-hidden="true"></i>larger ${escapeHtml(share)}</span><span>Color stops at 15 points.</span>${
+            cellMin > 1 || cellMax !== Infinity ? `<span>(${cellMin > 1 ? cellMin - 1 : cellMax + 1}) ${outside}, count only.</span>` : ''}</p>
+        <p class="ind-note">${escapeHtml(industryShareNote())}${cellMin < (d.min_cell || 10) ? ` Medians of fewer than ${d.min_cell || 10} trials move with each trial.` : ''}</p>`;
+    industrySyncScroll();
 }
 
-// The caption's "scrolls sideways" sentence is true only when the table
-// actually overflows its wrap, which depends on the column count and the
-// viewport: 127 columns overflow at any width, one column never does. So it
-// is measured after render rather than assumed, and re-measured on resize.
-function industrySyncHeatmapScrollNote() {
-    const wrap = document.querySelector('#industry-view-heatmap .industry-heatmap-wrap');
-    const note = wrap && wrap.querySelector('.industry-heatmap-scrollnote');
-    if (!note) return;
-    note.hidden = wrap.scrollWidth <= wrap.clientWidth;
+// A table wider than its box scrolls inside it. The box then says so, and
+// takes the focus so that the arrow keys can scroll it. Measured after each
+// draw and on resize, since it depends on the columns and the window.
+function industrySyncScroll() {
+    [['#industry-view-heatmap .ind-scroll', 'industry-scroll-note', 'Sponsors by condition'],
+     ['#industry-area-table', 'industry-area-scroll-note', 'Sponsors by therapeutic area']].forEach(([box, note, label]) => {
+        const el = document.querySelector(box), said = document.getElementById(note);
+        if (!el || !said) return;   // its view has not been drawn yet
+        const over = el.scrollWidth > el.clientWidth;
+        said.hidden = !over;
+        if (over) { el.tabIndex = 0; el.setAttribute('role', 'region'); el.setAttribute('aria-label', label); }
+        else ['tabindex', 'role', 'aria-label'].forEach(a => el.removeAttribute(a));
+    });
 }
-let industryScrollNoteTimer = null;
+let industryScrollTimer = null;
 industryConditionMobile.addEventListener('change', () => {
     if (industryData && industryActive() && industryView === 'heatmap') renderIndustry();
 });
+// The sponsor comparison is laid out for a wide screen, a narrower one, or a phone.
+[industryWide, industryPhone].forEach(query => query.addEventListener('change', () => {
+    if (industryData && industryActive() && industryView === 'sponsors') renderIndustry();
+}));
 window.addEventListener('resize', () => {
-    clearTimeout(industryScrollNoteTimer);
-    industryScrollNoteTimer = setTimeout(industrySyncHeatmapScrollNote, 150);
+    clearTimeout(industryScrollTimer);
+    industryScrollTimer = setTimeout(industrySyncScroll, 150);
 });
 
 // Trims a label to the room available, with an ellipsis, so a long sponsor
@@ -13008,7 +12875,7 @@ function industryFitText(ctx, text, room) {
 // had to move. Only series that opt in with industryEndLabel get one; the
 // pooled, census and parity reference lines are named in the footnote.
 const INDUSTRY_ENDLABEL_GAP = 14;    // px between stacked label centres
-const INDUSTRY_ENDLABEL_PAD = 160;   // px reserved right of the plot for them
+const INDUSTRY_ENDLABEL_PAD = 176;   // px reserved right of the plot for them
 const INDUSTRY_ENDLABEL_OVERHEAD = 90; // px of axis and title under the plot, until the first layout has measured it
 
 // A legend to the right of a narrow plot runs its sponsor names off the
@@ -13133,7 +13000,6 @@ function renderIndustryTrend(rows) {
     const sponsors = industrySelectedOrdered().list;
     if (industryScope === 'all') sponsors.push('Other Industry');
 
-    const years = [...new Set(rows.map(t => t[3]))].sort();
     const perSponsor = {};
     sponsors.forEach(sp => { perSponsor[sp] = {}; });
     const pooled = {};
@@ -13148,6 +13014,13 @@ function renderIndustryTrend(rows) {
         }
     });
 
+    // The axis runs over the years with a point to draw: the registry holds a
+    // few trials with a completion date years ahead, too few for a median.
+    const years = [...new Set(rows.map(t => t[3]))].sort();
+    const enough = y => (pooled[y] || []).length >= INDUSTRY_TREND_MIN_N;
+    while (years.length && !enough(years[years.length - 1])) years.pop();
+    while (years.length && !enough(years[0])) years.shift();
+
     const tokens = getComputedStyle(document.documentElement);
     const secondaryColor = tokens.getPropertyValue('--text-secondary').trim();
     const borderColor = tokens.getPropertyValue('--border-color').trim();
@@ -13161,7 +13034,7 @@ function renderIndustryTrend(rows) {
         const color = sp === 'Other Industry' ? secondaryColor
             : INDUSTRY_LINE_COLORS[i % INDUSTRY_LINE_COLORS.length];
         return {
-            label: sp,
+            label: industryShortName(sp),
             data: years.map(y => {
                 const v = perSponsor[sp][y] || [];
                 return v.length >= INDUSTRY_TREND_MIN_N ? +industryMedian(v).toFixed(1) : null;
@@ -13183,7 +13056,7 @@ function renderIndustryTrend(rows) {
     });
     if (industryBenchmark === 'census') {
         const cv = industryBenchmarkFor(null);
-        const censusColor = industryCatColor() || secondaryColor;
+        const censusColor = tokens.getPropertyValue('--ink').trim();
         if (typeof cv === 'number') datasets.push({
             label: `Census share (${cv}%)`,
             data: years.map(() => cv),
@@ -13200,13 +13073,14 @@ function renderIndustryTrend(rows) {
         });
     }
 
-    const trendNote = document.getElementById('industry-trend-footnote');
-    if (trendNote) {
-        const refBit = industryBenchmark === 'census'
-            ? ` and the dotted line in the category's palette color marks the category's 2020 Census share (${industryBenchmarkFor(null)}%)`
-            : industryDemo === 'sex' ? ' and the dotted line marks 50% parity' : '';
-        trendNote.textContent = `Annual median within-trial percent ${industryMetricLabel()} by primary completion year, per selected sponsor. Years with fewer than ${INDUSTRY_TREND_MIN_N} trials for a sponsor are left blank; the dashed grey line is the pooled industry median${refBit}. Respects the global Year Range (results posted) and Condition filters.`;
-    }
+    const marks = industryBenchmark === 'census' ? `, and the dotted line marks ${industryBenchmarkFor(null)}%, the category\u2019s share in the 2020 U.S. Census`
+        : industryDemo === 'sex' ? ', and the dotted line marks 50%' : '';
+    document.getElementById('industry-trend-footnote').textContent = !years.length
+        ? `No year has ${INDUSTRY_TREND_MIN_N} reporting trials under the current filters, so there is no line to draw.`
+        : `The dashed line is the industry median${marks}. A line breaks where the sponsor has fewer than ${INDUSTRY_TREND_MIN_N} trials in the year. ${industryShareNote()}`;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `Line chart: median ${industryShareName()} per trial by primary completion year` +
+        (years.length ? `, ${years[0]} to ${years[years.length - 1]}, for ${sponsors.length} ${sponsors.length === 1 ? 'sponsor' : 'sponsors'} and all industry sponsors together.` : '. No year has enough trials.'));
 
     if (industryChart) industryChart.destroy();
     industryChart = new Chart(canvas, {
@@ -13239,208 +13113,199 @@ function renderIndustryTrend(rows) {
     });
 }
 
-function renderIndustryForest() {
+// With other sponsors: the ten largest against the rest, then chosen sponsors
+// area by area. Every figure is the engine's (IndustryComparison).
+function renderIndustryComparison() {
+    const d = industryData, role = industryRole;
+    const title = document.getElementById('industry-view-question');
+    const lead = document.getElementById('industry-subtitle');
+    const view = document.getElementById('industry-view-sponsors');
+    renderIndustryMeta(null);
+    if (!industryCompares()) {
+        title.textContent = 'How do the largest sponsors compare with others in the same therapeutic areas?';
+        lead.textContent = typeof IndustryComparison === 'undefined' ? 'The comparison did not load (industry_comparison.js).'
+            : 'These figures are not in the sponsor file yet. They arrive with the first weekly update after the pipeline adds them. By condition and Over time work from today\u2019s file.';
+        view.innerHTML = '';
+        return;
+    }
+    const wide = industryWide.matches, phone = industryPhone.matches;
+    const first = wide ? INDUSTRY_MEASURE_DEFAULT : industryMeasure;
+    const second = wide ? industrySecond : null;
+    title.textContent = IndustryComparison.headline(d, first, role);
+    lead.textContent = IndustryComparison.lead(d, first, role);
+    view.innerHTML = (phone ? IndustryComparison.sponsorTablePhone(d, { first, role })
+        : IndustryComparison.sponsorTable(d, { first, second, role })) +
+        `<p class="ind-note">${escapeHtml(IndustryComparison.sponsorNote(d, { first, second, role }))}</p>`;
+    document.getElementById('industry-location-note').textContent = IndustryComparison.locationNote(d, first, role);
+
+    // Area by area: any sponsors side by side, or on a phone one at a time.
+    const names = industryAreaSponsors();
+    const picked = phone ? [names[0] || d.companies[0]] : names;
+    const areas = { measure: industryMeasure, role, picked, phone };
+    document.getElementById('industry-area-table').innerHTML = IndustryComparison.areaTable(d, areas);
+    document.getElementById('industry-area-key').innerHTML = IndustryComparison.areaKey(d, areas) +
+        '<span id="industry-area-scroll-note" hidden>The table scrolls sideways.</span>';
+    if (phone) {
+        const { largest, others } = IndustryComparison.sponsorsToPick(d, { measure: industryMeasure, role, largest: industryTop10() });
+        const options = list => list.map(n => `<option value="${escapeHtml(n)}"${n === picked[0] ? ' selected' : ''}>${escapeHtml(industryShortName(n))}</option>`).join('');
+        const known = largest.concat(others).includes(picked[0]);
+        document.getElementById('industry-area-sponsor').innerHTML = `<optgroup label="Largest sponsors">${options(largest)}</optgroup>` +
+            `<optgroup label="Others with enough trials">${options(known ? others : [picked[0], ...others])}</optgroup>`;
+    } else {
+        document.getElementById('industry-picked').innerHTML = picked.map(n =>
+            `<li>${escapeHtml(industryShortName(n))} <button type="button" data-ind-remove="${escapeHtml(n)}" aria-label="Remove ${escapeHtml(industryShortName(n))}">&times;</button></li>`).join('');
+        document.getElementById('industry-add-summary').textContent = `Add any of ${d.companies.length.toLocaleString()} sponsors`;
+    }
+    industrySyncScroll();
+}
+
+const industryLargestThree = () => industryData.companies.slice(0, 3);
+const industryAreaSponsors = () => industryPicked || industryLargestThree();
+function setIndustryPicked(names) {
+    const picked = [...new Set(names)];
+    industryPicked = JSON.stringify(picked) === JSON.stringify(industryLargestThree()) ? null : picked;
+}
+
+// Adds the sponsor typed in the area table's box, or says why not.
+function addIndustrySponsor() {
+    const box = document.getElementById('industry-add');
+    if (!box.value.trim()) return;
+    const status = document.getElementById('industry-add-status');
+    const name = IndustryComparison.findSponsor(industryData.companies, box.value);
+    if (!name) { status.textContent = 'No single sponsor matches. Type more of the name, or pick one from the list.'; return; }
+    const shown = industryAreaSponsors();
+    status.textContent = industryShortName(name) + (shown.includes(name) ? ' is already in the table.' : ' added.');
+    box.value = '';
+    setIndustryPicked([...shown, name]);
+    renderIndustry();
+}
+
+// The title row: how many trials the view draws on, what they are, and the
+// data's date. `rows` is null for the sponsor comparison, which uses every trial.
+function renderIndustryMeta(rows) {
+    const meta = document.getElementById('industry-meta');
+    if (!meta) return;
     const d = industryData;
-    const host = document.getElementById('industry-view-forest');
-    // Role-matched model set (falls back to the default set on a cached
-    // pre-toggle dataset without the lead-only fits).
-    const leadMode = industryRole === 'lead' && Array.isArray(d.contrasts_lead);
-    let contrastSet, pooled = null;
-    if (industryDemo === 'sex') {
-        contrastSet = leadMode ? d.contrasts_lead : d.contrasts;
-        pooled = leadMode ? d.pooled_lead : d.pooled;
-    } else {
-        const cat = industryCat[industryDemo];
-        contrastSet = (d.contrasts_demo && d.contrasts_demo[industryDemo] &&
-                       d.contrasts_demo[industryDemo][cat] &&
-                       d.contrasts_demo[industryDemo][cat][leadMode ? 'lead' : 'any']) || [];
-        if (!contrastSet.length) {
-            host.innerHTML = '<p class="note">Adjusted models are not available for this category (insufficient reporting trials, or the dataset predates this tier).</p>';
-            return;
-        }
-    }
-    const contrasts = [...contrastSet]
-        .filter(c => industrySelected.has(c.sponsor))
-        .sort((a, b) => b.beta - a.beta);
-    if (!contrasts.length) { host.innerHTML = '<p class="note">No sponsors selected.</p>'; return; }
+    // Race and Ethnicity rows are the trials that report it (industryFilteredRows);
+    // Sex rows include trials with no sex value, so nothing here calls them reporting.
+    const tier = rows && industryDemo !== 'sex';
+    const every = tier ? d.trials.filter(t => industryTrialValue(t) !== null).length : d.trials.length;
+    const which = !rows ? [] : [rows.length !== every && 'match the current choices', tier && `report ${industryDemo}`].filter(Boolean);
+    const date = new Date(`${String(d.source_extracted_at || '').slice(0, 10)}T00:00:00Z`);
+    meta.textContent = `${which.length ? rows.length.toLocaleString() + ' of ' : ''}${d.cohort_n.toLocaleString()} industry-sponsored trials` +
+        `${which.length ? ' ' + which.join(' and ') : ''}, primary completion 2009 or later` +
+        (isNaN(date) ? '' : ` \u00b7 data of ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`);
+}
 
-    const lo = Math.min(...contrasts.map(c => c.lo), 0);
-    const hi = Math.max(...contrasts.map(c => c.hi), 0);
-    const span = (hi - lo) || 1;
-    const px = v => ((v - lo) / span * 100).toFixed(2) + '%';
-
-    // Outcome wording. Built before the header because the header's direction
-    // label names the group, and the footnote reuses the same nouns.
-    let outcomeDesc, groupNoun;
-    if (industryDemo === 'sex') {
-        outcomeDesc = 'within-trial percent female'; groupNoun = 'women';
-    } else if (industryDemo === 'ethnicity') {
-        const lb = industryMetricLabel();
-        outcomeDesc = `the within-trial share of ${lb} participants among Hispanic + Not Hispanic participants`;
-        groupNoun = `${lb} participants`;
-    } else if (industryCat.race === 'white') {
-        outcomeDesc = 'the within-trial share of White participants among all explicitly reported participants';
-        groupNoun = 'White participants';
-    } else {
-        const lb = industryMetricLabel();
-        outcomeDesc = `the within-trial share of ${lb} participants among ${lb} + White participants (the balance vs White)`;
-        groupNoun = `${lb} participants`;
-    }
-
-    // The model's cohort is fixed: say so beside the chart, not only in the footnote.
-    let html = `<p class="industry-fixed-note"><strong>Fixed cohort.</strong> Adjusted estimates are fitted once on the ${leadMode ? 'lead-sponsored' : 'full'} cohort; the Year Range and Condition filters and the benchmark do not change them.</p>`;
-    html += '<div class="industry-forest">';
-    // The direction label states which side is which in words, so the read
-    // does not depend on telling the two bar colours apart.
-    html += `<div class="industry-forest-head"><span>Sponsor</span><span class="industry-forest-axiswrap"><span class="industry-forest-axis"><span class="industry-forest-zerolabel" style="left:${px(0)}">0</span></span><span class="industry-forest-dir">&#8592; fewer ${escapeHtml(groupNoun)} &middot; more ${escapeHtml(groupNoun)} &#8594;</span></span><span>Difference, pp [95% CI] &middot; n</span></div>`;
-    const fCatColor = industryCatColor();
-    const fPos = fCatColor || INDUSTRY_PINK;
-    const fNeg = fCatColor ? INDUSTRY_GREY : INDUSTRY_BLUE;
-    contrasts.forEach(c => {
-        const color = c.beta >= 0 ? fPos : fNeg;
-        html += `
-        <div class="industry-forest-row">
-            <span class="industry-forest-name">${escapeHtml(c.sponsor)}</span>
-            <span class="industry-forest-plot">
-                <span class="industry-forest-zero" style="left:${px(0)}"></span>
-                <span class="industry-forest-ci" style="left:${px(c.lo)}; width:calc(${px(c.hi)} - ${px(c.lo)}); background:${color}"></span>
-                <span class="industry-forest-dot" style="left:${px(c.beta)}; background:${color}"></span>
-            </span>
-            <span class="industry-forest-stats"><strong>${c.beta >= 0 ? '+' : ''}${c.beta.toFixed(1)}</strong><span>[${c.lo.toFixed(1)}, ${c.hi.toFixed(1)}]</span><span>n=${c.n.toLocaleString()}</span></span>
-        </div>`;
-    });
-    html += '</div>';
-    const pooledNote = pooled ? ` (n=${pooled.n.toLocaleString()}; pooled R&sup2;=${pooled.r2})` : '';
-    // The header's direction label now says which side means more and which
-    // fewer, so the footnote no longer explains the two bar colours.
-    html += `<p class="industry-footnote">Each row is a sponsor's adjusted difference in ${outcomeDesc} vs the Other Industry bucket, in percentage points, from a two-group model holding phase, log enrollment, completion year, country count, and therapeutic area fixed (95% CIs; a bar crossing zero is not distinguishable from zero). Model estimates are computed on the ${leadMode ? 'lead-sponsored cohort' : 'full cohort'}${pooledNote} and respond to the Role toggle but not to the year/condition filters.</p>`;
-    host.innerHTML = html;
+// The question By condition or Over time answers, and how to read its figures.
+function renderIndustryHeading() {
+    const share = industryShareName();
+    const census = industryBenchmark === 'census' ? industryBenchmarkFor(null) : null;
+    const [against, minus] = industryBenchmark === 'parity' ? ['50%', '50%']
+        : census !== null ? [`their share of the U.S. population, ${census}%`, `${census}%, the 2020 U.S. Census share`]
+        : ['the industry\u2019s', 'the industry\u2019s median trial for that condition'];
+    const [title, lead] = industryView === 'heatmap'
+        ? [`Is each sponsor\u2019s typical ${share} above or below ${against}?`, `Each cell is the sponsor\u2019s median trial minus ${minus}, in percentage points.`]
+        : [`Has each sponsor\u2019s typical ${share} moved over time?`, 'Each line is the sponsor\u2019s median trial by primary completion year.'];
+    document.getElementById('industry-view-question').textContent = title;
+    // The phone's summary view has no Filters button to point to.
+    const filters = document.getElementById('filter-summary-toggle');
+    document.getElementById('industry-subtitle').textContent = lead +
+        (filters && !filters.hidden ? ' The dashboard\u2019s year and condition filters apply.' : '');
 }
 
 function renderIndustry() {
     if (!industryData) return;
-    const question = document.getElementById('industry-view-question');
-    if (question) question.textContent = INDUSTRY_VIEW_QUESTIONS[industryView].replace('{metric}', industryMetricLabel());
-    const rows = industryFilteredRows();
-    const meta = document.getElementById('industry-meta');
-    if (meta && industryView === 'forest') {
-        // Adjusted Differences is fitted once on a fixed cohort (the full cohort, or the lead-sponsored one
-        // under Lead Sponsor Only, as renderIndustryForest() chooses) and ignores the year and condition
-        // filters, so the line names that cohort rather than a filtered count that could read "0 of 30,439"
-        // above a populated chart. No model trial count is shown: the data carries none for this view.
-        const leadMode = industryRole === 'lead' && Array.isArray(industryData.contrasts_lead);
-        meta.textContent = `Adjusted estimates are fitted on the ${leadMode ? 'lead-sponsored cohort' : 'full cohort'}; ` +
-            'the Year Range and Condition filters do not apply';
-    } else if (meta) {
-        const ord = industrySelectedOrdered();
-        const trunc = ord.total > ord.list.length
-            ? ` · sponsors ${ord.start + 1}–${ord.start + ord.list.length} of ${ord.total.toLocaleString()} (by volume)` : '';
-        meta.textContent = `${rows.length.toLocaleString()} of ${industryData.cohort_n.toLocaleString()} cohort trials in the current filter${trunc}`;
-    }
-    renderIndustryPager();
+    // 50% goes with the Sex tier and Census share with the other two; the industry median goes with all.
+    if (industryBenchmark === (industryDemo === 'sex' ? 'census' : 'parity')) industryBenchmark = 'cohort';
     updateIndustryShareUrl();
-    // typeof: tests run renderIndustry from a slice of app.js without these helpers.
-    if (typeof industrySyncChrome === 'function') industrySyncChrome();
-    ['heatmap', 'trend', 'forest'].forEach(v => {
-        const el = document.getElementById('industry-view-' + v);
-        if (el) el.style.display = v === industryView ? '' : 'none';
-    });
-    // The trials-per-cell window only shapes the heatmap.
-    const cellRangeBox = document.getElementById('industry-cellrange');
-    if (cellRangeBox) cellRangeBox.style.display = industryView === 'heatmap' ? '' : 'none';
-    document.getElementById('industry-condition-controls').hidden = industryView !== 'heatmap';
+    industrySyncChrome();
+    if (industryView === 'sponsors') { renderIndustryComparison(); return; }
+    const rows = industryFilteredRows();
+    renderIndustryMeta(rows);
+    renderIndustryHeading();
+    renderIndustryPager();
     if (industryView === 'heatmap') renderIndustryHeatmap(rows);
-    else if (industryView === 'trend') renderIndustryTrend(rows);
-    else renderIndustryForest();
+    else renderIndustryTrend(rows);
 }
 
-// The population each tier's charts are drawn over, for the scope line under the title.
-// What the count before this label covers. On the Race and Ethnicity tiers the filtered rows already
-// exclude trials that do not report that dimension; on the Sex tier they do not (industryFilteredRows
-// keeps rows with no sex value), so the label must not call those trials sex-reporting.
-const INDUSTRY_COHORT_SHORT = {
-    sex: 'industry trials (the charts use those that report sex)',
-    race: 'race-reporting industry trials',
-    ethnicity: 'ethnicity-reporting industry trials'
-};
-
-// The controls' state, in words, where the reader looks for it: the scope line names the
-// population and the data date; the Analysis options summary names its settings when closed;
-// Reset appears once anything differs from the defaults; controls the active comparison
-// ignores are hidden from it (the adjusted model uses no benchmark or sponsor set).
+// Whether the view on screen stands as it opens: Reset shows once it does not.
+// Each view has its own settings, except the sponsor role, which all three use.
 function industryIsDefault() {
-    const top = industryData ? industryTop10() : [];
-    const sameSponsors = !industrySelected || (industrySelected.size === top.length && top.every(s => industrySelected.has(s)));
-    return industryDemo === 'sex' && industryView === 'heatmap' && industryBenchmark === 'cohort' &&
-        industryRole === 'any' && industryScope === 'top10' && !industrySexSpecific &&
-        industryCellMin === null && industryCellMax === null && industryConditionMode === 'top' && sameSponsors &&
+    if (industryRole !== 'any') return false;
+    if (industryView === 'sponsors') {
+        return industryMeasure === INDUSTRY_MEASURE_DEFAULT && industrySecond === INDUSTRY_SECOND[0] && industryPicked === null;
+    }
+    const top = industryTop10();
+    return industryDemo === 'sex' && industryBenchmark === 'cohort' && industryScope === 'top10' && !industrySexSpecific &&
+        industryCellMin === null && industryCellMax === null && industryConditionMode === 'top' &&
+        industrySelected.size === top.length && top.every(s => industrySelected.has(s)) &&
         industryRowsPerPage === INDUSTRY_ROWS_DEFAULT &&
         Object.keys(INDUSTRY_CAT_DEFAULTS).every(k => industryCat[k] === INDUSTRY_CAT_DEFAULTS[k]);
 }
 
-function industrySyncChrome() {
-    const extra = document.getElementById('industry-scope-extra');
-    if (extra && industryData) {
-        const date = String(industryData.source_extracted_at || '').slice(0, 10);
-        extra.textContent = ` · ${INDUSTRY_COHORT_SHORT[industryDemo] || 'industry trials'}, primary completion 2009 or later` +
-            (date ? ` · weekly data of ${date}` : '');
-    }
-    const opts = document.getElementById('industry-options-state');
-    if (opts) {
-        const cells = industryCellMin === null && industryCellMax === null ? 'default cell size'
-            : `${industryCellMin ?? (industryData && industryData.min_cell) ?? 10}\u2013${industryCellMax ?? '\u221e'} trials per cell`;
-        // Only the settings the active comparison uses: the sponsor set does not reach Adjusted Differences,
-        // which covers the named top sponsors, and the cell window shapes only the heatmap.
-        opts.textContent = [industryRole === 'lead' ? 'lead sponsors only' : 'lead & collaborator sponsors',
-            industryView === 'forest' ? 'named top sponsors' : industryScope === 'all' ? 'all industry sponsors' : 'top 10',
-            ...(industryView === 'heatmap' ? [cells] : [])].join(' \u00b7 ');
-    }
-    const forest = industryView === 'forest';
-    const bench = document.getElementById('industry-benchmark-group');
-    if (bench) bench.hidden = forest;
-    const scope = document.getElementById('industry-scope-group');
-    if (scope) scope.hidden = forest;
-    const reset = document.getElementById('industry-reset');
-    if (reset) reset.hidden = industryIsDefault();
-}
-
-// Back to the defaults the tab opens on. The global filters (years, conditions) are the
-// page's, with their own Reset, and stay as they are.
+// Back to how the view on screen opens. The global filters (years, conditions)
+// are the page's, with their own Reset, and stay as they are.
 function resetIndustryView() {
-    industryDemo = 'sex';
-    industryCat = { ...INDUSTRY_CAT_DEFAULTS };
-    industryView = 'heatmap';
-    industryBenchmark = 'cohort';
     industryRole = 'any';
-    industryScope = 'top10';
-    industrySexSpecific = false;
-    industryCellMin = null;
-    industryCellMax = null;
-    industryConditionMode = 'top';
-    industryConditionSelected = new Set();
-    if (industryData) industrySelected = new Set(industryTop10());
-    industrySponsorPage = 0;
-    industryRowsPerPage = INDUSTRY_ROWS_DEFAULT;
-    const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b =>
-        b.classList.toggle('active', b.dataset[attr] === val));
-    setActive('.industry-demo-tab[data-idemo]', 'idemo', 'sex');
-    setActive('#industry-role-toggle .view-btn', 'irole', 'any');
-    setActive('#industry-scope-toggle .view-btn', 'iscope', 'top10');
-    setActive('#industry-view-toggle .view-btn', 'iview', 'heatmap');
-    const sub = document.getElementById('industry-subtitle');
-    if (sub) sub.textContent = INDUSTRY_SUBTITLES.sex;
-    const min = document.getElementById('industry-cellmin');
-    if (min) min.value = (industryData && industryData.min_cell) || 10;
-    const max = document.getElementById('industry-cellmax');
-    if (max) max.value = '';
-    renderIndustryCatRow();
-    renderIndustrySponsorMenu();
+    if (industryView === 'sponsors') {
+        industryMeasure = INDUSTRY_MEASURE_DEFAULT;
+        industrySecond = INDUSTRY_SECOND[0];
+        industryPicked = null;
+    } else {
+        industryDemo = 'sex';
+        industryCat = { ...INDUSTRY_CAT_DEFAULTS };
+        industryBenchmark = 'cohort';
+        industryScope = 'top10';
+        industrySexSpecific = false;
+        industryCellMin = null;
+        industryCellMax = null;
+        industryConditionMode = 'top';
+        industryConditionSelected = new Set();
+        industrySelected = new Set(industryTop10());
+        industrySponsorPage = 0;
+        industryRowsPerPage = INDUSTRY_ROWS_DEFAULT;
+        renderIndustrySponsorMenu();
+    }
     renderIndustry();
-    redrawArchiveSummary();
 }
 
-// Serialize the industry view's state into #industry?… so the exact tier,
-// benchmark, role, scope, and view are shareable. Only non-defaults appear.
+// Marks the button of a switch that stands for `value`.
+function industryPress(id, key, value) {
+    document.querySelectorAll(`#${id} button[data-${key}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[key] === value)));
+}
+
+// The controls, drawn from the state, whatever set it: a click, a shared link
+// or Reset. A control that would change nothing in the view is not offered.
+function industrySyncChrome() {
+    const byId = id => document.getElementById(id);
+    // Without the engine's block its view has nothing to set.
+    const empty = industryView === 'sponsors' && !industryCompares();
+    byId('industry-demographics-pane').dataset.view = empty ? 'none' : industryView;
+    industryPress('industry-view-toggle', 'iview', industryView);
+    industryPress('industry-role-toggle', 'irole', industryRole);
+    industryPress('industry-measure-toggle', 'imeasure', industryMeasure);
+    industryPress('industry-area-measure-toggle', 'imeasure', industryMeasure);
+    industryPress('industry-second-toggle', 'isecond', industrySecond);
+    industryPress('industry-demo-toggle', 'idemo', industryDemo);
+    industryPress('industry-benchmark-toggle', 'ibench', industryBenchmark);
+    industryPress('industry-scope-toggle', 'iscope', industryScope);
+    const sex = industryDemo === 'sex';
+    byId('industry-benchmark-toggle').hidden = sex && industryView === 'trend';   // that chart always marks 50%
+    byId('industry-benchmark-parity').hidden = !sex;
+    byId('industry-benchmark-census').hidden = sex;
+    byId('industry-sexspec').hidden = !sex;
+    byId('industry-sexspec').textContent = `${industrySexSpecific ? 'Hide' : 'Show'} sex-specific conditions`;
+    byId('industry-cellmin').value = industryCellMin ?? (industryData.min_cell || 10);
+    byId('industry-cellmax').value = industryCellMax ?? '';
+    renderIndustryCatRow();
+    byId('industry-reset').hidden = byId('industry-reset-phone').hidden = empty || industryIsDefault();
+}
+
+// Serialize the industry view's state into #industry?… so the exact view is
+// shareable. Only non-defaults appear. The view is named when it is not the
+// one the rest of the link opens: By condition for a link with settings of
+// its own, as links were before the sponsor comparison, else that comparison.
 function updateIndustryShareUrl() {
     if (!industryActive()) return;
     const p = new URLSearchParams();
@@ -13448,10 +13313,16 @@ function updateIndustryShareUrl() {
     if (industryBenchmark !== 'cohort') p.set('bench', industryBenchmark);
     if (industryRole !== 'any') p.set('role', industryRole);
     if (industryScope !== 'top10') p.set('scope', industryScope);
-    if (industryView !== 'heatmap') p.set('view', industryView);
+    const byCondition = industryDemo !== 'sex' || industryBenchmark !== 'cohort' || industryScope !== 'top10' ||
+        industrySexSpecific || industryConditionMode !== 'top';
+    if (industryView !== (byCondition ? 'heatmap' : 'sponsors')) p.set('view', industryView);
     if (industrySexSpecific) p.set('ss', '1');
     if (industryConditionMode !== 'top') p.set('columns', industryConditionMode);
     if (industryConditionMode === 'custom') industryConditionSelected.forEach(c => p.append('condition', c));
+    if (industryMeasure !== INDUSTRY_MEASURE_DEFAULT) p.set('measure', industryMeasure);
+    if (industrySecond !== INDUSTRY_SECOND[0]) p.set('second', industrySecond);
+    // An empty name says that no sponsor is chosen.
+    if (industryPicked) (industryPicked.length ? industryPicked : ['']).forEach(n => p.append('sponsor', n));
     if (document.getElementById('industry-outcomes-pane')?.hidden === false) p.set('pane', 'outcomes');
     // Until start-up has settled which dataset opened (shareUrlReady), a
     // snapshot the link named in this hash stays in it: the sponsor file can
@@ -13468,11 +13339,13 @@ function updateIndustryShareUrl() {
     keepAddressOnDataset();
 }
 
-// Restore a shared #industry?… state once, before the first render.
+// Restore a shared #industry?… state once, before the first render. A file
+// from before the engine compared sponsors opens on By condition.
 let industryRouteApplied = false;
 function applyIndustryShareParams() {
     if (industryRouteApplied) return;
     industryRouteApplied = true;
+    industryView = industryCompares() ? 'sponsors' : 'heatmap';
     const m = location.hash.match(/^#industry\?(.+)$/);
     if (!m) return;
     const p = new URLSearchParams(m[1]);
@@ -13485,51 +13358,35 @@ function applyIndustryShareParams() {
     if (['parity', 'census'].indexOf(p.get('bench')) >= 0) industryBenchmark = p.get('bench');
     if (p.get('role') === 'lead') industryRole = 'lead';
     if (p.get('scope') === 'all') industryScope = 'all';
-    if (['trend', 'forest'].indexOf(p.get('view')) >= 0) industryView = p.get('view');
     industrySexSpecific = p.get('ss') === '1';
     if (['all', 'custom'].includes(p.get('columns'))) industryConditionMode = p.get('columns');
     industryConditionSelected = new Set(p.getAll('condition').filter(c => industryData.secondaries.includes(c)));
-    const setActive = (sel, attr, val) => document.querySelectorAll(sel).forEach(b =>
-        b.classList.toggle('active', b.dataset[attr] === val));
-    setActive('.industry-demo-tab[data-idemo]', 'idemo', industryDemo);
-    setActive('#industry-role-toggle .view-btn', 'irole', industryRole);
-    setActive('#industry-scope-toggle .view-btn', 'iscope', industryScope);
-    setActive('#industry-view-toggle .view-btn', 'iview', industryView);
-    const sub = document.getElementById('industry-subtitle');
-    if (sub && INDUSTRY_SUBTITLES[industryDemo]) sub.textContent = INDUSTRY_SUBTITLES[industryDemo];
-    renderIndustryCatRow();
+    // As updateIndustryShareUrl writes it; 'forest' was the adjusted
+    // differences, which now sit in the sponsor comparison.
+    const view = p.get('view');
+    if (['sponsors', 'heatmap', 'trend'].includes(view)) industryView = view;
+    else if (view === 'forest') industryView = 'sponsors';
+    else if (['demo', 'bench', 'scope', 'ss', 'columns'].some(k => p.has(k))) industryView = 'heatmap';
+    const measures = [INDUSTRY_MEASURE_DEFAULT, ...INDUSTRY_SECOND];
+    if (measures.includes(p.get('measure'))) industryMeasure = p.get('measure');
+    if (INDUSTRY_SECOND.includes(p.get('second'))) industrySecond = p.get('second');
+    if (p.has('sponsor')) {
+        const names = p.getAll('sponsor'), known = names.filter(n => industryData.companies.includes(n));
+        if (known.length || names.every(n => !n)) setIndustryPicked(known);
+    }
 }
 
-// Category layer inside the Race / Ethnicity tiers.
+// Category layer inside the Race / Ethnicity tiers. The buttons change with
+// the tier only, so a choice among them keeps the focus where it is.
 function renderIndustryCatRow() {
     const row = document.getElementById('industry-cat-row');
-    if (!row) return;
-    renderIndustryBenchmarkToggle();
-    if (!industryData) { row.style.display = 'none'; return; }
-    if (industryDemo === 'sex') {
-        row.style.display = '';
-        row.innerHTML = `<button type="button" class="industry-cat-chip ${industrySexSpecific ? 'active' : ''}" id="industry-sexspec-chip" title="Breast Cancer, Prostate Cancer, Infertility, Pregnancy Complications, Menopause and Hormonal">${industrySexSpecific ? 'Sex-specific conditions: shown' : 'Sex-specific conditions: hidden'}</button>`;
-        row.querySelector('#industry-sexspec-chip').addEventListener('click', () => {
-            industrySexSpecific = !industrySexSpecific;
-            renderIndustryCatRow();
-            renderIndustry();
-        });
-        return;
+    const cats = { race: industryData.race_categories, ethnicity: industryData.eth_categories }[industryDemo] || [];
+    row.hidden = !cats.length;
+    if (row.dataset.tier !== industryDemo) {
+        row.dataset.tier = industryDemo;
+        row.innerHTML = cats.map(c => `<button type="button" data-icat="${escapeHtml(c)}">${escapeHtml(INDUSTRY_CAT_LABELS[c] || c)}</button>`).join('');
     }
-    const cats = industryDemo === 'race'
-        ? (industryData.race_categories || [])
-        : (industryData.eth_categories || []);
-    if (!cats.length) { row.style.display = 'none'; return; }
-    row.style.display = '';
-    row.innerHTML = cats.map(c => `
-        <button type="button" class="industry-cat-chip ${industryCat[industryDemo] === c ? 'active' : ''}" data-icat="${escapeHtml(c)}"><span class="industry-cat-dot" style="background:${(COLORS[industryDemo] || {})[c] || '#9ca3af'}"></span>${escapeHtml(INDUSTRY_CAT_LABELS[c] || c)}</button>`).join('');
-    row.querySelectorAll('.industry-cat-chip').forEach(chip => {
-        chip.addEventListener('click', () => {
-            industryCat[industryDemo] = chip.dataset.icat;
-            renderIndustryCatRow();
-            renderIndustry();
-        });
-    });
+    industryPress('industry-cat-row', 'icat', industryCat[industryDemo]);
 }
 
 // Hash-route entry (/#industry, including the industry/ redirect stub). The
@@ -13594,23 +13451,15 @@ function setIndustryPane(pane) {
     const demo = document.getElementById('industry-demographics-pane');
     const outcomes = document.getElementById('industry-outcomes-pane');
     if (!demo || !outcomes) return;
-    demo.hidden = industryPane !== 'demographics';
-    outcomes.hidden = industryPane !== 'outcomes';
-    document.querySelectorAll('#industry-pane-switch .view-btn').forEach(b => {
-        const on = b.dataset.ipane === industryPane;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    if (industryPane === 'outcomes') {
-        ['filters', 'filter-summary'].forEach(id => {
-            const node = document.getElementById(id);
-            if (node) node.style.display = 'none';
-        });
-        if (window.IndustryOutcomes) window.IndustryOutcomes.open(outcomes, { fetchJSON: outcomesFetchJSON });
-        else outcomes.innerHTML = '<p class="note">The trial outcomes view did not load (industry_outcomes.js).</p>';
-    } else if (industryActive()) {
-        showFilterChrome('industry');
-    }
+    const open = industryPane === 'outcomes';
+    demo.hidden = open;
+    outcomes.hidden = !open;
+    document.getElementById('industry').classList.toggle('ind-outcomes', open);
+    industryPress('industry-pane-switch', 'ipane', industryPane);
+    if (industryActive()) showFilterChrome('industry');
+    if (!open) return;
+    if (window.IndustryOutcomes) window.IndustryOutcomes.open(outcomes, { fetchJSON: outcomesFetchJSON });
+    else outcomes.innerHTML = '<p class="note">The trial outcomes view did not load (industry_outcomes.js).</p>';
 }
 
 // Outcome files are fetched with the data cache key; they carry their own run id, which the
@@ -13628,19 +13477,16 @@ async function outcomesFetchJSON(path, reload) {
 // line and the Filters button say the data is there, and a reopen skips the
 // fetch and throws outside loadIndustryView's catch. Required: what every
 // format since the first (July 2026) carries and the view reads unguarded.
-// The keys added since (company_n, top_n, contrasts_lead, pooled_lead,
-// contrasts_demo, race_categories, eth_categories, sex_specific_conditions)
-// are read through guards that fall back for that format, so they are
-// checked only when set, for the shape those reads need. Keys the view never
-// reads (trial_fields, heatmap_conditions, prevalence_benchmarks …), and
-// census, read through guards alone, are not checked.
+// The keys added since (company_n, top_n, race_categories, eth_categories,
+// sex_specific_conditions, sponsor_comparison) are read through guards that
+// fall back for that format, so they are checked only when set, for the shape
+// those reads need. Keys the view never reads (trial_fields, contrasts,
+// prevalence_benchmarks …), and census, read through guards alone, are not
+// checked.
 function industryDataProblem(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return 'not an object with trials';
     const num = v => typeof v === 'number' && Number.isFinite(v);
     const names = a => Array.isArray(a) && a.every(s => typeof s === 'string');
-    // The forest reads sponsor, beta, lo, hi (toFixed) and n (toLocaleString).
-    const fits = a => Array.isArray(a) && a.every(c => c && typeof c.sponsor === 'string' &&
-        num(c.beta) && num(c.lo) && num(c.hi) && num(c.n));
     // Rows are read by index (industryFilteredRows); t[1], percent female,
     // goes into medians the heatmap and trend call toFixed on.
     if (!Array.isArray(d.trials)) return 'no trials list';
@@ -13651,17 +13497,7 @@ function industryDataProblem(d) {
         if (!names(d[k])) return `no ${k} list of names`;
     }
     if (!num(d.cohort_n)) return 'no cohort_n';
-    if (!fits(d.contrasts)) return 'no contrasts list of fits';
-    if (Array.isArray(d.contrasts_lead) && !fits(d.contrasts_lead)) return 'a contrasts_lead fit is incomplete';
-    // pooled.n.toLocaleString() whenever the block is set.
-    for (const k of ['pooled', 'pooled_lead']) {
-        if (d[k] && !num(d[k].n)) return `${k} has no n`;
-    }
-    // contrasts_demo[tier][category].any / .lead, spread when set.
-    const demoFits = Object.values(d.contrasts_demo || {}).flatMap(tier => Object.values(tier || {}))
-        .flatMap(cat => (cat ? [cat.any, cat.lead] : [])).filter(Boolean);
-    if (!demoFits.every(fits)) return 'a contrasts_demo fit is not a list of fits';
-    // Mapped over for the category chips; a Set of the sex-specific list.
+    // Mapped over for the category buttons; a Set of the sex-specific list.
     for (const k of ['race_categories', 'eth_categories', 'sex_specific_conditions']) {
         if (d[k] && !names(d[k])) return `${k} is not a list of names`;
     }
@@ -13669,13 +13505,21 @@ function industryDataProblem(d) {
     for (const k of ['min_cell', 'top_n']) {
         if (d[k] != null && !num(d[k])) return `${k} is not a number`;
     }
-    return null;
+    return typeof IndustryComparison === 'undefined' ? null : IndustryComparison.problem(d);
+}
+
+// The line that stands in for the view while there is nothing to draw; ''
+// takes it away and brings the view back (.ind-waiting, styles.css).
+function industryShowState(text) {
+    document.getElementById('industry-state').textContent = text;
+    document.getElementById('industry').classList.toggle('ind-waiting', text !== '');
 }
 
 // Shared by both entries. Assumes the gate has passed and #industry is the
 // active section; fetches the dataset once, then renders.
 async function loadIndustryView() {
     if (!industryData) {
+        industryShowState('Loading the sponsor figures\u2026');
         try {
             const resp = await fetchChecked('data/industry_sponsors.json', d => d.source_extracted_at);
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -13685,14 +13529,11 @@ async function loadIndustryView() {
             industryData = parsed;
             industryLoadFailed = false;
             industrySelected = new Set(industryTop10());
-            renderIndustryCatRow();
-            const cellMinInput = document.getElementById('industry-cellmin');
-            if (cellMinInput && !cellMinInput.value) cellMinInput.value = industryData.min_cell || 10;
             applyIndustryShareParams();
-            // A shared ?view= may have set the sub-view since openIndustryView
-            // drew the archive line, and after a failed load the Filters
-            // button comes back on: the button and the line, redrawn.
-            syncFilterToggle();
+            // The file and the shared link have settled which view opens, and
+            // so whether the dashboard's filters show; after a failed load
+            // the Filters button comes back on over an archive too.
+            if (industryActive()) showFilterChrome('industry');
             // After the route parameters, not before: the menu lists the top
             // 10 or every sponsor depending on scope, so a shared scope=all
             // link must build it once the scope is known, summary included.
@@ -13710,11 +13551,11 @@ async function loadIndustryView() {
             industryData = null;
             industryLoadFailed = true;
             syncFilterToggle();
-            document.getElementById('industry-view-heatmap').innerHTML =
-                `<p class="note">Could not load the industry sponsor dataset (${escapeHtml(e.message)}). It is generated by the civicsample-engine pipeline during the weekly extraction.</p>`;
+            industryShowState(`Could not load the industry sponsor dataset (${e.message}). It is generated by the civicsample-engine pipeline during the weekly extraction.`);
             return;
         }
     }
+    industryShowState('');
     renderIndustry();
 }
 
@@ -13751,10 +13592,47 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#ai-devices-pane-switch .view-btn').forEach(b => b.addEventListener('click', () => {
         setAIDevicesPane(b.dataset.dpane);
     }));
-    document.querySelectorAll('#industry-pane-switch .view-btn').forEach(b => b.addEventListener('click', () => {
-        setIndustryPane(b.dataset.ipane);
+    // ── Industry sponsors ──
+    document.getElementById('industry-pane-switch')?.addEventListener('click', e => {
+        const button = e.target.closest('button');
+        if (!button) return;
+        setIndustryPane(button.dataset.ipane);
         updateIndustryShareUrl();
+        // Drawn again on the way back: a table drawn while it was hidden had
+        // no width to measure (industrySyncScroll).
+        if (industryPane === 'demographics') renderIndustry();
+    });
+    // The switches: each button's data attribute holds the value it sets.
+    const onSwitch = (id, key, set) => document.getElementById(id)?.addEventListener('click', e => {
+        const button = e.target.closest(`button[data-${key}]`);
+        if (!button) return;
+        set(button.dataset[key]);
+        renderIndustry();
+    });
+    // The dashboard's filters draw two of the three views, so they come and go.
+    onSwitch('industry-view-toggle', 'iview', v => { industryView = v; showFilterChrome('industry'); });
+    onSwitch('industry-measure-toggle', 'imeasure', v => { industryMeasure = v; });
+    onSwitch('industry-area-measure-toggle', 'imeasure', v => { industryMeasure = v; });
+    onSwitch('industry-second-toggle', 'isecond', v => { industrySecond = v; });
+    onSwitch('industry-role-toggle', 'irole', v => { industryRole = v; });
+    onSwitch('industry-demo-toggle', 'idemo', v => { industryDemo = v; });
+    onSwitch('industry-cat-row', 'icat', v => { industryCat[industryDemo] = v; });
+    onSwitch('industry-benchmark-toggle', 'ibench', v => { industryBenchmark = v; });
+    // The ten largest sponsors, or all of them (adds Other Industry).
+    onSwitch('industry-scope-toggle', 'iscope', v => {
+        industryScope = v;
+        if (v !== 'all') industrySelected = new Set(industryTop10().filter(sp => industrySelected.has(sp)));
+        renderIndustrySponsorMenu();
+    });
+    document.getElementById('industry-sexspec')?.addEventListener('click', () => {
+        industrySexSpecific = !industrySexSpecific;
+        renderIndustry();
+    });
+    ['industry-reset', 'industry-reset-phone'].forEach(id => document.getElementById(id)?.addEventListener('click', () => {
+        resetIndustryView();
+        document.querySelector('#industry-view-toggle [aria-pressed="true"]')?.focus();   // the button has gone
     }));
+
     // Column controls change presentation only, never the filtered trial cohort.
     ['top', 'all'].forEach(mode => {
         document.getElementById('industry-condition-' + mode)?.addEventListener('click', () => {
@@ -13762,7 +13640,6 @@ document.addEventListener('DOMContentLoaded', () => {
             renderIndustry();
         });
     });
-    document.getElementById('industry-condition-search')?.addEventListener('input', filterIndustryConditionOptions);
     document.getElementById('industry-condition-options')?.addEventListener('change', e => {
         if (!e.target.matches('input[type="checkbox"]')) return;
         if (industryConditionMode !== 'custom') {
@@ -13783,76 +13660,89 @@ document.addEventListener('DOMContentLoaded', () => {
         industryConditionSelected.clear();
         renderIndustry();
     });
-    document.getElementById('industry-condition-picker')?.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
-            e.currentTarget.open = false;
-            e.currentTarget.querySelector('summary').focus();
-        }
+    document.getElementById('industry-sponsor-options')?.addEventListener('change', e => {
+        if (!e.target.matches('input[type="checkbox"]')) return;
+        if (e.target.checked) industrySelected.add(e.target.value);
+        else industrySelected.delete(e.target.value);
+        updateIndustrySummaryLabel();
+        renderIndustry();
     });
-    // View switcher.
-    document.querySelectorAll('#industry-view-toggle .view-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#industry-view-toggle .view-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            industryView = btn.dataset.iview;
-            renderIndustrySponsorMenu();   // the adjusted view offers only the sponsors it has estimates for
-            renderIndustry();
-            redrawArchiveSummary();   // the forest applies no year/condition filter
-        });
-    });
-    // Demographic tier tabs (Sex / Race / Ethnicity).
-    document.querySelectorAll('.industry-demo-tab[data-idemo]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('.industry-demo-tab').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            industryDemo = btn.dataset.idemo;
-            const sub = document.getElementById('industry-subtitle');
-            if (sub) sub.textContent = INDUSTRY_SUBTITLES[industryDemo];
-            renderIndustryCatRow();
-            renderIndustry();
-        });
-    });
-    document.getElementById('industry-reset')?.addEventListener('click', () => {
-        resetIndustryView();
-        document.getElementById('industry-view-toggle')?.querySelector('.view-btn.active')?.focus();
-    });
-    // Role toggle: lead & collaborator vs lead sponsor only.
-    document.querySelectorAll('#industry-role-toggle .view-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#industry-role-toggle .view-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            industryRole = btn.dataset.irole;
-            renderIndustry();
-        });
-    });
-    // Scope toggle: top-10 named sponsors vs all industry (adds Other Industry).
-    document.querySelectorAll('#industry-scope-toggle .view-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#industry-scope-toggle .view-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            industryScope = btn.dataset.iscope;
-            if (industryScope !== 'all') {
-                const top = new Set(industryTop10());
-                industrySelected = new Set([...industrySelected].filter(sp => top.has(sp)));
-            }
+    [['industry-sp-all', () => industryMenuCompanies()], ['industry-sp-none', () => []]].forEach(([id, names]) => {
+        document.getElementById(id)?.addEventListener('click', () => {
+            industrySelected = new Set(names());
             renderIndustrySponsorMenu();
             renderIndustry();
         });
     });
+    ['condition', 'sponsor'].forEach(menu => {
+        document.getElementById(`industry-${menu}-search`)?.addEventListener('input', () => filterIndustryOptions(menu));
+    });
+    // Escape closes a menu and gives the focus back to its button. So does
+    // leaving it, on a screen where it lies over the page.
+    document.querySelectorAll('.ind-menu').forEach(menu => menu.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        menu.open = false;
+        menu.querySelector('summary').focus();
+    }));
+    ['click', 'focusin'].forEach(type => document.addEventListener(type, e => {
+        if (industryPhone.matches) return;
+        document.querySelectorAll('.ind-menu[open]').forEach(menu => { if (!menu.contains(e.target)) menu.open = false; });
+    }));
     // Trials-per-cell window: which heatmap cells get a computed deviation.
     // Clearing the floor restores the dataset default; clearing the cap
-    // removes it (the placeholder reads as "no cap").
+    // removes it (industrySyncChrome prints both back).
     [['industry-cellmin', v => { industryCellMin = v; }],
      ['industry-cellmax', v => { industryCellMax = v; }]].forEach(([id, set]) => {
         document.getElementById(id)?.addEventListener('change', e => {
             const v = parseInt(e.target.value, 10);
-            const valid = Number.isFinite(v) && v >= 1;
-            set(valid ? v : null);
-            if (!valid) e.target.value = id === 'industry-cellmin'
-                ? ((industryData && industryData.min_cell) || 10) : '';
-            if (industryActive()) renderIndustry();
+            set(Number.isFinite(v) && v >= 1 ? v : null);
+            renderIndustry();
         });
     });
+    // The pager is drawn anew with each page, so the focus goes to the new
+    // copy of the button pressed, or to its pair at either end of the list.
+    document.getElementById('industry-pager')?.addEventListener('click', e => {
+        const { rows, istep } = e.target.closest('button')?.dataset || {};
+        if (rows) { industryRowsPerPage = Number(rows); industrySponsorPage = 0; }
+        else if (istep) industrySponsorPage += Number(istep);
+        else return;
+        renderIndustry();
+        const again = selector => document.querySelector(`#industry-pager ${selector}`);
+        (rows ? again(`[data-rows="${rows}"]`) : again(`[data-istep="${istep}"]:enabled`) || again('[data-istep]:enabled'))?.focus();
+    });
+
+    // The area table's sponsors.
+    document.getElementById('industry-picked')?.addEventListener('click', e => {
+        const button = e.target.closest('button');
+        if (!button) return;
+        const name = button.dataset.indRemove, names = industryAreaSponsors();
+        setIndustryPicked(names.filter(n => n !== name));
+        document.getElementById('industry-add-status').textContent = `${industryShortName(name)} removed.`;
+        renderIndustry();
+        // The button has gone: on to the next sponsor, or to the menu that adds one.
+        const left = document.querySelectorAll('#industry-picked button');
+        (left[Math.min(names.indexOf(name), left.length - 1)] || document.getElementById('industry-add-summary')).focus();
+    });
+    // The menu that adds a sponsor is for typing in its box; the names behind
+    // the box are thousands, so they wait until it opens.
+    const addBox = document.getElementById('industry-add');
+    document.getElementById('industry-add-menu')?.addEventListener('toggle', e => {
+        if (!e.currentTarget.open) return;
+        const list = document.getElementById('industry-add-list');
+        if (!list.children.length) list.innerHTML = industryData.companies.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+        addBox.focus();
+    });
+    addBox?.addEventListener('change', addIndustrySponsor);
+    addBox?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addIndustrySponsor(); } });
+    // A name picked from the browser's own list goes in at once.
+    addBox?.addEventListener('input', e => {
+        if ((!e.inputType || e.inputType === 'insertReplacementText') && industryData.companies.includes(addBox.value)) addIndustrySponsor();
+    });
+    document.getElementById('industry-area-sponsor')?.addEventListener('change', e => {
+        setIndustryPicked([e.target.value]);
+        renderIndustry();
+    });
+
     // Re-render under the global filters this view honors.
     ['year-start', 'year-end', 'condition-primary', 'condition-secondary'].forEach(id => {
         document.getElementById(id)?.addEventListener('change', () => {

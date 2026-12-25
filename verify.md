@@ -87,7 +87,7 @@ Known check boundaries:
 |---|---|
 | Documentation/instructions | With DOCS_WIRING_BASE exported above: `node --test tests/docs_wiring.test.mjs tests/repo_wiring.test.mjs tests/docs_references.test.mjs tests/repository_python_inventory.test.mjs`; inspect changed links, instruction precedence and documented command options. No pipeline refresh needed. |
 | HTML/CSS/JS or routes | A served browser at desktop and 390px, applicable flows below, keyboard/focus checks, changed asset keys. For routes, open the affected directory redirect as well as the hash route. |
-| Industry controls/rendering | `node --test tests/industry_tab.test.mjs tests/industry_conditions.test.mjs`; populated, empty and shared-link flows; compare a displayed cell to its published inputs. |
+| Industry controls/rendering | `node --test tests/industry_*.test.mjs tests/archive_filters.test.mjs`; populated, empty and shared-link flows, at the three widths the sponsor comparison is laid out for (75em and wider, narrower, and 45em or less); a sponsor file with `sponsor_comparison` and one without; compare a displayed cell to its published inputs. |
 | Trial outcomes pane, results structure and subgroup states | `node --test tests/results_structure.test.mjs tests/industry_outcomes.test.mjs tests/outcomes_publication.test.mjs`; in a served browser open Industry, Trial outcomes: the summary block's counts against `data/results_structure/summary.json`, one trial's detail against its record in records.json, and the pane with `data/results_structure/` unavailable (every trial reads “Not yet processed”). The fixture under `tests/fixtures/results_structure/` is copied from the engine; recopy it after an engine rule change. |
 | AI Devices study links | `node --test tests/device_links.test.mjs`; in a served browser at desktop and 390px: the pane switch, a submission with identifier records and one in a family of several submissions, the set-aside records, a draft review and its export, Escape and focus. `data/devices/` changes only by the engine's `scripts/export_device_links_site.py`; the fixture under `tests/fixtures/devices/` only by its `tests/devices/site_fixture.py`. State the run id. |
 | AI Demographic Extraction (beta) | `node --test tests/device_pilot.test.mjs`; in a served browser at desktop and 390px: the headline names how many devices were read from the wrong document, and both links of a row open the document they name. |
@@ -110,11 +110,15 @@ browser test runner to substitute for the required suite.
   the five geography rules in AGENTS.md, string-valued flags, blank meanings,
   omitted rankings and polygon eligibility. They do not rerun the geography
   analysis or render a browser map.
-- Industry conditions tests use the actual published industry JSON in a
-  stubbed DOM/VM. They protect top-10 desktop/top-5 mobile columns, all/custom
-  persistence, sex-specific exclusions, empty selections, share-link round
-  trips and unchanged cells when columns are hidden. Other Industry tests
-  mostly inspect source and markup.
+- Industry tests run the tab's own code on index.html's markup, without a
+  browser (`tests/industry_page.mjs`, `tests/page_stub.mjs`), over the
+  published industry JSON and a made-up `sponsor_comparison` block. They
+  protect top-10 desktop/top-5 mobile columns, all/custom persistence,
+  sex-specific exclusions, empty selections, share-link round trips,
+  unchanged cells when columns are hidden, named denominators, Reset, focus
+  after a control is redrawn, and the comparison's words and figures. They
+  have no styles, layout or Chart.js: overflow, wrapping and the drawn chart
+  need a browser. The Trial outcomes tests mostly inspect source and markup.
 - Sex/Gender tests use synthetic rows, mocked fetch, storage, Chart and DOM.
   They protect five distinct states, zero versus absent, snapshot-specific
   metadata, transient failures versus confirmed 404s, and rollback/retry.
@@ -183,7 +187,7 @@ cover these distinctions; verify the browser when changing them.
 | View snapshot (desktop) | Pick a full archive and an aggregate archive from history.json, then latest (served from data/, never a same-date snapshot); date, enabled controls and parser methods must follow the visible dataset. | Block an uncached archive's parts AND summary: error toast and previous dataset/selection restored. A missing parts file with an available summary is a fallback, not a total failure. |
 | Sex/Gender | Open `/?sg=v2#sex`, then Gender and methods; inspect five buckets, separate quality states and participant-count exclusions. `/?sg=v1#sex` selects the legacy mode. | A truly missing archive parser artifact can say unavailable/retired; an HTTP/server/network failure must stay retryable. Remove the request block and use Retry. Reported zero remains zero; unpublished bucket stays absent. |
 | Geography | Pin run/date visible; countries and US states, tier 1 and tier 3 remain separate; global cohort filters do not affect it. | Withheld values show gate_reason only; no substitute value, absent state or nonpolygon geography invented. Contract rejects unknown display_rule. |
-| Industry | Enter the public beta curtain, change Year/Condition and its own controls; compare cell values before/after column choices. | Custom zero columns shows the empty-selection message; invalid share parameters should not silently claim an unapplied filter; blocked industry JSON shows its load-error note. |
+| Industry | Enter the public beta curtain. With other sponsors: compare the headline's count, a sponsor's row and an area's cell with `sponsor_comparison`; the dashboard filters are hidden there. By condition and Over time: change Year/Condition and their own controls; compare cell values before/after column choices. | A sponsor file without `sponsor_comparison` opens on By condition, and With other sponsors says the figures are not in the file yet. Custom zero columns shows the empty-selection message; invalid share parameters should not silently claim an unapplied filter; blocked industry JSON shows its load-error note. |
 | Approval Queue / extraction tools | Lazy dependencies load and rows appear; inspect queue decisions and filters if changed. | Cancel/wrong beta password does not enter the tab. Queue decisions are in-memory; reload is not persistence. Currently queue fetch errors collapse to empty inputs, so empty versus failed is a known gap, not a verified guarantee. |
 
 Phones normally load the latest summary and ignore the sgsnapshot URL parameter;

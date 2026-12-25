@@ -1047,190 +1047,190 @@
              and the /#industry route (the industry/ redirect stub lands here).
              Both paths run through the shared Beta password gate before the
              view initializes. -->
-        <section id="industry" class="tab-content">
-            <!-- Two views with different cohorts and dates: weekly participant demographics, and a
-                 fixed outcomes cohort (industry_outcomes.js, data/outcomes/ and, for posted results
-                 structure and subgroup reporting, data/results_structure/). app.js switches
+        <section id="industry" class="tab-content ind-waiting">
+            <!-- Two panes with different cohorts and dates: participants (the weekly sponsor file, below)
+                 and trial outcomes (a fixed cohort: industry_outcomes.js, data/outcomes/ and, for posted
+                 results structure and subgroup reporting, data/results_structure/). app.js switches
                  between them (setIndustryPane). -->
-            <div class="geography-view-toggle industry-pane-switch" id="industry-pane-switch" role="group" aria-label="Industry view">
-                <button type="button" class="view-btn active" data-ipane="demographics" aria-pressed="true">Participant demographics</button>
-                <button type="button" class="view-btn" data-ipane="outcomes" aria-pressed="false">Trial outcomes</button>
+            <div class="ind-title">
+                <h2>Industry sponsors</h2>
+                <p id="industry-meta"></p>
             </div>
-            <div class="chart-container" id="industry-demographics-pane">
-                <div class="panel-hero">
-                    <!-- Tier 1: the question and the population, then the characteristic. The
-                         purpose line is static copy and asserts no number; the scope line under it
-                         is drawn by renderIndustry() from the dataset (trials in the current
-                         filter, the cohort, the data date). -->
-                    <h3>Who takes part in industry-sponsored trials?</h3>
-                    <p class="finding-headline">Compare who the largest industry sponsors enroll: by condition, over time, and adjusted for trial mix.</p>
-                    <p class="industry-scope-line"><span id="industry-meta" class="industry-meta"></span><span id="industry-scope-extra"></span></p>
-                    <nav class="industry-demo-nav" aria-label="Demographic characteristic">
-                        <button type="button" class="industry-demo-tab active" data-idemo="sex">Sex</button>
-                        <button type="button" class="industry-demo-tab" data-idemo="race">Race</button>
-                        <button type="button" class="industry-demo-tab" data-idemo="ethnicity">Ethnicity</button>
-                    </nav>
+            <div class="ind-bar">
+                <div class="text-switch" id="industry-pane-switch" role="group" aria-label="Industry view">
+                    <button type="button" data-ipane="demographics" aria-pressed="true">Participants</button>
+                    <button type="button" data-ipane="outcomes" aria-pressed="false">Trial outcomes</button>
                 </div>
-                <div class="industry-controls">
-                    <!-- Controls the active question needs, first; methodological options in a
-                         disclosure whose summary names any non-default choice. -->
-                    <div class="industry-primary">
-                        <div class="industry-ctl-group">
-                            <span class="industry-ctl-label" id="industry-view-label">Comparison</span>
-                        <div class="geography-view-toggle industry-view-toggle" id="industry-view-toggle" role="group" aria-labelledby="industry-view-label">
-                            <button type="button" class="view-btn active" data-iview="heatmap">Condition Baseline</button>
-                            <button type="button" class="view-btn" data-iview="trend">Share Over Time</button>
-                            <button type="button" class="view-btn" data-iview="forest">Adjusted Differences</button>
-                        </div>
-                        </div>
-                        <div class="industry-ctl-group" id="industry-benchmark-group">
-                            <span class="industry-ctl-label">Benchmark</span>
-                        <div class="geography-view-toggle industry-mini-toggle" id="industry-benchmark-toggle" title="What deviations are measured against"></div>
-                        </div>
-                        <div class="industry-ctl-group">
-                            <span class="industry-ctl-label">Sponsors</span>
-                        <details class="industry-sponsor-menu" id="industry-sponsor-menu">
-                            <summary id="industry-sponsor-summary">Sponsors: All top 10</summary>
-                            <div class="industry-sponsor-options" id="industry-sponsor-options"></div>
-                        </details>
-                        </div>
-                        <button type="button" class="industry-reset" id="industry-reset" hidden>Reset view</button>
-                    </div>
-                    <div class="industry-cat-row" id="industry-cat-row" style="display:none"></div>
-                    <details class="industry-options" id="industry-options">
-                        <summary>Analysis options <span class="industry-options-state" id="industry-options-state">lead &amp; collaborator sponsors · top 10 · default cell size</span></summary>
-                        <div class="industry-chrome panel-chrome">
-                            <div class="industry-ctl-group">
-                                <span class="industry-ctl-label">Sponsor role</span>
-                            <div class="geography-view-toggle industry-mini-toggle" id="industry-role-toggle" title="Which sponsor role assigns a trial to a company">
-                                <button type="button" class="view-btn active" data-irole="any">Lead &amp; Collaborator</button>
-                                <button type="button" class="view-btn" data-irole="lead">Lead Sponsor Only</button>
-                            </div>
-                            </div>
-                            <div class="industry-ctl-group" id="industry-scope-group">
-                                <span class="industry-ctl-label">Sponsor set</span>
-                            <div class="geography-view-toggle industry-mini-toggle" id="industry-scope-toggle" title="Which sponsor set the views display">
-                                <button type="button" class="view-btn active" data-iscope="top10">Top 10 Sponsors</button>
-                                <button type="button" class="view-btn" data-iscope="all">All Industry Sponsors</button>
-                            </div>
-                            </div>
-                            <div class="industry-cellrange" id="industry-cellrange" title="Heatmap cells are computed and colored only when their trial count falls in this window; the rest show their n in grey">
-                                <span class="industry-cellrange-label">Trials / cell</span>
-                                <input type="number" id="industry-cellmin" min="1" step="1" inputmode="numeric" aria-label="Minimum trials per heatmap cell">
-                                <span class="industry-cellrange-dash">&ndash;</span>
-                                <input type="number" id="industry-cellmax" min="1" step="1" inputmode="numeric" placeholder="∞" aria-label="Maximum trials per heatmap cell (empty = no cap)">
-                            </div>
-                        </div>
-                        <p class="note">Sponsor role applies to every comparison, including Adjusted Differences. Sponsor set applies to the heatmap and trend only; the adjusted estimates cover the named top sponsors. The trials-per-cell window shapes the Condition Baseline table only. See Methods and definitions below for how sponsors are assigned and grouped.</p>
-                    </details>
-                    <p class="industry-view-question" id="industry-view-question"></p>
-                    <p class="note industry-subtitle" id="industry-subtitle">Percent female is female / (female + male) within each trial, with explicitly reported Unknown counts excluded; shown by sponsor and condition over the mixed-sex, sex-reporting interventional trials with primary completion in 2009 or later, not terminated.</p>
+                <button type="button" class="ind-link ind-phone" id="industry-reset-phone" hidden>Reset view</button>
+                <div class="text-switch" id="industry-view-toggle" role="group" aria-labelledby="industry-view-label">
+                    <span class="ind-wide" id="industry-view-label">Compare</span>
+                    <button type="button" data-iview="sponsors" aria-pressed="true"><span class="ind-wide">With other</span><span class="ind-phone">Other</span> sponsors</button>
+                    <button type="button" data-iview="heatmap" aria-pressed="false">By condition</button>
+                    <button type="button" data-iview="trend" aria-pressed="false">Over time</button>
                 </div>
-                <div class="industry-pager" id="industry-pager"></div>
+            </div>
 
-                <div id="industry-view-heatmap" class="industry-view"></div>
-                <!-- After the table it shapes: which condition columns, and where the benchmark comes from. -->
-                <div id="industry-condition-controls" class="industry-condition-controls">
-                    <div class="industry-condition-toolbar">
-                        <div><strong>Condition columns</strong><p id="industry-condition-status" role="status"></p></div>
-                        <div class="industry-condition-actions">
-                            <button type="button" id="industry-condition-top" aria-controls="industry-view-heatmap">Top 10</button>
-                            <button type="button" id="industry-condition-all" aria-controls="industry-view-heatmap">Show all</button>
+            <!-- Until the sponsor file arrives, or when it does not (.ind-waiting), only the next line shows.
+                 data-for names the views a piece belongs to; styles.css reads it against data-view. -->
+            <div id="industry-demographics-pane" data-view="sponsors">
+                <p class="ind-lead" id="industry-state" role="status">Loading the sponsor figures&hellip;</p>
+                <h3 class="ind-headline" id="industry-view-question"></h3>
+                <p class="ind-lead" id="industry-subtitle"></p>
+
+                <div class="ind-controls">
+                    <div class="text-switch ind-narrow" id="industry-measure-toggle" data-for="sponsors" role="group" aria-label="Participants">
+                        <button type="button" data-imeasure="black_african_american" aria-pressed="true">Black</button>
+                        <button type="button" data-imeasure="female" aria-pressed="false">Female</button>
+                        <button type="button" data-imeasure="hispanic_latino" aria-pressed="false">Hispanic or Latino</button>
+                    </div>
+                    <div class="text-switch" id="industry-demo-toggle" data-for="heatmap trend" role="group" aria-labelledby="industry-demo-label">
+                        <span id="industry-demo-label">Participants</span>
+                        <button type="button" data-idemo="sex" aria-pressed="true">Sex</button>
+                        <button type="button" data-idemo="race" aria-pressed="false">Race</button>
+                        <button type="button" data-idemo="ethnicity" aria-pressed="false">Ethnicity</button>
+                    </div>
+                    <div class="text-switch" id="industry-benchmark-toggle" data-for="heatmap trend" role="group" aria-label="Measured against">
+                        <span class="ind-wide" aria-hidden="true">Measured against</span>
+                        <button type="button" data-ibench="cohort" aria-pressed="true">Industry median</button>
+                        <button type="button" data-ibench="parity" aria-pressed="false" id="industry-benchmark-parity">50%</button>
+                        <button type="button" data-ibench="census" aria-pressed="false" id="industry-benchmark-census" hidden>U.S. Census share</button>
+                    </div>
+                    <div class="text-switch" id="industry-role-toggle" data-for="sponsors heatmap trend" role="group" aria-label="Sponsor role">
+                        <span aria-hidden="true"><span class="ind-wide">Sponsor role</span><span class="ind-phone">Role</span></span>
+                        <button type="button" data-irole="any" aria-pressed="true">Lead or collaborator</button>
+                        <button type="button" data-irole="lead" aria-pressed="false">Lead only</button>
+                    </div>
+                    <div class="text-switch ind-xwide" id="industry-second-toggle" data-for="sponsors" role="group" aria-label="Also show">
+                        <span aria-hidden="true">Also show</span>
+                        <button type="button" data-isecond="female" aria-pressed="true">Female</button>
+                        <button type="button" data-isecond="hispanic_latino" aria-pressed="false">Hispanic or Latino</button>
+                    </div>
+                    <div class="text-switch" id="industry-cat-row" data-for="heatmap trend" role="group" aria-label="Category" hidden></div>
+                    <div class="ind-more">
+                        <div class="text-switch" id="industry-condition-controls" data-for="heatmap" role="group" aria-labelledby="industry-condition-label">
+                            <span id="industry-condition-label">Conditions</span>
+                            <button type="button" id="industry-condition-top" aria-pressed="true">10 largest</button>
+                            <button type="button" id="industry-condition-all" aria-pressed="false">All</button>
+                            <details class="ind-menu" id="industry-condition-picker">
+                                <summary class="ind-link" id="industry-condition-summary">Choose</summary>
+                                <div class="ind-menu-panel">
+                                    <label for="industry-condition-search">Find a condition</label>
+                                    <input type="search" id="industry-condition-search" autocomplete="off">
+                                    <fieldset id="industry-condition-options"></fieldset>
+                                    <p id="industry-condition-no-matches" hidden>No conditions match.</p>
+                                    <div class="ind-menu-actions">
+                                        <button type="button" class="outline-btn" id="industry-condition-select-all">Select all</button>
+                                        <button type="button" class="outline-btn" id="industry-condition-clear">Clear</button>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="ind-links">
+                            <details class="ind-menu ind-menu-end" id="industry-sponsor-menu" data-for="heatmap trend">
+                                <summary class="ind-link" id="industry-sponsor-summary">Sponsors: all ten</summary>
+                                <div class="ind-menu-panel">
+                                    <div class="text-switch" id="industry-scope-toggle" role="group" aria-label="Sponsors listed">
+                                        <button type="button" data-iscope="top10" aria-pressed="true">10 largest</button>
+                                        <button type="button" data-iscope="all" aria-pressed="false">All industry sponsors</button>
+                                    </div>
+                                    <label for="industry-sponsor-search">Find a sponsor</label>
+                                    <input type="search" id="industry-sponsor-search" autocomplete="off">
+                                    <fieldset id="industry-sponsor-options"></fieldset>
+                                    <p id="industry-sponsor-no-matches" hidden>No sponsors match.</p>
+                                    <div class="ind-menu-actions">
+                                        <button type="button" class="outline-btn" id="industry-sp-all">Select all</button>
+                                        <button type="button" class="outline-btn" id="industry-sp-none">Clear</button>
+                                    </div>
+                                </div>
+                            </details>
+                            <button type="button" class="ind-link" id="industry-sexspec" data-for="heatmap">Show sex-specific conditions</button>
+                            <button type="button" class="ind-link ind-wide" id="industry-reset" hidden>Reset view</button>
                         </div>
                     </div>
-                    <details id="industry-condition-picker">
-                        <summary>Choose conditions</summary>
-                        <p class="note">Search and select the columns to compare. These choices affect this table only; columns stay ordered by reporting trial count.</p>
-                        <label for="industry-condition-search">Search conditions</label>
-                        <input type="search" id="industry-condition-search" placeholder="e.g., Asthma" autocomplete="off">
-                        <div class="industry-condition-actions">
-                            <button type="button" id="industry-condition-select-all">Select all available</button>
-                            <button type="button" id="industry-condition-clear">Clear selection</button>
-                        </div>
-                        <fieldset id="industry-condition-options"><legend>Available conditions</legend></fieldset>
-                        <p id="industry-condition-no-matches" hidden>No conditions match your search.</p>
-                    </details>
-                    <p class="industry-benchmark-source" id="industry-benchmark-source"></p>
-                    <details class="industry-source-details">
-                        <summary>Where do these benchmarks come from?</summary>
-                        <p>Trial enrollment comes from ClinicalTrials.gov, published by civicsample-engine in <a href="data/industry_sponsors.json">the industry dataset</a>. Cohort Baseline is the condition’s pooled median within-trial share across all industry trials in the current filter. It is not disease prevalence.</p>
-                        <p>50% Parity is a fixed reference. Census Share uses <a href="https://www.census.gov/library/stories/2021/08/improved-race-ethnicity-measures-reveal-united-states-population-much-more-multiracial.html">2020 U.S. Census race and Hispanic-origin population shares</a>, as recorded in the dataset. It describes the U.S. population, not patients with a particular disease or the countries where these trials enrolled.</p>
-                        <p>Disease-prevalence benchmarks by sex, race, and ethnicity are not integrated: the published prevalence tables are pending. No disease-specific epidemiology data is used in this table.</p>
-                    </details>
                 </div>
 
-                <div id="industry-view-trend" class="industry-view" style="display:none">
+                <div id="industry-view-sponsors" data-for="sponsors"></div>
+                <div id="industry-view-heatmap" data-for="heatmap"></div>
+                <div id="industry-view-trend" data-for="trend">
                     <div class="industry-canvas-wrap"><canvas id="industry-trend-canvas"></canvas></div>
-                    <p class="industry-footnote" id="industry-trend-footnote">Annual median within-trial percent female by primary completion year, per selected sponsor. Years with fewer than 5 trials for a sponsor are left blank; the dashed grey line is the pooled industry median and the dotted line marks 50% parity. Respects the global Year Range (results posted) and Condition filters.</p>
+                    <p class="ind-note" id="industry-trend-footnote"></p>
                 </div>
-                <div id="industry-view-forest" class="industry-view" style="display:none"></div>
+                <p class="ind-note" data-for="heatmap"><span id="industry-condition-status" role="status"></span> <span id="industry-scroll-note" hidden>The table scrolls sideways.</span>
+                    <span class="ind-cellrange">Color cells with at least <input type="number" id="industry-cellmin" min="1" step="1" inputmode="numeric" aria-label="Minimum trials for a colored cell"> and at most <input type="number" id="industry-cellmax" min="1" step="1" inputmode="numeric" placeholder="any" aria-label="Maximum trials for a colored cell, empty for no limit"> trials.</span></p>
+                <div class="ind-pager" id="industry-pager" data-for="heatmap trend"></div>
 
-                <div class="industry-faq">
-                    <h4 class="industry-faq-title">Methods and definitions</h4>
-
-                    <details class="faq-section">
-                        <summary><h4>What is not covered yet?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note"><strong>Gender identity</strong> is not compared by sponsor: the industry sponsor dataset has no gender table (the Demographics tab covers gender reporting across all trials). <strong>Disease-prevalence benchmarks</strong> (does enrollment mirror the patients with each condition?) are marked pending in the dataset, with no tables yet; the benchmarks offered are the industry cohort baseline and population references. Either will appear here when the engine publishes it.</p>
+                <div class="ind-section" id="industry-areas" data-for="sponsors">
+                    <h3><span class="ind-wide">Compare sponsors</span><span class="ind-phone">One sponsor</span>, area by area</h3>
+                    <div class="ind-area-controls">
+                        <div class="ind-picker ind-wide">
+                            <span id="industry-picked-label">Sponsors</span>
+                            <ul id="industry-picked" aria-labelledby="industry-picked-label"></ul>
+                            <details class="ind-menu" id="industry-add-menu">
+                                <summary class="ind-link" id="industry-add-summary">Add a sponsor</summary>
+                                <div class="ind-menu-panel">
+                                    <label for="industry-add">Name of the sponsor</label>
+                                    <input type="text" id="industry-add" list="industry-add-list" autocomplete="off" aria-describedby="industry-add-status">
+                                    <datalist id="industry-add-list"></datalist>
+                                    <p id="industry-add-status" role="status"></p>
+                                </div>
+                            </details>
                         </div>
+                        <div class="ind-picker ind-phone">
+                            <label for="industry-area-sponsor">Sponsor</label>
+                            <select id="industry-area-sponsor"></select>
+                        </div>
+                        <div class="text-switch ind-xwide" id="industry-area-measure-toggle" role="group" aria-label="Participants">
+                            <button type="button" data-imeasure="black_african_american" aria-pressed="true">Black</button>
+                            <button type="button" data-imeasure="female" aria-pressed="false">Female</button>
+                            <button type="button" data-imeasure="hispanic_latino" aria-pressed="false">Hispanic or Latino</button>
+                        </div>
+                    </div>
+                    <div class="ind-scroll" id="industry-area-table"></div>
+                    <p class="ind-key" id="industry-area-key"></p>
+                </div>
+
+                <div class="ind-section ind-methods">
+                    <h3>Methods and definitions</h3>
+                    <details>
+                        <summary>What is not covered yet?</summary>
+                        <p>Gender identity is not compared by sponsor, because the sponsor file has no gender table. The Demographics tab covers gender reporting across all trials.</p>
+                        <p>Enrollment is not compared with the patients who have each condition either. That needs prevalence tables by sex, race and ethnicity, and the file has none yet.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>How is percent female or a category’s share computed?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note">Percent female is within-trial female / (female + male); explicitly reported "Unknown" counts stay out of the denominator and are never treated as missing.</p>
-                            <p class="note">Sponsor assignment follows the AACT lead-sponsor-first contract with industry collaborators as fallback (the Role toggle restricts to lead-sponsored trials); companies are grouped with the analysis pipeline's canonical map.</p>
-                            <p class="note">On the Race and Ethnicity tiers, a category's share is computed over the trial's explicitly reported categories on the same principle, and the Adjusted Differences view models the selected category's balance vs White (Hispanic vs Not Hispanic for ethnicity). Gated beta &mdash; descriptive views respond to the global Year Range and Condition filters above and to the Role and Scope toggles; the adjusted differences are model estimates on the full cohort for the selected Role.</p>
-                        </div>
+                    <details>
+                        <summary>How is each share computed?</summary>
+                        <p>Female share is female / (female + male) within a trial, for trials that enrolled both sexes. A race or ethnicity share is the category&rsquo;s participants out of all participants the trial reports by race, or by ethnicity. Participants counted as unknown are left out of the denominator.</p>
+                        <p>Percentages in the registry are turned into counts of people only when the table counts participants, not other units such as clinics or sites.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>How are industry sponsors parsed from the registry?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note">Sponsor fields follow the AACT database's extraction contract for ClinicalTrials.gov's <code>sponsorCollaboratorsModule</code>: the lead sponsor maps to role "lead" and each collaborator to role "collaborator", each carrying an agency class (Industry, NIH, Federal, Other, Network) and an organization name. A trial enters this view when its lead sponsor is Industry &mdash; or, failing that, when at least one collaborator is Industry, in which case the alphabetically first industry collaborator is assigned. The "Lead Sponsor Only" toggle drops the collaborator-fallback trials entirely.</p>
-                        </div>
+                    <details data-for="sponsors">
+                        <summary>How is the comparison with other sponsors made?</summary>
+                        <p>Every trial counts once, whatever its size. For each therapeutic area, the trials of all other industry sponsors are averaged. Those averages are then combined in proportion to the sponsor&rsquo;s own trials in each area, so both sides cover the same mix.</p>
+                        <p>That difference does not account for where the trials ran. <span id="industry-location-note"></span></p>
+                        <p>The adjusted difference does. It comes from a regression on the same shares, and holds the therapeutic area, location, trial phase, completion year, enrollment and number of countries fixed. Location is one of four groups: only in the United States, there and in other countries, outside the United States, or not listed. The groups are broad, so what remains can still reflect which countries a sponsor works in.</p>
+                        <p>The 95% intervals treat trials as independent and are not corrected for comparing ten sponsors at once, so read a difference that only just excludes zero with care. Female shares leave out the sex-specific conditions.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>How are subsidiaries mapped to parent companies?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note">Raw sponsor names are grouped with the analysis pipeline's canonical company map: an ordered list of patterns where the first match wins (for example, Wyeth, Hospira, and Seagen fold into Pfizer; Celgene into Bristol-Myers Squibb; Genzyme into Sanofi; Janssen into Johnson &amp; Johnson &mdash; while Genentech, Abbott, and Organon are deliberately kept separate from their affiliates). Names matching no pattern keep their own identity after legal suffixes (Inc, Ltd, GmbH, Pharmaceuticals, and similar) are stripped, so "Acme Pharmaceuticals, Inc." and "Acme Pharma Ltd" count as one sponsor. A sponsor that reads as an individual person is listed by category, not by name: &ldquo;Individual sponsors&rdquo; once a person has checked the name, &ldquo;Names not shown (may be people)&rdquo; until then. Both sit below the ten named sponsors and count in Other Industry.</p>
-                        </div>
+                    <details>
+                        <summary>How are sponsors read from the registry and grouped into companies?</summary>
+                        <p>A trial belongs to its lead sponsor when that is an industry organization. Otherwise it belongs to its first industry collaborator in alphabetical order.</p>
+                        <p>Names are then grouped into companies by an ordered list of patterns, where the first match wins. Wyeth, Hospira and Seagen count as Pfizer, Celgene as Bristol-Myers Squibb, Genzyme as Sanofi, and Janssen as Johnson &amp; Johnson. Genentech, Abbott and Organon stay separate. Any other name stands for itself once endings such as Inc, Ltd, GmbH or Pharmaceuticals are removed.</p>
+                        <p>A sponsor that reads as an individual person is listed by category, not by name: &ldquo;Individual sponsors&rdquo; once a person has checked the name, &ldquo;Names not shown (may be people)&rdquo; until then. Both sit below the ten named sponsors and count in Other Industry.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>How are non-participant counts (COUNT_OF_UNITS) handled?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note">Some baseline tables count units other than people &mdash; tests, eyes, lesions &mdash; tagged <code>COUNT_OF_UNITS</code> in the registry, and their totals can legitimately exceed enrollment. The percent-female analysis is restricted to participant counts: this dashboard's extractor only converts percentage measures using participant-unit denominators and rejects cluster denominators such as clinics or sites, the same guard the source analysis applies by excluding <code>COUNT_OF_UNITS</code> measures from percent female.</p>
-                        </div>
+                    <details>
+                        <summary>What do the sponsor role and the filters change?</summary>
+                        <p>&ldquo;Lead or collaborator&rdquo; assigns trials as described above. &ldquo;Lead only&rdquo; keeps the trials whose lead sponsor is an industry organization, for every sponsor in the comparison.</p>
+                        <p>The dashboard&rsquo;s year and condition filters change By condition and Over time. With other sponsors always uses every trial. Choosing all industry sponsors adds Other Industry, every trial outside the ten largest sponsors, as its own row and line.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>What do the Role and Scope toggles change?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note"><strong>Role</strong> controls how a trial is attributed to a company: "Lead &amp; Collaborator" (default) uses the lead-first-with-collaborator-fallback assignment above, while "Lead Sponsor Only" keeps only trials whose lead sponsor is the industry company. <strong>Scope</strong> controls which sponsor set the views display: the top-10 named sponsors, or all industry &mdash; which adds the pooled "Other Industry" bucket (every industry trial outside the top 10) as its own row and trend line. The Adjusted Differences view always contrasts each named sponsor against Other Industry, re-fit for the selected Role.</p>
-                        </div>
+                    <details data-for="heatmap trend">
+                        <summary>What do the benchmarks compare against?</summary>
+                        <p>Industry median is the median trial for the condition among all industry trials that match the filters. 50% is a fixed reference. Census share is the category&rsquo;s <a href="https://www.census.gov/library/stories/2021/08/improved-race-ethnicity-measures-reveal-united-states-population-much-more-multiracial.html">share of the 2020 U.S. population</a>, as recorded in <a href="data/industry_sponsors.json">the sponsor file</a>.</p>
+                        <p>None of them is disease prevalence. Census share describes the U.S. population, not the patients with a condition or the countries where the trials enrolled.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>Which condition categories are treated as sex-specific?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note">Five secondary condition categories are classed as sex-specific: <strong>Breast Cancer, Prostate Cancer, Infertility, Pregnancy Complications, and Menopause and Hormonal</strong>. On the Sex tier they are excluded from the condition axis by default &mdash; their heavily single-sex case mix would otherwise masquerade as sponsor enrollment behavior &mdash; and a toggle above the views adds them back. The Race and Ethnicity tiers always include them, since racial and ethnic representation is measured within those diseases the same as any other.</p>
-                        </div>
+                    <details data-for="sponsors heatmap">
+                        <summary>Which conditions are treated as sex-specific?</summary>
+                        <p>Breast Cancer, Prostate Cancer, Infertility, Pregnancy Complications, and Menopause and Hormonal. Their trials enroll mostly one sex, which would hide how a sponsor enrolls, so female shares leave them out. By condition can show them. Race and ethnicity shares always include them.</p>
                     </details>
-
-                    <details class="faq-section">
-                        <summary><h4>What do the benchmark options compare against?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note"><strong>Cohort Baseline</strong> (default) measures each sponsor against the condition's pooled median across all industry trials in the current filter &mdash; "does this sponsor differ from industry practice?". <strong>50% Parity</strong> (Sex) and <strong>Census Share</strong> (Race/Ethnicity, 2020 U.S. Census population shares) measure against the general population &mdash; "does enrollment mirror the population?". A third benchmark, <strong>Disease Prevalence</strong> &mdash; "does enrollment mirror the patients?" &mdash; is not offered yet, because per-condition prevalence breakdowns by sex, race, and ethnicity have still to be integrated; population benchmarks can mislead where disease burden is skewed, which is exactly what the prevalence benchmark will correct. It will appear here when the engine publishes it.</p>
-                        </div>
-                    </details>
-
-                    <details class="faq-section">
-                        <summary><h4>Why can't the heatmap and trend show every filter combination?</h4></summary>
-                        <div class="faq-answer">
-                            <p class="note">Cell and yearly medians are only displayed when enough trials remain: heatmap cells need at least 10 trials (below that the cell shows its n uncolored) and trend points need at least 5 per sponsor-year. Medians on fewer trials are noisier than the differences being read, so small cells are shown as thin data rather than colored as signal.</p>
-                        </div>
+                    <details data-for="heatmap trend">
+                        <summary>Why can&rsquo;t every filter combination be shown?</summary>
+                        <p>A median over a few trials moves with each trial. By condition colors a cell only when the sponsor has at least 10 trials there, and otherwise shows the count. Over time draws a year only when the sponsor has at least 5 trials in it.</p>
                     </details>
                 </div>
             </div>
@@ -1656,6 +1656,7 @@
     <script defer src="geo/geo_render.js?v=20261224-geography"></script>
     <script defer src="geo/geo_data.js?v=20260811"></script>
     <script defer src="geo/geo_ui.js?v=20261224-geography"></script>
+    <script defer src="industry_comparison.js?v=20261224-industry"></script>
     <script defer src="industry_outcomes.js?v=20261213-results-structure12-person-sponsors"></script>
     <script defer src="census_benchmarks.js?v=20261114-census6"></script>
     <script defer src="device_links.js?v=20261114-device-links6"></script>
