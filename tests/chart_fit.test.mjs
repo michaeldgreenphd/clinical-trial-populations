@@ -176,18 +176,28 @@ test('an event caption goes right of its line, else left, else is left out, and 
     assert.equal(aboveRight.ctx.drawn[0].y, aboveRight.chartArea.top - 10, 'the caption above the plot moved');
 });
 
-test('every chart with a captioned marker names its markers in a footnote too', () => {
-    // Leaving a caption out is safe only because the page still says what
-    // the line is.
+test('every chart that draws the 2017 line has the foot line that says what it is', () => {
+    // Most charts draw the line without a caption, and a caption that does not
+    // fit is left out, so the line at the foot of the tab has to name it.
     const block = app.slice(app.indexOf('const CHART_EVENT_LINES = {'), app.indexOf('};', app.indexOf('const CHART_EVENT_LINES = {')));
-    const captioned = [...block.matchAll(/'([\w-]+-chart)': \[([\s\S]*?)\](?=,\n|\n)/g)]
-        .filter(([, , body]) => /label: '[^']+'/.test(body)).map(([, id]) => id);
-    assert.deepEqual(captioned.sort(), ['reporting-trends-chart']);
-    for (const id of captioned) {
+    const marked = [...block.matchAll(/'([\w-]+-chart)':\s+\[\{ x: '(\d+)'/g)].map(([, id, year]) => [id, year]);
+    // The current Sex and Gender tabs pass theirs with the chart.
+    const passed = { sgRenderPercentFemale: 'sg-pf-chart', sgRenderGenderTrend: 'sg-gender-trend-chart' };
+    for (const [fn, id] of Object.entries(passed)) {
+        const at = app.indexOf(`function ${fn}(`);
+        const year = /eventLines: \[\{ x: '(\d+)'/.exec(app.slice(at, app.indexOf('\n}\n', at)))?.[1];
+        assert.ok(year, `${fn} draws no line`);
+        marked.push([id, year]);
+    }
+    assert.equal(app.split(/\beventLines: \[\{/).length - 1, Object.keys(passed).length, 'another chart passes a line of its own: add it here');
+    assert.ok(marked.length >= 12, `found only ${marked.length} charts with a line`);
+    for (const [id, year] of marked) {
         const at = html.indexOf(`<canvas id="${id}"`);
         assert.ok(at > 0, `${id} is not in index.html`);
-        const after = html.slice(at, html.indexOf('</div>', html.indexOf('</div>', at) + 1));
-        assert.match(after, /class="chart-footnote[^"]*">(Dashed 2017 marker|Markers:)/, `${id} has no footnote naming its markers`);
+        const group = html.slice(at, Math.min(...['<div class="sg-legacy">', '</section>'].map((end) => html.indexOf(end, at)).filter((i) => i > 0)));
+        const foot = /<p class="chart-footnote[^"]*">(.*?)<\/p>/.exec(group)?.[1] ?? '';
+        assert.ok(foot.startsWith('Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, '
+            + `in effect since January ${year}. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>`), `${id} has no foot line that names its line: "${foot}"`);
     }
 });
 

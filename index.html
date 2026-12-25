@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261225-popups">
+    <link rel="stylesheet" href="styles.css?v=20261225-repeats">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -238,14 +238,14 @@
 
             <div class="filter-row">
                 <div class="filter-group">
-                    <label for="fda-status">FDA Regulatory Status:</label>
+                    <label for="fda-status">FDA-regulated product:</label>
                     <select id="fda-status">
-                        <option value="all">All Statuses</option>
-                        <option value="drug">FDA Regulated Drug</option>
-                        <option value="device">FDA Regulated Device</option>
-                        <option value="unapproved">Unapproved Device</option>
-                        <option value="non-regulated">Non-Regulated</option>
-                        <option value="unreported">Oversight Not Reported</option>
+                        <option value="all">All</option>
+                        <option value="drug">Drug</option>
+                        <option value="device">Device</option>
+                        <option value="unapproved">Device not yet approved</option>
+                        <option value="non-regulated">None</option>
+                        <option value="unreported">No answer</option>
                     </select>
                 </div>
             </div>
@@ -368,7 +368,7 @@
                             <option value="reported">Reported</option>
                             <option value="explicit_unknown_only">Explicit Unknown</option>
                             <option value="uninformative">Uninformative</option>
-                            <option value="not_reported">Not Reported (Missing)</option>
+                            <option value="not_reported">Not reported</option>
                             <option value="parse_error">Parse error</option>
                         </select>
                     </div>
@@ -464,7 +464,7 @@
                 <h3>Reporting Trends Over Time</h3>
                 <p class="overview-trends-key" id="reporting-trends-key" hidden></p>
                 <div class="overview-trends-canvas"><canvas id="reporting-trends-chart"></canvas></div>
-                <p class="chart-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see the FAQ entry on FDAAA for the policy history.</p>
+                <p class="chart-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>.</p>
             </div>
         </section>
 
@@ -473,6 +473,7 @@
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Race Distribution (NIH/OMB Categories)</h3>
+                    <p class="note">Participants in the trials that report race.</p>
                     <label class="ai-toggle-label race-mena-toggle" for="race-mena-toggle">
                         <input type="checkbox" id="race-mena-toggle" aria-describedby="race-mena-note">
                         <span class="ai-toggle-text">Show Middle Eastern or North African apart from White (2024 OMB category)</span>
@@ -482,23 +483,22 @@
                 </div>
                 <div class="chart-container">
                     <h3>Race Over Time</h3>
-                    <p class="note">Proportion among studies that reported race (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Its total includes participants of unknown race.</p>
                     <canvas id="race-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Race Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported race data per year (excludes "Unknown" and studies without race data).</p>
+                    <p class="note">Participants of unknown race are left out.</p>
                     <canvas id="race-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="race-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return openFaqEntry('faq-missing')">what “Not reported” and “Explicit unknown” mean</a>.</p>
         </section>
 
         <!-- Ethnicity Tab -->
@@ -506,28 +506,27 @@
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Ethnicity Distribution</h3>
-                    <p class="note">Note: The "Unknown or Not Reported" category is large because many studies do not collect ethnicity data or participants decline to report. This reflects limitations in data collection practices across clinical trials.</p>
+                    <p class="note">Participants in the trials that report ethnicity.</p>
                     <div id="ethnicity-distribution-chart" class="demo-rows"></div>
                 </div>
                 <div class="chart-container">
                     <h3>Ethnicity Over Time</h3>
-                    <p class="note">Proportion among studies that reported ethnicity (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Its total includes participants of unknown ethnicity.</p>
                     <canvas id="ethnicity-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Ethnicity Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported ethnicity data per year (excludes "Unknown" and studies without ethnicity data).</p>
+                    <p class="note">Participants of unknown ethnicity are left out.</p>
                     <canvas id="ethnicity-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="ethnicity-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return openFaqEntry('faq-missing')">what “Not reported” and “Explicit unknown” mean</a>.</p>
         </section>
 
         <!-- Sex Tab -->
@@ -540,11 +539,10 @@
                  paper), as designed on the canvas's Sex board; the legacy
                  blocks below show only for a snapshot without them. -->
             <div id="sg-sex-v2" class="sg-v2 sg-hidden">
-                <div class="stats-grid" id="sg-sex-tiles"></div>
-                <p class="note sg-tiles-note">Participants, across trials that posted sex as participant counts.</p>
                 <div class="chart-row">
                     <div class="chart-container">
                         <h3>Sex composition</h3>
+                        <p class="note">Participants in the trials that posted sex as participant counts.</p>
                         <div id="sg-sex-donut" class="demo-rows"></div>
                     </div>
                     <div class="chart-container">
@@ -564,38 +562,34 @@
                         <canvas id="sg-quality-year-chart"></canvas>
                     </div>
                 </div>
-                <p class="note sg-footer">How sex and gender are counted: <a href="#faq" onclick="return sgOpenMethods()">see the FAQ</a>.</p>
-                <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+                <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return sgOpenMethods()">how sex and gender are counted</a>.</p>
             </div>
 
             <div class="sg-legacy">
-            <div class="methodology-disclaimer">
-                <p><strong>Disclaimer:</strong> This is currently an unstructured approach to wrangling this data, presented for demonstration purposes. Our refined approach is described in <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">our preprint</a>.</p>
-            </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Sex Distribution</h3>
+                    <p class="note">Participants in the trials that posted a table labeled sex.</p>
                     <div id="sex-distribution-chart" class="demo-rows"></div>
                 </div>
                 <div class="chart-container">
                     <h3>Sex Ratio Over Time</h3>
-                    <p class="note">Proportion among studies that reported sex (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Its total includes participants of unknown sex.</p>
                     <canvas id="sex-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Sex Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported sex data per year (excludes "Unknown" and studies without sex data).</p>
+                    <p class="note">Participants of unknown sex are left out.</p>
                     <canvas id="sex-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="sex-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>.</p>
             </div>
         </section>
 
@@ -608,7 +602,7 @@
             <!-- The current gender counts, as designed on the canvas's Gender
                  board. Five buckets, never a tile named after one source label. -->
             <div id="sg-gender-v2" class="sg-v2 sg-hidden">
-                <p class="note sg-tiles-note" id="sg-gender-counts"></p>
+                <p class="note sg-lead-note" id="sg-gender-counts"></p>
                 <div class="chart-row">
                     <div class="chart-container">
                         <h3>Gender buckets</h3>
@@ -632,38 +626,34 @@
                 </div>
                 <h3 class="sg-labels-heading">Labels behind the buckets</h3>
                 <div id="sg-gender-labels" class="sg-label-columns"></div>
-                <p class="note sg-footer">How sex and gender are counted: <a href="#faq" onclick="return sgOpenMethods()">see the FAQ</a>.</p>
+                <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a> and <a href="#faq" onclick="return sgOpenMethods()">how sex and gender are counted</a>.</p>
             </div>
 
             <div class="sg-legacy">
-            <div class="methodology-disclaimer">
-                <p><strong>Disclaimer:</strong> This is currently an unstructured approach to wrangling this data, presented for demonstration purposes. Our refined approach is described in <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">our preprint</a>.</p>
-            </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Gender Distribution</h3>
-                    <p class="note">Note: Gender identity is rarely reported separately from biological sex in clinical trials.</p>
+                    <p class="note">Participants in the trials that posted a table labeled gender.</p>
                     <div id="gender-distribution-chart" class="demo-rows"></div>
                 </div>
                 <div class="chart-container">
                     <h3>Gender Over Time</h3>
-                    <p class="note">Proportion of reported gender identities across years (excludes missing and unknown).</p>
+                    <p class="note">Each study counts the same. Participants of unknown gender are left out.</p>
                     <canvas id="gender-trends-chart"></canvas>
                 </div>
             </div>
             <div class="chart-row">
                 <div class="chart-container">
                     <h3>Total Participants with Reported Gender Data</h3>
-                    <p class="note">Shows the total number of participants with explicitly reported gender identity data per year (excludes "Unknown" and studies without gender data).</p>
+                    <p class="note">Participants of unknown gender are left out.</p>
                     <canvas id="gender-reported-participants-chart"></canvas>
                 </div>
                 <div class="chart-container">
                     <h3>Full Distribution with Data Quality</h3>
-                    <p class="note">Proportion of total enrollment by category, distinguishing between explicitly unknown data and implicit missing (not reported) data.</p>
                     <canvas id="gender-full-distribution-chart"></canvas>
                 </div>
             </div>
-            <p class="chart-footnote demo-footnote">Dashed 2017 marker: the FDAAA Final Rule (42 CFR Part 11) took effect January 18, 2017, clarifying and enforcing sponsors’ obligation to report trial results — see <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">the FAQ entry on FDAAA</a> for the policy history.</p>
+            <p class="chart-footnote demo-footnote">Years are when results were posted. The vertical dashed line marks the FDAAA Final Rule on reporting trial results, in effect since January 2017. See <a href="#faq" onclick="return openFaqEntry('faq-fdaaa')">what it changed</a>.</p>
             </div>
         </section>
 
@@ -1190,7 +1180,7 @@
                                     <div><dt>Race</dt><dd>American Indian or Alaska Native, Asian, Black or African American, Native Hawaiian or Pacific Islander, White, More than one race, and Unknown or not reported</dd></div>
                                     <div><dt>Ethnicity</dt><dd>Hispanic or Latino, Not Hispanic or Latino, and Unknown or not reported</dd></div>
                                 </dl>
-                                <p>Some sponsors report finer labels, such as specific Asian subgroups. The Race and Ethnicity tabs show those too. We do not infer or impute anyone’s race or ethnicity.</p>
+                                <p>Some sponsors report finer labels, such as specific Asian subgroups. The charts count those people in the larger group. On a computer, a study’s race and ethnicity counts on the Studies tab also quote the finer labels. We do not infer or impute anyone’s race or ethnicity.</p>
                             </div>
                         </details>
                         <details class="fold" id="faq-missing">
@@ -1300,15 +1290,15 @@
                             </div>
                         </details>
                         <details class="fold">
-                            <summary>What do the FDA regulatory status fields mean?</summary>
+                            <summary>What does “FDA-regulated product” mean?</summary>
                             <div class="faq-text">
-                                <p>They are the sponsor’s own answers on ClinicalTrials.gov about whether the FDA regulates what the trial studies. They do not mean that the FDA has approved it.</p>
+                                <p>It is the sponsor’s own answer on ClinicalTrials.gov about whether the FDA regulates what the trial studies. It does not mean that the FDA has approved it. A trial of both a drug and a device is under each.</p>
                                 <dl class="faq-rows">
-                                    <div><dt>FDA Regulated Drug</dt><dd>The trial studies a drug or biological product that is subject to FDA regulation.</dd></div>
-                                    <div><dt>FDA Regulated Device</dt><dd>The trial studies a medical device that is subject to FDA regulation.</dd></div>
-                                    <div><dt>Unapproved Device</dt><dd>At least one device in the trial has not been approved or cleared by the FDA.</dd></div>
-                                    <div><dt>Non-Regulated</dt><dd>The sponsor answered no.</dd></div>
-                                    <div><dt>Oversight Not Reported</dt><dd>The sponsor gave no answer. This is the largest group.</dd></div>
+                                    <div><dt>Drug</dt><dd>The trial studies a drug or biological product that is subject to FDA regulation.</dd></div>
+                                    <div><dt>Device</dt><dd>The trial studies a medical device that is subject to FDA regulation.</dd></div>
+                                    <div><dt>Device not yet approved</dt><dd>At least one device in the trial has not been approved or cleared by the FDA.</dd></div>
+                                    <div><dt>None</dt><dd>The sponsor answered no.</dd></div>
+                                    <div><dt>No answer</dt><dd>The sponsor gave no answer. This is the largest group.</dd></div>
                                 </dl>
                             </div>
                         </details>
@@ -1323,7 +1313,7 @@
                             <summary>What is FDAAA, and what changed in 2017?</summary>
                             <div class="faq-text">
                                 <p>The <a href="https://www.fda.gov/regulatory-information/selected-amendments-fdc-act/food-and-drug-administration-amendments-act-fdaaa-2007" target="_blank" rel="noopener">Food and Drug Administration Amendments Act of 2007 (FDAAA)</a> is the law behind most of the data on this dashboard. Its Section 801 requires that “applicable clinical trials” of drugs, biologics and devices be registered on ClinicalTrials.gov, and that sponsors submit basic results, including participant demographics, generally within 12 months of the primary completion date.</p>
-                                <p>The law left key terms open, and results reporting lagged for a decade. The <a href="https://www.federalregister.gov/documents/2016/09/21/2016-22129/clinical-trials-registration-and-results-information-submission" target="_blank" rel="noopener">Final Rule (42 CFR Part 11)</a> was published in September 2016 and took effect on January 18, 2017. It says which trials are covered, including trials of unapproved products; what must be submitted, such as age, sex and, when collected, race and ethnicity; the deadlines; and the penalties, which are fines and, for federally funded trials, suspended grants. An NIH policy set the same expectations for all NIH-funded trials on the same date.</p>
+                                <p>The law left key terms open, and results reporting lagged for a decade. The <a href="https://www.federalregister.gov/documents/2016/09/21/2016-22129/clinical-trials-registration-and-results-information-submission" target="_blank" rel="noopener">Final Rule (42 CFR Part 11)</a> was published in September 2016 and took effect on 18 January 2017. It says which trials are covered, including trials of unapproved products; what must be submitted, such as age, sex and, when collected, race and ethnicity; the deadlines; and the penalties, which are fines and, for federally funded trials, suspended grants. An NIH policy set the same expectations for all NIH-funded trials on the same date.</p>
                                 <p>That is why charts over time carry a dashed line at 2017. Keep the change in mind when you compare years on either side of it. ClinicalTrials.gov has a summary: <a href="https://clinicaltrials.gov/policy/fdaaa-801-final-rule" target="_blank" rel="noopener">FDAAA 801 and the Final Rule</a>.</p>
                             </div>
                         </details>
@@ -1450,6 +1440,6 @@
     <script defer src="device_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="paper_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="approval_queue.js?v=20261225-all-tabs"></script>
-    <script defer src="app.js?v=20261225-popups"></script>
+    <script defer src="app.js?v=20261225-repeats"></script>
 </body>
 </html>

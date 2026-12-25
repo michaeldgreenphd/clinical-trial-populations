@@ -151,3 +151,28 @@ test('a narrow screen shows every measure in the order of the headings, with the
     /FDA_MEASURES = \['(\w+)', '(\w+)', '(\w+)'\]/.exec(app).slice(1).forEach((m, i) =>
         assert.ok(narrow.includes(`.fda-${m} { order: ${i + 1}; }`), `${m} lost its place`));
 });
+
+test('the filter and the FAQ use the names of the rows, and each choice holds the trials of its rows', () => {
+    const rule = /if \(fdaStatus !== 'all'\) \{([\s\S]*?)\n        \}\n/.exec(app)?.[1];
+    assert.ok(rule, 'getFilteredData lost the FDA filter');
+    const { keeps, classOf, labels } = vm.runInNewContext(`${SOURCE}
+        ({ keeps: (study, fdaStatus) => { ${rule}
+            return true; }, classOf: fdaClassOf, labels: FDA_CLASS_LABELS })`);
+    const rows = { drug: ['drug', 'both'], device: ['device', 'both'], 'non-regulated': ['none'], unreported: ['unreported'] };
+    const answers = [true, false, null];
+    for (const drug of answers) for (const device of answers) for (const unapproved of answers) {
+        const study = { is_fda_regulated_drug: drug, is_fda_regulated_device: device, is_unapproved_device: unapproved };
+        for (const [choice, classes] of Object.entries(rows)) {
+            assert.equal(keeps(study, choice), classes.includes(classOf(study)), `${choice}: ${JSON.stringify(study)}`);
+        }
+        assert.equal(keeps(study, 'unapproved'), unapproved === true);
+    }
+    const select = /<label for="fda-status">FDA-regulated product:<\/label>\s*<select id="fda-status">([\s\S]*?)<\/select>/.exec(html)[1];
+    const choices = Object.fromEntries([...select.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map(([, value, name]) => [value, name]));
+    assert.deepEqual(choices, { all: 'All', drug: 'Drug', device: 'Device', unapproved: 'Device not yet approved',
+        'non-regulated': labels.none, unreported: labels.unreported });
+    const at = html.indexOf('<summary>What does “FDA-regulated product” mean?</summary>');
+    assert.ok(at > 0, 'the FAQ lost the question');
+    const named = [...html.slice(at, html.indexOf('</details>', at)).matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]);
+    assert.deepEqual(named, Object.values(choices).slice(1));
+});

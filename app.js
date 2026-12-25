@@ -5172,10 +5172,9 @@ function updateActiveFilters() {
         }});
     }
 
-    const fdaStatusVal = document.getElementById('fda-status')?.value;
-    if (fdaStatusVal && fdaStatusVal !== 'all') {
-        const fdaLabels = { drug: 'FDA Drug', device: 'FDA Device', unapproved: 'Unapproved Device', 'non-regulated': 'Non-Regulated', unreported: 'Oversight Not Reported' };
-        filters.push({ label: `FDA: ${fdaLabels[fdaStatusVal] || fdaStatusVal}`, reset: () => {
+    const fdaStatus = document.getElementById('fda-status');
+    if (fdaStatus && fdaStatus.value && fdaStatus.value !== 'all') {
+        filters.push({ label: `FDA-regulated product: ${fdaStatus.options[fdaStatus.selectedIndex].text}`, reset: () => {
             document.getElementById('fda-status').value = 'all';
         }});
     }
@@ -5357,18 +5356,19 @@ function getFilteredData() {
             if (maxPart !== '' && enroll > parseInt(maxPart, 10)) return false;
         }
 
-        // FDA regulatory status filter. A preserved null means the sponsor
-        // never reported oversight status — distinct from an explicit "No"
-        // (extractions before mid-2026 coerced nulls to false, so the
-        // Unreported option only matches data extracted after that fix).
+        // FDA-regulated product filter. "Drug" is the FDA Oversight tab's rows
+        // Drug only and Drug and device, and so on for "Device"; "None" and "No
+        // answer" are the same trials as in its rows. A preserved null means the
+        // sponsor never answered, which is not an explicit "No" (extractions
+        // before mid-2026 coerced nulls to false, so "No answer" only matches
+        // data extracted after that fix).
         if (fdaStatus !== 'all') {
             const dr = study.is_fda_regulated_drug, dv = study.is_fda_regulated_device;
             if (fdaStatus === 'drug' && dr !== true) return false;
             if (fdaStatus === 'device' && dv !== true) return false;
             if (fdaStatus === 'unapproved' && study.is_unapproved_device !== true) return false;
             if (fdaStatus === 'unreported' && !(dr == null && dv == null)) return false;
-            if (fdaStatus === 'non-regulated' && (dr === true || dv === true ||
-                study.is_unapproved_device === true || (dr == null && dv == null))) return false;
+            if (fdaStatus === 'non-regulated' && (dr === true || dv === true || (dr == null && dv == null))) return false;
         }
 
         // ?sg=v2: the parser-v2 filters compose with everything above. They
@@ -5571,7 +5571,7 @@ function renderFilterSummary(total, unfiltered, scope) {
     const narrowed = [
         ['sponsor', 'sponsor'], ['purpose', 'purpose'],
         ['condition-primary', 'condition'], ['condition-secondary', 'subcategory'],
-        ['fda-status', 'FDA status']
+        ['fda-status', 'FDA-regulated product']
     ].filter(([id]) => !isAll(val(id)))
      .map(([id, noun]) => `${noun} ${bold(val(id))}`);
 
@@ -7764,9 +7764,9 @@ function renderRaceFullDistribution(filtered) {
                     borderColor: COLORS.race.other,
                     borderWidth: 1
                 },
-                // 3. Explicitly Unknown (grey, set by demoConfig below)
+                // 3. Explicit unknown (grey, set by demoConfig below)
                 {
-                    label: 'Explicitly Unknown',
+                    label: 'Explicit unknown',
                     data: explicitUnknownData
                 },
                 // 4. Black/African American
@@ -7787,7 +7787,7 @@ function renderRaceFullDistribution(filtered) {
                 },
                 // 6. Not Reported/Missing (top layer; hatched by demoConfig below)
                 {
-                    label: 'Not Reported (Missing)',
+                    label: 'Not reported',
                     data: notReportedData
                 }
             ]
@@ -7830,7 +7830,7 @@ function renderRaceFullDistribution(filtered) {
                 intersect: false
             }
         }
-    }, { canvas: ctx, colors: { 'White': DEMO_COLORS.race.white, 'Black/African American': DEMO_COLORS.race.black, 'Asian': DEMO_COLORS.race.asian, 'Other Races': DEMO_COLORS.race.other, 'Explicitly Unknown': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['White', 'Black/African American', 'Asian', 'Other Races', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'White': DEMO_COLORS.race.white, 'Black/African American': DEMO_COLORS.race.black, 'Asian': DEMO_COLORS.race.asian, 'Other Races': DEMO_COLORS.race.other, 'Explicit unknown': CHART_INK.absent }, textures: { 'Not reported': 'hatch' }, order: ['White', 'Black/African American', 'Asian', 'Other Races', 'Explicit unknown', 'Not reported'], endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 /**
@@ -7979,9 +7979,9 @@ function renderEthnicityFullDistribution(filtered) {
             labels: years,
             datasets: [
                 // Order: smallest to largest categories (bottom to top)
-                // 1. Explicitly Unknown (bottom; grey, set by demoConfig below)
+                // 1. Explicit unknown (bottom; grey, set by demoConfig below)
                 {
-                    label: 'Explicitly Unknown',
+                    label: 'Explicit unknown',
                     data: explicitUnknownData
                 },
                 // 2. Hispanic/Latino
@@ -8002,7 +8002,7 @@ function renderEthnicityFullDistribution(filtered) {
                 },
                 // 4. Not Reported/Missing (top layer; hatched by demoConfig below)
                 {
-                    label: 'Not Reported (Missing)',
+                    label: 'Not reported',
                     data: notReportedData
                 }
             ]
@@ -8045,7 +8045,7 @@ function renderEthnicityFullDistribution(filtered) {
                 intersect: false
             }
         }
-    }, { canvas: ctx, colors: { 'Hispanic/Latino': DEMO_COLORS.ethnicity.hispanic, 'Not Hispanic/Latino': DEMO_COLORS.ethnicity.notHispanic, 'Explicitly Unknown': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Hispanic/Latino', 'Not Hispanic/Latino', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'Hispanic/Latino': DEMO_COLORS.ethnicity.hispanic, 'Not Hispanic/Latino': DEMO_COLORS.ethnicity.notHispanic, 'Explicit unknown': CHART_INK.absent }, textures: { 'Not reported': 'hatch' }, order: ['Hispanic/Latino', 'Not Hispanic/Latino', 'Explicit unknown', 'Not reported'], endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 function renderSexDistribution(filtered) {
@@ -8272,8 +8272,8 @@ function renderSexFullDistribution(filtered) {
             datasets: [
                 { label: 'Female', data: femaleData, backgroundColor: COLORS.sex.female, borderColor: COLORS.sex.female, borderWidth: 1 },
                 { label: 'Male', data: maleData, backgroundColor: COLORS.sex.male, borderColor: COLORS.sex.male, borderWidth: 1 },
-                { label: 'Explicitly Unknown', data: unknownData },
-                { label: 'Not Reported (Missing)', data: notReportedData }
+                { label: 'Explicit unknown', data: unknownData },
+                { label: 'Not reported', data: notReportedData }
             ]
         },
         options: {
@@ -8296,7 +8296,7 @@ function renderSexFullDistribution(filtered) {
             },
             interaction: { mode: 'index', intersect: false }
         }
-    }, { canvas: ctx, colors: { 'Female': DEMO_COLORS.sex.female, 'Male': DEMO_COLORS.sex.male, 'Explicitly Unknown': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Female', 'Male', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'Female': DEMO_COLORS.sex.female, 'Male': DEMO_COLORS.sex.male, 'Explicit unknown': CHART_INK.absent }, textures: { 'Not reported': 'hatch' }, order: ['Female', 'Male', 'Explicit unknown', 'Not reported'], endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 /**
@@ -8427,8 +8427,8 @@ function renderGenderFullDistribution(filtered) {
                 { label: 'Non-binary', data: nbData, backgroundColor: COLORS.gender.nonbinary, borderColor: COLORS.gender.nonbinary, borderWidth: 1 },
                 { label: 'Transgender', data: transData, backgroundColor: COLORS.gender.transgender, borderColor: COLORS.gender.transgender, borderWidth: 1 },
                 { label: 'Other', data: otherData, backgroundColor: COLORS.gender.other, borderColor: COLORS.gender.other, borderWidth: 1 },
-                { label: 'Unknown or Not Reported', data: unknownData },
-                { label: 'Not Reported (Missing)', data: notReportedData }
+                { label: 'Explicit unknown', data: unknownData },
+                { label: 'Not reported', data: notReportedData }
             ]
         },
         options: {
@@ -8451,7 +8451,7 @@ function renderGenderFullDistribution(filtered) {
             },
             interaction: { mode: 'index', intersect: false }
         }
-    }, { canvas: ctx, colors: { 'Woman': DEMO_COLORS.gender.female, 'Man': DEMO_COLORS.gender.male, 'Non-binary': DEMO_COLORS.gender.diverse, 'Transgender': DEMO_COLORS.gender.diverse2, 'Other': DEMO_COLORS.gender.diverse3, 'Unknown or Not Reported': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Woman', 'Man', 'Non-binary', 'Transgender', 'Other', 'Unknown or Not Reported', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'Woman': DEMO_COLORS.gender.female, 'Man': DEMO_COLORS.gender.male, 'Non-binary': DEMO_COLORS.gender.diverse, 'Transgender': DEMO_COLORS.gender.diverse2, 'Other': DEMO_COLORS.gender.diverse3, 'Explicit unknown': CHART_INK.absent }, textures: { 'Not reported': 'hatch' }, order: ['Woman', 'Man', 'Non-binary', 'Transgender', 'Other', 'Explicit unknown', 'Not reported'], endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 /**
@@ -9101,7 +9101,7 @@ const SG_STATE_LABELS = {
     reported: 'Reported',
     explicit_unknown_only: 'Explicit Unknown',
     uninformative: 'Uninformative',
-    not_reported: 'Not Reported (Missing)',
+    not_reported: 'Not reported',
     parse_error: 'Parse error'
 };
 // Reported takes the Sex tab's pink; the three states that are not a report
@@ -9122,7 +9122,7 @@ const SG_REASON_LABELS = {
     other: 'other'
 };
 // The five buckets. Female and Male keep the sex hues; the two gender buckets
-// and Explicit Unknown are their own colours. No tile is named after a single
+// and Explicit Unknown are their own colours. No row is named after a single
 // source label (Transgender, Non-binary): those appear on drill-down only.
 const SG_BUCKETS = [
     { key: 'female',          label: 'Female',              color: CHART_COLORS.c2 },
@@ -9131,7 +9131,7 @@ const SG_BUCKETS = [
     { key: 'ambiguous',       label: 'Cis/trans-qualified', color: CHART_COLORS.c1 },
     { key: 'explicit_unknown', label: 'Explicit Unknown',   color: CHART_COLORS.notReported }
 ];
-const SG_SEX_TILE_KEYS = ['female', 'male', 'explicit_unknown'];
+const SG_SEX_KEYS = ['female', 'male', 'explicit_unknown'];
 const SG_LABEL_TRAILS = [
     { key: 'gender_diverse_labels', bucket: 'gender_diverse', summaryKey: 'gender_diverse', heading: 'Gender diverse' },
     { key: 'ambiguous_labels',      bucket: 'ambiguous',      summaryKey: 'ambiguous',      heading: 'Cis/trans-qualified' },
@@ -9526,25 +9526,6 @@ function sgQualityRows(statusCounts) {
     }));
 }
 
-function sgTiles(agg, keys) {
-    const present = agg.totalsPresent || {};
-    return SG_BUCKETS.filter(b => keys.includes(b.key)).map(b => ({
-        key: b.key, label: b.label, color: b.color, value: Number(agg.totals[b.key] || 0),
-        present: present[b.key] !== false, note: ''
-    }));
-}
-
-function sgTileHtml(tile, extraSub) {
-    const absent = tile.present === false;
-    const note = absent
-        ? 'No trial in the current selection posted this category, so there is no count to show. That is not a reported zero.'
-        : tile.note;
-    return `<div class="stat-card sg-tile" data-bucket="${tile.key}"${absent ? ' data-absent="true"' : ''}>` +
-        `<h3><span class="sg-swatch" style="background:${tile.color}"></span>${escapeHtml(tile.label)}</h3>` +
-        `<p class="stat-value${absent ? ' sg-absent' : ''}">${absent ? '&mdash;' : Math.round(tile.value).toLocaleString()}</p>` +
-        (note || extraSub ? `<p class="stat-sub">${escapeHtml(note)}${extraSub || ''}</p>` : '') + `</div>`;
-}
-
 // Percent-female series. Desktop: per study, per results-posted year,
 // keeping the largest trial for series (b)'s hover.
 function sgYearSeries(studies) {
@@ -9701,7 +9682,9 @@ function sgApplyMode() {
 // not showing, and nothing more than is known.
 function sgBannerHtml(state) {
     if (state === 'retired') {
-        return '<strong>Earlier counts.</strong> This snapshot was made before the current sex and gender counts, so these tabs show the earlier method. The two methods are never drawn on one chart.';
+        return '<strong>Earlier counts.</strong> This snapshot was made before the current sex and gender counts, so these tabs show the earlier method. ' +
+            'The current one is described in <a href="https://www.medrxiv.org/content/10.64898/2026.11.14.26368113" target="_blank" rel="noopener">our preprint</a>. ' +
+            'The two methods are never drawn on one chart.';
     }
     return '<strong>Sex and gender counts did not load.</strong> They could not be fetched just now, so these tabs show the earlier method for the moment. This does not mean the snapshot lacks them. ' +
         '<button type="button" class="text-link" onclick="return sgRetry()">Retry</button>';
@@ -9724,10 +9707,6 @@ window.sgRetry = sgRetry;
 function sgRenderSexTab(filtered) {
     if (!sgActive()) return;
     const agg = dashboardSummary ? sgAggregateFromSummary(dashboardSummary.sexGender) : sgAggregate(filtered);
-    const tiles = document.getElementById('sg-sex-tiles');
-    if (tiles) {
-        tiles.innerHTML = sgTiles(agg, SG_SEX_TILE_KEYS).map(t => Object.assign(t, { color: SG_SEX_SHADES[t.key] || t.color })).map(t => sgTileHtml(t, '')).join('');
-    }
     sgRenderQuality(agg, filtered);
     sgRenderPercentFemale(filtered);
     sgRenderSexDonut(agg);
@@ -9820,7 +9799,7 @@ const SG_SEX_YEAR_LEAD = [
 function sgRenderQualityByYear(filtered) {
     const years = sgSexYearShares(filtered);
     const series = SG_SEX_YEAR_LEAD.concat(SG_VISIBLE_STATES.filter(st => st !== 'reported').map(st => ({
-        key: st, label: st === 'not_reported' ? 'Not reported' : SG_STATE_LABELS[st],
+        key: st, label: SG_STATE_LABELS[st],
         color: SG_STATE_COLORS[st], texture: SG_STATE_TEXTURES[st]
     })));
     sgShareChart('sgQualityYear', 'sg-quality-year-chart', years, series, { max: 100 });
@@ -9944,17 +9923,27 @@ function sgRenderPercentFemale(filtered) {
 }
 
 // Composition rows, in one tab's shades. A bucket no trial in the selection
-// published is left out, as the doughnut did, rather than drawn as a zero;
-// the tiles above say it is absent. Each share is over the buckets shown.
-// The rows name every bucket, so colour is never the only thing telling two
-// apart; Explicit Unknown is the absence grey with hatching.
+// published has no row, because a zero would say that a trial reported one;
+// sgCompositionHtml names it in words. Each share is over the buckets shown.
+// One sponsor posts fractions of a person, so a count is rounded. The rows
+// name every bucket, so colour is never the only thing telling two apart;
+// Explicit Unknown is the absence grey with hatching.
 function sgBucketRows(agg, keys, shades) {
-    return sgTiles(agg, keys).filter(t => t.present !== false).map(t => ({
-        label: t.label, value: Math.round(t.value),
-        color: shades[t.key] || t.color,
-        absent: t.key === 'explicit_unknown',
-        texture: t.key === 'explicit_unknown' ? 'hatch' : 'solid'
+    const present = agg.totalsPresent || {};
+    return SG_BUCKETS.filter(b => keys.includes(b.key) && present[b.key] !== false).map(b => ({
+        label: b.label, value: Math.round(Number(agg.totals[b.key] || 0)),
+        color: shades[b.key] || b.color,
+        absent: b.key === 'explicit_unknown',
+        texture: b.key === 'explicit_unknown' ? 'hatch' : 'solid'
     }));
+}
+
+/** The rows, and under them the buckets that no trial in the selection published. */
+function sgCompositionHtml(agg, keys, shades) {
+    const rows = sgBucketRows(agg, keys, shades);
+    const absent = SG_BUCKETS.filter(b => keys.includes(b.key) && (agg.totalsPresent || {})[b.key] === false).map(b => b.label);
+    const names = new Intl.ListFormat('en-US', { type: 'disjunction' }).format(absent);
+    return demoRowsHtml(rows) + (rows.length && names ? `<p class="note">No trial in this selection posted a count for ${escapeHtml(names)}.</p>` : '');
 }
 const SG_SEX_SHADES = { female: DEMO_COLORS.sex.female, male: DEMO_COLORS.sex.male };
 const SG_GENDER_SHADES = {
@@ -9966,7 +9955,7 @@ function sgRenderSexDonut(agg) {
     const box = document.getElementById('sg-sex-donut');
     if (!box) return;
     if (charts.sgSexDonut) { charts.sgSexDonut.destroy(); charts.sgSexDonut = null; }
-    box.innerHTML = demoRowsHtml(sgBucketRows(agg, SG_SEX_TILE_KEYS, SG_SEX_SHADES));
+    box.innerHTML = sgCompositionHtml(agg, SG_SEX_KEYS, SG_SEX_SHADES);
 }
 
 // ── Gender tab ───────────────────────────────────────────────────────────
@@ -10044,7 +10033,7 @@ function sgRenderGenderTab(filtered) {
     const box = document.getElementById('sg-gender-donut');
     if (box) {
         if (charts.sgGenderDonut) { charts.sgGenderDonut.destroy(); charts.sgGenderDonut = null; }
-        box.innerHTML = demoRowsHtml(sgBucketRows(agg, SG_BUCKETS.map(b => b.key), SG_GENDER_SHADES));
+        box.innerHTML = sgCompositionHtml(agg, SG_BUCKETS.map(b => b.key), SG_GENDER_SHADES);
     }
     const years = sgDimensionsByYear(filtered);
     sgRenderGenderTrend(years);

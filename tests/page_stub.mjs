@@ -92,13 +92,16 @@ class Element {
     get innerHTML() { return this.childNodes.map(write).join(''); }
     set innerHTML(html) { this.childNodes = parse(this.page, String(html), this); }
     get options() { return this.querySelectorAll('option'); }
+    get selectedIndex() { return this.options.findIndex((o) => o.value === this.value); }
+    get text() { return this.textContent.trim(); }
     get value() {
         if (this.typed !== undefined) return this.typed;
         if (this.localName !== 'select') return this.attrs.value ?? '';
         const all = this.options;
         return (all.find((o) => o.hasAttribute('selected')) || all[0])?.value ?? '';
     }
-    set value(v) { this.typed = String(v); }
+    // As in a browser, a value that a menu does not offer leaves nothing selected.
+    set value(v) { this.typed = this.localName !== 'select' || this.options.some((o) => o.value === String(v)) ? String(v) : ''; }
     get checked() { return this.ticked ?? 'checked' in this.attrs; }
     set checked(v) { this.ticked = !!v; }
     set tabIndex(v) { this.attrs.tabindex = String(v); }

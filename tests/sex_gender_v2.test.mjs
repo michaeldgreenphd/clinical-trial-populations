@@ -4,10 +4,10 @@
  * The v2 code is one contiguous block in app.js between the
  * "Sex/gender parser v2 (sg=v2)" and "end sg=v2" markers, so it is evaluated
  * here on its own in a vm with a stub document. The pure helpers (the four
- * quality rows, the tiles, the aggregates, the CSV join) are exercised
+ * quality rows, the composition rows, the aggregates, the CSV join) are exercised
  * directly; the invariants that matter to the three-state rule are asserted
  * on the source text: no state is collapsed, the enrollment gap is never
- * summed into a bucket, nothing reads a balancing field, and no tile is
+ * summed into a bucket, nothing reads a balancing field, and no row is
  * named after a single source label.
  */
 import { test } from 'node:test';
@@ -103,9 +103,12 @@ test('the four quality states render in fixed order, and a zero state is a zero 
     const rows = h.run('sgQualityRows({ reported: 79270, explicit_unknown_only: 66, uninformative: 720, not_reported: 0, parse_error: 3 })');
     assert.deepEqual(rows.map((r) => r.key), ['reported', 'explicit_unknown_only', 'uninformative', 'not_reported']);
     assert.deepEqual(rows.map((r) => r.count), [79270, 66, 720, 0]);
-    assert.deepEqual(rows.map((r) => r.label), ['Reported', 'Explicit Unknown', 'Uninformative', 'Not Reported (Missing)']);
+    assert.deepEqual(rows.map((r) => r.label), ['Reported', 'Explicit Unknown', 'Uninformative', 'Not reported']);
     // parse_error is the methods page's only; it never joins the visible four
     assert.ok(!rows.some((r) => r.key === 'parse_error'));
+    // the filter offers the states by the names the rows use
+    const select = html.match(/<select id="sg-status">[\s\S]*?<\/select>/)[0];
+    for (const r of rows) assert.ok(select.includes(`<option value="${r.key}">${r.label}</option>`), `the filter has another name for "${r.label}"`);
     // an empty selection still lists all four states
     const empty = h.run('sgQualityRows({})');
     assert.deepEqual(empty.map((r) => r.count), [0, 0, 0, 0]);
@@ -194,14 +197,12 @@ test('the summary block yields the same shape for mobile', () => {
     assert.deepEqual(agg.excluded, { trials: 112, female: 804166, male: 666273 });
 });
 
-test('no tile is named Transgender or Non-binary; the five buckets are the display', () => {
+test('no row is named Transgender or Non-binary; the five buckets are the display', () => {
     const h = harness();
     const labels = h.run('SG_BUCKETS.map(b => b.label)');
     assert.deepEqual(labels, ['Female', 'Male', 'Gender diverse', 'Cis/trans-qualified', 'Explicit Unknown']);
-    for (const l of labels) assert.ok(!/transgender|non-?binary/i.test(l), `${l} is a tile named after a source label`);
-    const tiles = h.run(`sgTiles(sgEmptyAggregate(), SG_BUCKETS.map(b => b.key)).map(t => t.label)`);
-    assert.deepEqual(tiles, labels);
-    // the markup has no such tile either (the words may appear in the note that says they are labels, not tiles)
+    for (const l of labels) assert.ok(!/transgender|non-?binary/i.test(l), `${l} is a row named after a source label`);
+    // the markup has no such heading either (the words may appear among the labels behind a bucket)
     const genderV2 = html.match(/<div id="sg-gender-v2"[\s\S]*?<div class="sg-legacy">/)[0];
     assert.ok(!/<h3>[^<]*(Transgender|Non-binary)[^<]*<\/h3>/i.test(genderV2), 'a v2 heading names Transgender or Non-binary');
 });
@@ -304,8 +305,8 @@ test('the markup carries the v2 filters, the methods section and the anchors the
     assert.ok(html.includes('id="methods-sex-gender"'), 'the FAQ has no entry on how sex and gender are counted');
     // the status filter is the overall state, which counts gender-only trials as Reported
     assert.ok(html.includes('<label for="sg-status">Sex and gender reporting status:</label>'), 'the status filter is labelled as sex-only');
-    // both tabs link to the FAQ entry, and it carries no engine methods text
-    assert.equal((html.match(/How sex and gender are counted: <a href="#faq" onclick="return sgOpenMethods\(\)">see the FAQ<\/a>\./g) || []).length, 2);
+    // the foot line of both tabs links to the FAQ entry, and it carries no engine methods text
+    assert.equal((html.match(/ and <a href="#faq" onclick="return sgOpenMethods\(\)">how sex and gender are counted<\/a>\.<\/p>/g) || []).length, 2);
     assert.ok(!html.includes('id="sg-methods-full"') && !html.includes('id="sg-methods"'), 'the FAQ shows the full methods panel again');
     assert.ok(!/methods\.json/.test(block.replace(/\/\/.*$/gm, '')), 'the site still fetches the methods text');
     assert.ok(html.includes('id="sg-retired-banner"'));
@@ -331,11 +332,9 @@ test('share links carry the v2 filters, the methods deep link survives the hash 
     // one registrant posts fractional counts, so the published sums carry a
     // fraction; a participant total is shown as a whole number
     const h = harness({ search: '?sg=v2' });
-    const tile = h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 51775992.7, note: 'n' }, '')");
-    assert.match(tile, /51,775,993/);
-    assert.ok(!tile.includes('992.7'), 'a tile shows a fractional participant count');
-    assert.ok(!/stat-sub/.test(h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 1, note: '' }, '')")),
-        'a tile without a note still carries an empty note line');
+    const shown = h.run("sgCompositionHtml({ totals: { female: 51775992.7 }, totalsPresent: {} }, ['female'], SG_SEX_SHADES)");
+    assert.match(shown, /51,775,993/);
+    assert.ok(!shown.includes('992.7'), 'a row shows a fractional participant count');
 });
 
 test('the flag survives the routing stubs, which move the query into the hash', () => {
@@ -404,25 +403,30 @@ test('a year series withholds the within-trial mean rather than averaging a subs
     assert.match(render, /unavailable: not published for every trial here/);
 });
 
-test('a bucket no trial in the selection published renders as absent, never as a zero', () => {
+test('a bucket no trial in the selection published is named as absent, never drawn as a zero', () => {
     const h = harness();
     h.run('sgTable = null;');
     const study = (id, over) => ({ nct_id: id, results_date: '2020-01-01', sex_gender: row(over) });
-    // nothing here posts an Unknown category: the tile has no count to show
+    // nothing here posts an Unknown category: there is no count to show
     const agg = h.run(`sgAggregate(${JSON.stringify([study('A', { n_female: 10, n_male: 5 })])})`);
     assert.equal(agg.totals.explicit_unknown, 0);
     assert.equal(agg.totalsPresent.explicit_unknown, false);
     assert.equal(agg.totalsPresent.female, true);
-    const tile = h.run(`sgTiles(${JSON.stringify(agg)}, SG_SEX_TILE_KEYS)`).find((t) => t.key === 'explicit_unknown');
-    const absentHtml = h.run(`sgTileHtml(${JSON.stringify(tile)}, '')`);
-    assert.match(absentHtml, /&mdash;/);
-    assert.match(absentHtml, /not a reported zero/);
-    assert.ok(!/>0</.test(absentHtml), 'an absent category rendered as 0, which overstates coverage');
+    const shown = (a, keys = 'SG_SEX_KEYS') => h.run(`sgCompositionHtml(${JSON.stringify(a)}, ${keys}, SG_SEX_SHADES)`);
+    const names = (markup) => [...markup.matchAll(/class="demo-label">([^<]+)</g)].map((m) => m[1]);
+    assert.deepEqual(names(shown(agg)), ['Female', 'Male'], 'an absent category has a row, which overstates coverage');
+    assert.match(shown(agg), /<p class="note">No trial in this selection posted a count for Explicit Unknown\.<\/p>$/);
+    // the Gender tab has three more buckets that a selection can lack
+    assert.match(shown(agg, 'SG_BUCKETS.map(b => b.key)'), /posted a count for Gender diverse, Cis\/trans-qualified, or Explicit Unknown\.<\/p>$/);
     // an explicitly reported zero is still a zero
     const zero = h.run(`sgAggregate(${JSON.stringify([study('B', { n_unknown: 0 })])})`);
     assert.equal(zero.totalsPresent.explicit_unknown, true);
-    const zeroTile = h.run(`sgTiles(${JSON.stringify(zero)}, SG_SEX_TILE_KEYS)`).find((t) => t.key === 'explicit_unknown');
-    assert.match(h.run(`sgTileHtml(${JSON.stringify(zeroTile)}, '')`), />0</);
+    assert.match(shown(zero), /class="demo-label">Explicit Unknown<[\s\S]*?class="demo-n">0</);
+    assert.ok(!shown(zero).includes('posted a count for'), 'a reported zero was called absent');
+    // with nothing at all to show, the empty line says so once
+    const none = shown(h.run('sgEmptyAggregate()'));
+    assert.match(none, /No participants reported in this selection\./);
+    assert.ok(!none.includes('posted a count for'));
     // the engine's published totals are aggregates: a key it omits is absent too
     const fromSummary = h.run("sgAggregateFromSummary({ totals: { female: 10, male: 5 }, outcomes: {}, statusCounts: {} })");
     assert.equal(fromSummary.totalsPresent.female, true);
@@ -494,12 +498,9 @@ test('the legacy Sex and Gender charts are skipped, not hidden, while parser v2 
 
 test('the Sex tab leads with the composition, then the reporting quality that qualifies it', () => {
     const sex = html.slice(html.indexOf('<div id="sg-sex-v2"'), html.indexOf('<div class="sg-legacy">'));
-    const pf = sex.indexOf('id="sg-pf-chart"');
-    const donut = sex.indexOf('id="sg-sex-donut"');
-    const quality = sex.indexOf('id="sg-quality-chart"');
-    const tiles = sex.indexOf('id="sg-sex-tiles"');
-    assert.ok(tiles < pf, 'the tiles lead');
-    assert.ok(pf < quality && donut < quality, 'percent female and the sex breakdown belong above the reporting status');
+    const [pf, donut, quality] = ['sg-pf-chart', 'sg-sex-donut', 'sg-quality-chart'].map((id) => sex.indexOf(`id="${id}"`));
+    assert.ok(donut > 0 && donut < pf, 'the composition leads');
+    assert.ok(pf < quality, 'percent female and the sex breakdown belong above the reporting status');
 });
 
 test('the newest published date reads the latest pull\'s v2 files, and shares their cache entry', async () => {
@@ -765,14 +766,14 @@ test('the bucket compositions are named rows, with Explicit Unknown set apart as
     assert.equal(unknown.texture, 'hatch');
     assert.ok(rows.filter((r) => !r.absent).every((r) => r.texture === 'solid'));
     // an absent bucket is left out of the rows, as it was out of the doughnut
-    const missing = h.run(`sgBucketRows(${JSON.stringify({ ...agg, totalsPresent: { explicit_unknown: false } })}, SG_SEX_TILE_KEYS, SG_SEX_SHADES)`);
+    const missing = h.run(`sgBucketRows(${JSON.stringify({ ...agg, totalsPresent: { explicit_unknown: false } })}, SG_SEX_KEYS, SG_SEX_SHADES)`);
     assert.deepEqual(missing.map((r) => r.label), ['Female', 'Male']);
     // each tab draws Female and Male in its own shade
     assert.notEqual(h.run('SG_SEX_SHADES.female'), h.run('SG_GENDER_SHADES.female'));
     assert.notEqual(h.run('SG_SEX_SHADES.male'), h.run('SG_GENDER_SHADES.male'));
     for (const fn of ['sgRenderSexDonut', 'sgRenderGenderTab']) {
         const src = block.slice(block.indexOf(`function ${fn}`), block.indexOf(`function ${fn}`) + 1400);
-        assert.ok(src.includes('demoRowsHtml(sgBucketRows('), `${fn} no longer draws named rows`);
+        assert.ok(src.includes('sgCompositionHtml('), `${fn} no longer draws named rows`);
     }
     // the textures still degrade to the colour without a canvas
     assert.equal(h.run("sgTexture(null, '#C2477E', 'horizontal')"), '#C2477E');
@@ -956,6 +957,7 @@ test('the retired-rule banner is reserved for a confirmed absence; a failed fetc
     const retired = h.run("sgBannerHtml('retired')");
     const unavailable = h.run("sgBannerHtml('unavailable')");
     assert.match(retired, /made before the current sex and gender counts/);
+    assert.match(retired, /current one is described in <a href="https:\/\/www\.medrxiv\.org\/content\/10\.64898\/2026\.11\.14\.26368113"/);
     assert.ok(!/made before/.test(unavailable), 'a failed fetch was described as an older snapshot');
     assert.match(unavailable, /could not be fetched just now/);
     assert.match(unavailable, /does not mean the snapshot lacks them/);
