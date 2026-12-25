@@ -1878,6 +1878,8 @@ test('a phone opened on /#industry says All study types, as the Industry tab doe
         const p = page({ mobile: true, hash: '#industry', runStamp: summary.extracted_at, run: stampsOf(summary) });
         p.context.__summary = summary;
         p.run("document.getElementById('filter-summary-toggle').hidden = true;");
+        // By condition, one of the tab's two views under the line: the sponsor comparison hides it (tests/archive_filters.test.mjs).
+        p.run("var industryPane = 'demographics', industryView = 'heatmap';\n" + fnSource('function industryUsesFilters()'));
         p.run(constLine('NO_FILTER_TABS') + '\n' + fnSource('function showFilterChrome(tabId)') + '\n' + fnSource('async function openIndustryView()'));
         p.run(`var promptForBetaAccess = async () => true; var loadIndustryView = async () => {};
             var __industry = document.createElement('section');
