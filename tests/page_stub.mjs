@@ -86,6 +86,7 @@ class Element {
         };
     }
     get id() { return this.attrs.id || ''; }
+    get tagName() { return this.localName.toUpperCase(); }
     get children() { return this.childNodes.filter((n) => typeof n !== 'string'); }
     get textContent() { return this.childNodes.map((n) => (typeof n === 'string' ? n : n.textContent)).join(''); }
     set textContent(text) { this.childNodes = text === '' ? [] : [String(text)]; }

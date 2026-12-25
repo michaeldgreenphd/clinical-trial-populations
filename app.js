@@ -5168,33 +5168,17 @@ function updateActiveFilters() {
         filters.push({ label: `Years: ${ys.value}-${ye.value}`, reset: resetYearWindow });
     }
 
-    const studyType = document.getElementById('study-type').value;
-    if (studyType !== 'INTERVENTIONAL') {
-        const typeLabel = studyType === 'all' ? 'All' : studyType;
-        filters.push({ label: `Type: ${typeLabel}`, reset: () => {
-            document.getElementById('study-type').value = 'INTERVENTIONAL';
-        }});
-    }
-
-    const phase = document.getElementById('phase').value;
-    if (phase !== 'all') {
-        filters.push({ label: `Phase: ${phase}`, reset: () => {
-            document.getElementById('phase').value = 'all';
-        }});
-    }
-
-    const sponsor = document.getElementById('sponsor-class').value;
-    if (sponsor !== 'all') {
-        filters.push({ label: `Sponsor: ${sponsor}`, reset: () => {
-            document.getElementById('sponsor-class').value = 'all';
-        }});
-    }
-
-    const popAge = document.getElementById('population-age')?.value;
-    if (popAge && popAge !== 'all') {
-        filters.push({ label: `Age: ${popAge}`, reset: () => {
-            document.getElementById('population-age').value = 'all';
-        }});
+    // The menus with a fixed list: the chip says what the option chosen says.
+    // Nothing is chosen where a link names an option that a menu does not
+    // have; getFilteredData reads that as "all".
+    for (const [id, noun, open] of [['study-type', 'Type', 'INTERVENTIONAL'], ['sponsor-class', 'Sponsor', 'all'],
+        ['primary-purpose', 'Purpose', 'all'], ['phase', 'Phase', 'all'], ['intervention-model', 'Design', 'all'],
+        ['masking', 'Masking', 'all'], ['enrollment-type', 'Enrollment type', 'all'],
+        ['healthy-volunteers', 'Healthy volunteers', 'all'], ['population-age', 'Age', 'all']]) {
+        const menu = document.getElementById(id);
+        if ((menu.value || 'all') === open) continue;
+        const option = menu.options[menu.selectedIndex];
+        filters.push({ label: `${noun}: ${option ? option.text : 'All'}`, reset: () => { menu.value = open; } });
     }
 
     const conditionPrimary = document.getElementById('condition-primary')?.value;
@@ -5274,8 +5258,8 @@ function updateActiveFilters() {
 
     container.innerHTML = filters.map(f => `
         <span class="filter-tag">
-            ${f.label}
-            <button onclick="removeFilter(this, event)">&times;</button>
+            ${escapeHtml(f.label)}
+            <button aria-label="Remove ${escapeHtml(f.label)}" onclick="removeFilter(this, event)">&times;</button>
         </span>
     `).join('');
 
@@ -5295,6 +5279,10 @@ function removeFilter(button, event) {
         if (industryActive()) renderIndustry();   // no 'change' fired (resetFilters)
         updateActiveFilters();
         updateShareUrl();   // the chip is gone; the address must not still carry it
+        // The button pressed is gone too: the keyboard goes on from the chip
+        // now in its place, or from Reset All Filters.
+        const left = document.querySelectorAll('#active-filters .filter-tag button');
+        (left[Math.min(tag.dataset.resetIndex, left.length - 1)] || document.getElementById('reset-filters'))?.focus();
     }
 }
 
@@ -5624,29 +5612,52 @@ function renderFilterSummary(total, unfiltered, scope) {
         const v = n.tagName === 'SELECT' ? (n.options[n.selectedIndex] || {}).text : n.value;
         return v == null ? null : String(v).trim();
     };
-    const isAll = (v) => !v || /^all\b/i.test(v);
     const bold = (v) => `<b>${escapeHtml(v)}</b>`;
 
     const parts = [];
-    if (typeof total === 'number') parts.push(`${bold(total.toLocaleString())} trials`);
+    if (typeof total === 'number') parts.push(`${bold(total.toLocaleString())} ${total === 1 ? 'trial' : 'trials'}`);
 
-    const type = val('study-type');
-    if (!isAll(type) && type) parts.push(bold(type.toLowerCase()));
+    // Nothing is chosen where a link names a type that the menu does not
+    // have; getFilteredData reads that as "all".
+    const type = document.getElementById('study-type');
+    if (type) parts.push((type.value || 'all') === 'all' ? 'all study types' : bold(val('study-type').toLowerCase()));
 
     const y0 = val('year-start'), y1 = val('year-end');
     if (y0 && y1) parts.push(`results posted ${bold(y0 + '\u2013' + y1)}`);
 
-    // Only narrowed dimensions earn a phrase; "all sponsors, all purposes,
-    // all conditions, all statuses" is four phrases that say nothing.
-    const narrowed = [
-        ['sponsor', 'sponsor'], ['purpose', 'purpose'],
+    // Every other filter that is set, in the panel's order and in the words
+    // of the option chosen. The panel is closed by default, so a filter this
+    // line left out would narrow the numbers without a sign of it:
+    // tests/filter_line.test.mjs goes through every control of the panel.
+    // A control that is off (condition-secondary without a condition, the
+    // sex and gender filters: sgApplyMode) narrows nothing.
+    const chosen = (id) => {
+        const n = document.getElementById(id);
+        return !!n && !n.disabled && !!n.value && n.value !== 'all';
+    };
+    const named = (list) => {
+        for (const [id, noun] of list) if (chosen(id)) parts.push(`${noun}: ${bold(val(id))}`);
+    };
+    named([['sponsor-class', 'sponsor'], ['primary-purpose', 'purpose'],
         ['condition-primary', 'condition'], ['condition-secondary', 'subcategory'],
-        ['fda-status', 'FDA-regulated product']
-    ].filter(([id]) => !isAll(val(id)))
-     .map(([id, noun]) => `${noun} ${bold(val(id))}`);
-
-    if (narrowed.length) parts.push(...narrowed);
-    else parts.push('all sponsors, purposes and conditions');
+        ['fda-status', 'FDA-regulated product'], ['phase', 'phase'], ['intervention-model', 'design'],
+        ['masking', 'masking'], ['enrollment-type', 'enrollment type'],
+        ['healthy-volunteers', 'healthy volunteers'], ['population-age', 'age']]);
+    // Participants, as getFilteredData reads the two bounds.
+    const bound = (id) => (chosen(id) ? parseInt(val(id), 10).toLocaleString() : null);
+    const least = bound('min-participants'), most = bound('max-participants');
+    if (least !== null || most !== null) {
+        parts.push(`participants: ${bold(most === null ? `${least} or more` : least === null ? `${most} or fewer` : `${least} to ${most}`)}`);
+    }
+    // The Country menu's first group says where a trial enrolled, not one country (ENROLLMENT_SCOPES).
+    const country = document.getElementById('country');
+    named([['condition', 'condition (verbatim)'],
+        ['country', country && /^scope:/.test(country.value) ? 'enrolled' : 'country']]);
+    const ai = document.getElementById('ai-study-filter');
+    if (ai && ai.checked) parts.push(bold('AI studies only'));
+    named([['sg-status', 'sex and gender reporting status'], ['sg-reported-sex', 'reported sex'],
+        ['sg-reported-gender', 'reported gender'], ['sg-reported-both', 'reported both'],
+        ['sg-glb', 'gender-titled, Female/Male only'], ['sg-participant-count', 'participant-count table']]);
 
     el.innerHTML = parts.join(' \u00b7 ');
 }
@@ -5674,8 +5685,8 @@ function renderUnfilteredFilterSummary(el, total, scope) {
     // posted after the archive's last year, where syncYearWindow clamps
     // that thumb, so the line names the newest results year the sponsor
     // data reaches, or, before it loads, the open end in words. It opens
-    // with a noun phrase, as every line here does, since it follows the
-    // fixed "Showing" label (index.html).
+    // with a noun phrase, as every line here does, since a screen reader
+    // reads it after the "Showing" label (index.html).
     if (btn && !btn.hidden && industryActive()) {
         // The sponsor data did not load (loadIndustryView): the view
         // shows an error, no sponsor data and nothing to filter, and the
@@ -5696,8 +5707,8 @@ function renderUnfilteredFilterSummary(el, total, scope) {
         const pri = document.getElementById('condition-primary')?.value || 'all';
         const sec = document.getElementById('condition-secondary')?.value || 'all';
         const conditions = [];
-        if (pri !== 'all') conditions.push(`condition <b>${escapeHtml(pri)}</b>`);
-        if (sec !== 'all') conditions.push(`subcategory <b>${escapeHtml(sec)}</b>`);
+        if (pri !== 'all') conditions.push(`condition: <b>${escapeHtml(pri)}</b>`);
+        if (sec !== 'all') conditions.push(`subcategory: <b>${escapeHtml(sec)}</b>`);
         el.innerHTML = [
             'the latest sponsor data',
             `results posted ${years}`,

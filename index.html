@@ -23,7 +23,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261225-header">
+    <link rel="stylesheet" href="styles.css?v=20261225-filters">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -159,7 +159,7 @@
              no accent rail. The panel below it stays closed until asked for,
              so a tab opens on its data rather than on its controls. -->
         <div id="filter-summary" class="filter-summary">
-            <span class="filter-summary-label">Showing</span>
+            <span class="sr-only">Showing</span>
             <span class="filter-summary-text" id="filter-summary-text">the full dataset</span>
             <button type="button" class="filter-summary-toggle" id="filter-summary-toggle"
                     aria-expanded="false" aria-controls="filters" autocomplete="off">Filters</button>
@@ -1442,6 +1442,6 @@
     <script defer src="device_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="paper_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="approval_queue.js?v=20261225-all-tabs"></script>
-    <script defer src="app.js?v=20261225-header"></script>
+    <script defer src="app.js?v=20261225-filters"></script>
 </body>
 </html>
