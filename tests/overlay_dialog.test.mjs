@@ -54,7 +54,7 @@ const SOURCES = [
     fnSource('function closeOverlay(id)'),
     fnSource('function onScreen(el)'),
     fnSource('function activeTabControl()'),
-    fnSource('function overlayKeydown(event, close)'),
+    fnSource('function overlayKeydown(event, close'),
     fnSource('function isTabStop(el)'),
     fnSource('function nextTabStop(dialog, active, back)'),
     fnSource('function controlSignature(el)'),
