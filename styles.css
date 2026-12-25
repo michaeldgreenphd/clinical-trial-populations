@@ -1926,7 +1926,7 @@ footer time {
     .device-pilot tbody { border-top: 1px solid var(--ink); }
     .device-pilot tbody tr { padding: 0.875rem 0; border-bottom: 1px solid var(--rule-row); }
     .device-pilot tbody :is(th, td) { width: auto; padding: 0; border: 0; }
-    .device-pilot tbody td { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); margin-top: 0.375rem; }
+    .device-pilot tbody td { display: grid; grid-template-columns: minmax(0, 12rem) minmax(6.25rem, 1fr); column-gap: 0.5rem; margin-top: 0.375rem; }
     .device-pilot tbody td:last-child { display: block; }
     .device-pilot a { display: inline-block; padding: 0.125rem 0; }
     .device-pilot tbody td::before { content: attr(data-label); font-size: var(--fs-small); line-height: 1.6; color: var(--ink-2); }

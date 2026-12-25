@@ -1477,12 +1477,15 @@ function demoRowsHtml(rows, opts = {}) {
     const scale = demoScale(Math.max(0, ...ordered.map(r => pct(r.value))));
     const ticks = [];
     for (let t = 0; t <= scale.max; t += scale.step) ticks.push(t);
+    // Inner ticks drop out as the bar narrows (styles.css, measured on the
+    // tick row itself): the odd ones first, then all of them, so two labels
+    // never run together and the scale always keeps its ends. The odd ones go
+    // first only where the rest stay evenly spaced: 0, 25, 50, 75, 100% leaves
+    // 0, 50, 100%, but 0, 20, 40, 60% would leave 0, 40, 60%.
+    const evenSteps = (ticks.length - 1) % 2 === 0;
     const tickHtml = ticks.map((t, i) => {
         const at = (100 * t) / scale.max;
-        // Inner ticks drop out as the bar narrows (styles.css, measured on
-        // the tick row itself): the odd ones first, then all of them, so two
-        // labels never run together and the scale always keeps its ends.
-        const cls = i === 0 ? 'demo-tick-start' : (i === ticks.length - 1 ? 'demo-tick-end' : (i % 2 ? 'demo-tick-inner demo-tick-odd' : 'demo-tick-inner'));
+        const cls = i === 0 ? 'demo-tick-start' : (i === ticks.length - 1 ? 'demo-tick-end' : (evenSteps && i % 2 ? 'demo-tick-inner demo-tick-odd' : 'demo-tick-inner'));
         return `<span class="${cls}" style="left:${at.toFixed(2)}%">${t}${i === ticks.length - 1 ? '%' : ''}</span>`;
     }).join('');
     const step = `${((100 * scale.step) / scale.max).toFixed(3)}%`;

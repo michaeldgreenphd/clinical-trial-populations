@@ -337,8 +337,16 @@ test('the scale above the bars keeps its ends and drops inner ticks by the bar w
     assert.equal(ticks[0][0], 'demo-tick-start');
     assert.equal(ticks[3][0], 'demo-tick-end');
     assert.ok(ticks.slice(1, 3).every(([cls]) => cls.split(' ').includes('demo-tick-inner')), 'an inner tick cannot drop out');
+    // The odd ticks go first (the 230px rule), and only where that leaves even
+    // steps: without its 20 this scale read "0 40 60%" at a desktop's width.
+    const early = (top) => [...run(`demoRowsHtml([{ label: 'A', value: ${top} }, { label: 'B', value: ${100 - top} }], { total: 100 })`)
+        .matchAll(/<span class="([^"]*)" style="left:[\d.]+%">([^<]+)<\/span>/g)].filter((m) => m[1].split(' ').includes('demo-tick-odd')).map((m) => m[2]);
+    assert.deepEqual(early(58), [], 'a scale of three steps loses one label before the other');
+    assert.deepEqual(early(90), ['25', '75']);
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
     assert.match(css, /\.demo-ticks \{[^}]*container: demo-ticks \/ inline-size;/, 'the tick row is no longer its own size container');
+    assert.match(css, /@container demo-ticks \(max-width: 230px\) \{\s*\.demo-ticks > span\.demo-tick-odd \{ display: none; \}/,
+        'a middling bar keeps every second tick');
     assert.match(css, /@container demo-ticks \(max-width: 150px\) \{\s*\.demo-ticks > span\.demo-tick-inner \{ display: none; \}/,
         'a narrow bar keeps its inner ticks');
 });

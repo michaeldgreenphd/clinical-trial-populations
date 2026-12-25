@@ -122,6 +122,13 @@ test('names are escaped, and only an address at FDA becomes a link', () => {
   assert.doesNotMatch(html, /<b>|href=/);
 });
 
+// "Decision summary, not read" stood 4px from the pages beside it, and read as one line with them.
+test('on a phone a label keeps clear of its value, and breaks where it does not fit', () => {
+  const [, rule] = read('styles.css').match(/\.device-pilot tbody td \{ display: grid;([^}]*)\}/);
+  assert.match(rule, /grid-template-columns: minmax\(0, 12rem\) minmax\(6\.25rem, 1fr\);/);
+  assert.match(rule, /column-gap: 0\.5rem;/);
+});
+
 test('the tab loads once; after a failure the next visit tries again', async () => {
   const el = { dataset: {}, innerHTML: '' };
   let up = false; const asked = [];
