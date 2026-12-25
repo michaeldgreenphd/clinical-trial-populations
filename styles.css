@@ -108,6 +108,79 @@
     .text-switch button, .outline-btn { min-height: 44px; }
 }
 
+/* What the redesigned tabs share: a title line, the main finding and a line under it, sections
+   under a thin rule, plain tables, labeled notes, and the controls that sit in running text. */
+.tab-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 1.5rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--rule);
+}
+.tab-title h2, .tab-section h3 { font-size: var(--fs-xl); line-height: 1.3; letter-spacing: 0; }
+.tab-title p, .tab-lead { color: var(--ink-2); }
+.tab-headline {
+    max-width: 36em;
+    margin: 1.375rem 0 0.625rem;
+    font-size: var(--fs-headline);
+    line-height: 1.22;
+    letter-spacing: -0.005em;
+}
+.tab-note { margin-top: 0.75rem; font-size: var(--fs-small); line-height: 1.45; color: var(--ink-2); }
+.tab-section { margin-top: 2.75rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+.tab-section h3 { margin-bottom: 0.75rem; }
+
+/* Two sections side by side. */
+.tab-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem; }
+
+/* A rule under the head, a fainter one between rows, nothing else. */
+.plain-table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
+.plain-table :is(th, td) { padding: 0.375rem 0; font-weight: 400; line-height: 1.4; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule-row); }
+.plain-table thead :is(th, td) { padding: 0 0 0.5rem; font-size: var(--fs-small); font-weight: 500; color: var(--ink-2); vertical-align: bottom; border-bottom-color: var(--ink); }
+.plain-table small { display: block; color: var(--ink-2); }
+.plain-table .num { text-align: right; }
+
+/* A bar that counts trials or entries, drawn from the same zero in every row. */
+.tab-bar i { display: block; width: calc(var(--w) * 100%); min-width: 2px; height: 0.875rem; background: var(--mark-count); }
+
+.labeled-notes > div { padding: 0.5625rem 0 0.6875rem; line-height: 1.45; border-top: 1px solid var(--rule-row); }
+.labeled-notes > div:first-child { padding-top: 0; border-top: 0; }
+.labeled-notes dt { font-weight: 600; }
+.labeled-notes dd { color: var(--ink-2); }
+
+/* What a table's page holds, with the buttons for the pages around it. */
+.tab-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-top: 0.875rem; color: var(--ink-2); }
+.tab-pager > div { display: flex; gap: 0.75rem; }
+
+/* A row that opens a longer text under it. */
+.fold { border-bottom: 1px solid var(--rule-row); }
+.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: 0.5rem 0; font-weight: 600; line-height: 1.4; list-style: none; cursor: pointer; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: "+"; flex: none; width: 1rem; font-weight: 400; text-align: center; color: var(--ink-2); }
+.fold[open] > summary::after { content: "\2212"; }
+.fold > div { padding-bottom: 1.5rem; }
+
+.text-link { min-height: 1.5rem; padding: 0; font: inherit; color: var(--primary-color); text-align: left; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; cursor: pointer; }
+.text-field { height: 2.5rem; padding: 0 0.75rem; font: inherit; color: var(--ink); background: var(--background); border: 1px solid var(--ink-muted); border-radius: var(--radius-sm); }
+textarea.text-field { height: auto; padding: 0.5rem 0.75rem; }
+.text-link:focus-visible,
+.fold > summary:focus-visible,
+.text-field:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+@media (max-width: 56.25em) {
+    .tab-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 45em) {
+    .tab-title { display: block; }
+    .tab-title p { font-size: var(--fs-small); }
+    .tab-headline { margin-top: 1rem; font-size: var(--fs-xl); line-height: 1.28; }
+    .tab-section { margin-top: 2rem; padding-top: 1.25rem; }
+    .tab-section h3 { font-size: var(--fs-lead); }
+    .text-field { height: 2.75rem; }
+    .tab-pager .outline-btn, .tab-pager > div { width: 100%; }
+}
+
 /* ===== Loading screen =====
    One quiet column: the name, a sentence on what is arriving, a field of
    dots that fills in as the data does (a sample being drawn), a hairline
@@ -3409,74 +3482,6 @@ footer p {
     outline-offset: 2px;
 }
 
-/* Side-by-side FDA ↔ Manuscript cells on the FDA extraction table */
-.side-by-side-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-width: 200px;
-}
-
-.sbs-row {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 4px 6px;
-    border-radius: 4px;
-    border-left: 3px solid transparent;
-    font-size: var(--fs-small);
-    line-height: 1.3;
-}
-
-.sbs-row.sbs-fda {
-    background: #f3f7fa;
-    border-left-color: #4A7BA6;
-}
-
-.sbs-row.sbs-manuscript {
-    background: #f1f7f3;
-    border-left-color: #52b788;
-}
-
-.sbs-label {
-    font-size: var(--fs-label);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    font-family: var(--font-sans);
-    color: var(--text-secondary);
-}
-
-.sbs-row.sbs-fda .sbs-label { color: #3f6a91; }
-.sbs-row.sbs-manuscript .sbs-label { color: #1b4332; }
-
-.sbs-nomatch {
-    color: #9aa5a0;
-    font-style: italic;
-    font-size: var(--fs-small);
-}
-
-/* Agreement Badges */
-.agreement-badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
-}
-
-.agreement-yes {
-    background: transparent;
-    border: 1px solid #9dbfae;
-    color: #1b4332;
-}
-
-.agreement-no {
-    background: transparent;
-    border: 1px solid #d9aebf;
-    color: #a34e70;
-}
-
 .not-reported-badge {
     display: inline-block;
     background: transparent;
@@ -3567,14 +3572,6 @@ footer p {
     border-radius: 4px;
     font-size: var(--fs-small);
     font-weight: 500;
-}
-
-/* Inline label highlight for the `unknown` subcategory inside a breakdown
-   — lets reviewers spot explicit-unknown counts at a glance without the
-   full badge treatment. */
-.kv-label-unknown {
-    color: #5b21b6;
-    font-weight: 600;
 }
 
 /* Evidence-grounded extraction: each leaf value is backed by an exact quote
@@ -3680,64 +3677,30 @@ footer p {
     word-break: break-all;
 }
 
-/* Reporting Frequency Summary */
-.reporting-freq-grid {
-    display: flex;
-    justify-content: center;
-    gap: 2.5rem;
-    margin: 1.5rem 0;
-    flex-wrap: wrap;
-}
-
-.reporting-freq-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-}
-
-.reporting-freq-ring {
-    width: 100px;
-    height: 100px;
-    border-radius: 50%;
-    background: conic-gradient(
-        var(--ring-color) calc(var(--pct) * 1%),
-        #e8eded calc(var(--pct) * 1%)
-    );
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    margin-bottom: 0.5rem;
-}
-
-.reporting-freq-ring::before {
-    content: '';
-    width: 72px;
-    height: 72px;
-    border-radius: 50%;
-    background: white;
-    position: absolute;
-}
-
-.reporting-freq-pct {
-    position: relative;
-    z-index: 1;
-    font-size: var(--fs-lead);
-    font-weight: 700;
-    color: var(--text-primary);
-}
-
-.reporting-freq-label {
-    font-size: var(--fs-body);
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 2px;
-}
-
-.reporting-freq-detail {
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
+/* AI demographic extraction (beta), device_pilot.js: one row per device of the pilot. */
+.device-pilot { margin-top: 1.75rem; }
+.device-pilot :is(th, td):not(:last-child) { padding-right: 1.5rem; }
+.device-pilot tbody :is(th, td) { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.device-pilot tbody th { width: 32%; font-weight: 500; }
+.device-pilot td:nth-child(2), .device-pilot thead span { white-space: nowrap; }
+.device-pilot small { font-size: var(--fs-small); font-weight: 400; line-height: 1.45; }
+.device-pilot div + div { margin-top: 0.5rem; }
+#fda-extraction a { color: var(--primary-color); text-underline-offset: 2px; }
+#fda-extraction a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+#fda-extraction .labeled-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3.5rem; }
+#fda-extraction .labeled-notes > div:first-child { padding-top: 0.5625rem; border-top: 1px solid var(--rule-row); }
+@media (max-width: 56.25em) { #fda-extraction .labeled-notes { grid-template-columns: minmax(0, 1fr); } }
+/* On a phone each device is a block, and every value carries the name of its column. */
+@media (max-width: 45em) {
+    .device-pilot, .device-pilot :is(tbody, tr, th, td) { display: block; }
+    .device-pilot thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .device-pilot tbody { border-top: 1px solid var(--ink); }
+    .device-pilot tbody tr { padding: 0.875rem 0; border-bottom: 1px solid var(--rule-row); }
+    .device-pilot tbody :is(th, td) { width: auto; padding: 0; border: 0; }
+    .device-pilot tbody td { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); margin-top: 0.375rem; }
+    .device-pilot tbody td:last-child { display: block; }
+    .device-pilot a { display: inline-block; padding: 0.125rem 0; }
+    .device-pilot tbody td::before { content: attr(data-label); font-size: var(--fs-small); line-height: 1.6; color: var(--ink-2); }
 }
 
 /* ===== Toast Notifications ===== */
@@ -4111,17 +4074,6 @@ footer p {
     display: inline;
     color: #374151;
     font-size: var(--fs-body);
-}
-
-.extraction-stacked-values {
-    font-size: var(--fs-small);
-    line-height: 1.35;
-    color: #374151;
-}
-
-.extraction-stacked-values .kv-label {
-    color: #6b7280;
-    margin-right: 3px;
 }
 
 

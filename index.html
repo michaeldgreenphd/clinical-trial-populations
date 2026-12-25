@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261224-geography">
+    <link rel="stylesheet" href="styles.css?v=20261225-device-pilot">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -949,84 +949,9 @@
             </div>
         </section>
 
-        <!-- (Beta) AI Demographic Extraction Tab -->
+        <!-- (Beta) AI Demographic Extraction Tab: device_pilot.js draws it on the first visit. -->
         <section id="fda-extraction" class="tab-content">
-            <div class="chart-container">
-                <h2>(Beta) AI Demographic Extraction</h2>
-                <p class="note">Who was in the validation studies behind the products on the <strong>AI Devices</strong> tab? The FDA does not publish that systematically &mdash; so this pipeline has Claude read each device's public 510(k)/De Novo/PMA summary PDF and extract the demographics of its clinical validation, surfacing information about these authorized devices that is not available anywhere else on the dashboard. Where a matched manuscript exists, its numbers are shown alongside the FDA summary's for the same device.</p>
-
-                <div class="fda-pathway-note">
-                    <p class="note">Every document is run through <strong>three Claude models independently</strong> &mdash; agreement between them is a first signal of extraction reliability, and the pilot comparison below tracks what a full-scale run would cost. Columns for socioeconomic status, disability, and household measures are already reserved in the schema; the extraction prompts for those fields are being finalized and will populate in a future update. Everything on this tab is raw model output shown before curator review &mdash; confirmed values graduate through the Approval Queue.</p>
-                </div>
-
-                <div class="extraction-cost-banner" id="fda-cost-banner">
-                    <h3>Pilot Run &mdash; Three Models Compared</h3>
-                    <p class="note" style="margin-bottom: 1rem;">Each document is processed through all three models. Compare cost, speed, and extraction quality side by side.</p>
-                    <div class="model-comparison-grid" id="fda-model-cards">
-                        <!-- Populated by JS: one card per model -->
-                    </div>
-                    <p class="note" id="fda-pilot-summary" style="margin-top: 1rem; margin-bottom: 0.5rem;">—</p>
-                    <div class="cost-grid" style="margin-top: 1rem;">
-                        <div class="cost-card">
-                            <span class="cost-label">Documents Processed</span>
-                            <span class="cost-value" id="fda-pilot-size">—</span>
-                            <span class="cost-unit">successfully extracted</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Pages Processed</span>
-                            <span class="cost-value" id="fda-pages-processed">—</span>
-                            <span class="cost-unit">total pages across docs</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Remaining Docs</span>
-                            <span class="cost-value" id="fda-remaining">—</span>
-                            <span class="cost-unit">to be processed</span>
-                        </div>
-                    </div>
-                </div>
-
-                <h3>Demographic Reporting Frequency</h3>
-                <div class="reporting-freq-grid" id="fda-reporting-freq"></div>
-
-                <h3>Extracted FDA Demographics (Pilot Sample)</h3>
-                <p class="note">Fields marked <span class="not-reported-badge">Not Reported</span> highlight the gap in FDA demographic disclosure. The <span class="agreement-badge agreement-yes">Agree</span> column indicates whether all 3 models returned the same value.</p>
-                <div class="model-selector" id="fda-model-selector">
-                    <label>View model:</label>
-                    <!-- Populated by JS -->
-                </div>
-                <p class="note">Each demographic cell is split <strong>FDA Summary</strong> (top) vs. <strong>Matched Manuscript</strong> (bottom). Manuscripts are linked by FDA Submission #.</p>
-                <div class="table-controls">
-                    <div class="rows-per-page" id="fda-ext-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
-                </div>
-                <div class="ai-devices-table-wrapper">
-                    <div class="table-scroll table-responsive">
-                        <table class="studies-table" id="fda-extraction-table">
-                            <thead>
-                                <tr>
-                                    <th>Submission #</th>
-                                    <th>Date of Final Decision</th>
-                                    <th>Device Name</th>
-                                    <th>Details</th>
-                                    <th>Panel</th>
-                                    <th>Matched Manuscript</th>
-                                    <th class="text-right">Total Participants</th>
-                                    <th>Age</th>
-                                    <th>Sex</th>
-                                    <th>Gender</th>
-                                    <th>Race (NIH/OMB)</th>
-                                    <th>Ethnicity</th>
-                                    <th>Geography</th>
-                                    <th>SES — Income / Education / Wealth</th>
-                                    <th>Disability</th>
-                                    <th>Household</th>
-                                </tr>
-                            </thead>
-                            <tbody id="fda-extraction-tbody"></tbody>
-                        </table>
-                    </div>
-                    <div id="fda-ext-pagination" class="pagination-controls"></div>
-                </div>
-            </div>
+            <div id="device-pilot"><p class="tab-lead" role="status">Loading the pilot&hellip;</p></div>
         </section>
 
         <!-- (Beta) Paper Data Extraction Tab -->
@@ -1734,6 +1659,7 @@
     <script defer src="industry_outcomes.js?v=20261213-results-structure12-person-sponsors"></script>
     <script defer src="census_benchmarks.js?v=20261114-census6"></script>
     <script defer src="device_links.js?v=20261114-device-links6"></script>
-    <script defer src="app.js?v=20261224-geography"></script>
+    <script defer src="device_pilot.js?v=20261225-device-pilot"></script>
+    <script defer src="app.js?v=20261225-device-pilot"></script>
 </body>
 </html>
