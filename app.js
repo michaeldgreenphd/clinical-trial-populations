@@ -8731,25 +8731,35 @@ function fdaView(trials) {
     };
 }
 
+// What the tab's sentences call the studies they count, and what one or many
+// of them do. Only an interventional study is a trial (renderOverviewFinding),
+// and a summary, for a phone or an archive with totals only, is of every type.
+function fdaWords() {
+    return !dashboardSummary && document.getElementById('study-type').value === 'INTERVENTIONAL'
+        ? { noun: 'trials', one: 'studies', many: 'study' }
+        : { noun: 'studies', one: 'looks at', many: 'look at' };
+}
+
 /** The headline, and the line under it. */
 function fdaText(v) {
+    const { noun, one, many } = fdaWords();
     if (!v) return ['This archive did not record whether FDA regulates what a trial studies.',
         'The latest data has it, and so do the archives since April 2026.'];
-    if (!v.total) return ['No trials match these filters.', 'Change or clear a filter to compare the groups.'];
+    if (!v.total) return [`No ${noun} match these filters.`, 'Change or clear a filter to compare the groups.'];
     const [drug, device] = v.rows.map(r => (r.n >= FDA_COMPARED_TRIALS ? `${Math.round(r.race)}%` : null));
     // A trial of both a drug and a device is in a row of its own, so neither
     // share speaks for it. An older archive counts it in both rows.
     const only = v.overlapping ? '' : '-only';
-    let headline = `Too few drug${only} or device${only} trials match these filters to compare them.`;
-    if (drug && device) headline = `${drug} of FDA-regulated drug${only} trials report race, and ${device} of device${only} trials do.`;
-    else if (drug || device) headline = `${drug || device} of FDA-regulated ${drug ? 'drug' : 'device'}${only} trials report race.`;
-    const total = `these ${v.total.toLocaleString()} trials`;
+    let headline = `Too few drug${only} or device${only} ${noun} match these filters to compare them.`;
+    if (drug && device) headline = `${drug} of FDA-regulated drug${only} ${noun} report race, and ${device} of device${only} ${noun} do.`;
+    else if (drug || device) headline = `${drug || device} of FDA-regulated ${drug ? 'drug' : 'device'}${only} ${noun} report race.`;
+    const total = `these ${v.total.toLocaleString()} ${noun}`;
     const some = v.regulated > 0 && v.regulated < v.total;
     const count = some ? v.regulated.toLocaleString() : v.regulated ? 'all' : 'none';
     const lead = v.unanswered === v.total
         ? [`None of ${total} has an answer.`]
-        : [`Sponsors say that ${count} of ${total}${some ? ` (${(100 * v.regulated / v.total).toFixed(1)}%)` : ''} study a drug or device that FDA regulates.`,
-            v.overlapping && 'A trial of both is in both rows.',
+        : [`Sponsors say that ${count} of ${total}${some ? ` (${(100 * v.regulated / v.total).toFixed(1)}%)` : ''} ${some && v.regulated === 1 ? one : many} a drug or device that FDA regulates.`,
+            v.overlapping && 'A study of both is in both rows.',
             v.unanswered && `For ${v.unanswered.toLocaleString()} there is no answer.`];
     return [headline, lead.filter(Boolean).join(' ')];
 }
@@ -8786,8 +8796,9 @@ function renderFdaOversight(filtered) {
     const devices = shown && Number.isFinite(v.unapproved) && v.devices > 0;
     el('fda-unapproved').hidden = !devices;
     if (devices) {
-        el('fda-unapproved-count').textContent = `${v.unapproved.toLocaleString()} of the ${v.devices.toLocaleString()} device trials ` +
-            `${v.unapproved === 1 ? 'studies' : 'study'} a device that FDA had not yet approved or cleared, by the sponsor’s answer.`;
+        const { noun, one, many } = fdaWords();
+        el('fda-unapproved-count').textContent = `${v.unapproved.toLocaleString()} of the ${v.devices.toLocaleString()} device ${noun} ` +
+            `${v.unapproved === 1 ? one : many} a device that FDA had not yet approved or cleared, by the sponsor’s answer.`;
     }
 }
 

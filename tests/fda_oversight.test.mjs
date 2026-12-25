@@ -24,12 +24,13 @@ const START = 'const FDA_CLASS_ORDER';
 const SOURCE = app.slice(app.indexOf(START), app.indexOf('\n}\n', app.indexOf('function renderFdaOversight(')) + 2);
 const SECTION = html.slice(html.indexOf('<section id="fda-oversight"'), html.indexOf('<!-- AI Devices Tab -->'));
 
-/** The tab drawn from records, or from a summary. */
-function draw(trials, dashboardSummary = null) {
+/** The tab drawn from records of one study type, or from a summary. */
+function draw(trials, dashboardSummary = null, studyType = 'INTERVENTIONAL') {
     const els = {};
     const context = vm.createContext({
         dashboardSummary, trials, window: { __dataExtractedAt: '2026-12-20' },
         document: { getElementById: (id) => {
+            if (id === 'study-type') return { value: studyType };
             assert.ok(SECTION.includes(`id="${id}"`), `index.html lost #${id}`);
             return (els[id] ||= { textContent: 'before', innerHTML: 'before', hidden: false });
         } }
@@ -85,6 +86,27 @@ test('the headline gives a percentage only for a group of 50 trials or more', ()
     assert.equal(texts(both)[0], 'Too few drug-only or device-only trials match these filters to compare them.');
 });
 
+// A phone, and an archive with totals only, count every study type whatever the menu says.
+test('the sentences are about trials only where every study counted is interventional', () => {
+    const device = trial(false, true, true, { is_unapproved_device: true });
+    const one = [device, trial(false, true), trial(false, false)], many = [...one, device];
+    const sentences = (...args) => { const { text } = draw(...args); return ['fda-headline', 'fda-lead', 'fda-unapproved-count'].map(text); };
+    const both = (n) => [...times(n, () => trial(true, false)), ...times(n, () => trial(false, true))];
+    for (const type of ['all', 'OBSERVATIONAL', '']) {
+        assert.deepEqual(sentences(one, null, type), ['Too few drug-only or device-only studies match these filters to compare them.',
+            'Sponsors say that 2 of these 3 studies (66.7%) look at a drug or device that FDA regulates.',
+            '1 of the 2 device studies looks at a device that FDA had not yet approved or cleared, by the sponsor’s answer.']);
+        assert.match(sentences(many, null, type)[2], /^2 of the 3 device studies look at a device/);
+        assert.equal(sentences(both(50), null, type)[0], '100% of FDA-regulated drug-only studies report race, and 100% of device-only studies do.');
+        assert.equal(sentences(times(50, () => device), null, type)[0], '100% of FDA-regulated device-only studies report race.');
+        assert.equal(draw([], null, type).text('fda-headline'), 'No studies match these filters.');
+    }
+    assert.match(sentences(one)[1], /^Sponsors say that 2 of these 3 trials \(66\.7%\) study a drug/);
+    assert.match(sentences(one)[2], /^1 of the 2 device trials studies a device/);
+    assert.match(draw([trial(true, false), trial(false, false)]).text('fda-lead'), /^Sponsors say that 1 of these 2 trials \(50\.0%\) studies a drug/);
+    for (const text of sentences([], summary('data'))) { assert.match(text, /\bstudies\b/); assert.doesNotMatch(text, /\btrials?\b/); }
+});
+
 test('filters that leave a group, or everything, empty show no 0% and no old rows', () => {
     const { rows } = draw([trial(true, false)]);
     assert.deepEqual(rows[1], ['Device only', '0', 'no trials to compare']);
@@ -105,7 +127,7 @@ test('the published summary gives the rows it holds', () => {
         assert.deepEqual(rows[i].slice(2), ['race', 'ethnicity', 'sex'].map((m) => `${reporting[m][order.indexOf(k)].toFixed(1)}%`), k);
     });
     assert.equal(Object.values(counts).reduce((a, b) => a + b), s.totalStudies, 'the rows add up to every trial');
-    assert.match(text('fda-unapproved-count'), new RegExp(`^${unapproved.toLocaleString()} of the ${(counts.device + counts.both).toLocaleString()} device trials`));
+    assert.match(text('fda-unapproved-count'), new RegExp(`^${unapproved.toLocaleString()} of the ${(counts.device + counts.both).toLocaleString()} device studies`));
 });
 
 test('an archive with four overlapping groups says so, and keeps no and no answer in one row', () => {
@@ -113,7 +135,7 @@ test('an archive with four overlapping groups says so, and keeps no and no answe
     const { rows, text, els } = draw([], s);
     assert.deepEqual(rows.map((r) => r[0]), ['Drug', 'Device', 'Device not yet approved or cleared', 'None, or no answer']);
     assert.deepEqual(rows[0], ['Drug', s.fda.counts.drug.toLocaleString(), `${s.fda.reporting.race[0]}%`, `${s.fda.reporting.ethnicity[0]}%`, `${s.fda.reporting.sex[0]}%`]);
-    assert.match(text('fda-lead'), /A trial of both is in both rows\.$/);
+    assert.match(text('fda-lead'), /A study of both is in both rows\.$/);
     assert.equal(els['fda-unapproved'].hidden, true, 'its count is not of device trials alone');
 });
 

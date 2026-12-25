@@ -295,6 +295,7 @@ test("with the FDA tab open, the switch says the answers are absent: no zeros, a
 
 test('back on Latest, the FDA rows return', async () => {
     const h = harness({ activeTab: 'fda-oversight' });
+    h.el('study-type').value = 'INTERVENTIONAL';
     await h.run('initHistorySelector()');
     await h.choose(DATE);
     await h.choose('latest');
