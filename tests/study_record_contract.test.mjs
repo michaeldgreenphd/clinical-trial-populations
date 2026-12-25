@@ -6,7 +6,9 @@
  *
  *  - app.js reads no record field the contract leaves out (so a new read
  *    has to be added to the contract, where the engine will see it), and
- *    the contract lists no field app.js never reads;
+ *    the contract lists no field that neither app.js nor paper_pilot.js
+ *    reads (tests/paper_pilot.test.mjs holds that module's reads to the
+ *    contract);
  *  - every published record carries every listed path, in the files the
  *    dataset's layout gives its class: all of them on the parts of an inline
  *    dataset; core on the parts, studies_tab in the studies_tab part aligned
@@ -265,10 +267,11 @@ test('members read through a list item variable are listed on every list it serv
         'app.js reads list-item fields the contract does not list; add each to a class, or to optional if records may lack it');
 });
 
-test('the contract lists no field app.js never reads', () => {
+test('the contract lists no field the site never reads', () => {
+    const source = app + read('paper_pilot.js');
     const unread = [...new Set(readPaths.map((p) => p.split('.').at(-1).replace('[]', '')))]
-        .filter((name) => !new RegExp(`[.'"\\[]${name}\\b`).test(app));
-    assert.deepEqual(unread, [], `listed but never read by app.js: ${unread.join(', ')}`);
+        .filter((name) => !new RegExp(`[.'"\\[]${name}\\b`).test(source));
+    assert.deepEqual(unread, [], `listed but never read: ${unread.join(', ')}`);
 });
 
 // Why a dataset's published files break the contract, as a list (empty when

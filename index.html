@@ -890,84 +890,9 @@
             <div id="device-pilot"><p class="tab-lead" role="status">Loading the pilot&hellip;</p></div>
         </section>
 
-        <!-- (Beta) Paper Data Extraction Tab -->
+        <!-- (Beta) Paper Data Extraction Tab: paper_pilot.js draws it on the first visit. -->
         <section id="lit-extraction" class="tab-content">
-            <div class="chart-container">
-                <h2>(Beta) Paper Data Extraction</h2>
-                <p class="note">Published manuscripts often report more demographic detail than sponsors enter into the registry. This pipeline links each open-access trial publication (via Unpaywall) to its ClinicalTrials.gov record by <strong>NCT ID</strong>, has Claude extract the paper's demographic tables, and compares the two sources field by field &mdash; <strong>confirming</strong> what the registry already says, <strong>adding</strong> what the paper reports but the registry lacks, or <strong>flagging conflicts</strong> where they disagree.</p>
-
-                <div class="fda-pathway-note">
-                    <p class="note">Every manuscript is run through <strong>three Claude models independently</strong> &mdash; agreement between them is a first signal of extraction reliability, and the pilot comparison below tracks what a full-scale run would cost. Columns for socioeconomic status, disability, and household measures are already reserved in the schema; the extraction prompts for those fields are being finalized and will populate in a future update. Everything on this tab is raw model output shown before curator review &mdash; confirmed additions and resolved conflicts graduate through the Approval Queue.</p>
-                </div>
-
-                <div class="extraction-cost-banner" id="lit-cost-banner">
-                    <h3>Pilot Run &mdash; Three Models Compared</h3>
-                    <p class="note" style="margin-bottom: 1rem;">Each manuscript is processed through all three models. Compare cost, speed, and extraction quality side by side.</p>
-                    <div class="model-comparison-grid" id="lit-model-cards">
-                        <!-- Populated by JS: one card per model -->
-                    </div>
-                    <p class="note" id="lit-pilot-summary" style="margin-top: 1rem; margin-bottom: 0.5rem;">—</p>
-                    <div class="cost-grid" style="margin-top: 1rem;">
-                        <div class="cost-card">
-                            <span class="cost-label">Documents Processed</span>
-                            <span class="cost-value" id="lit-pilot-size">—</span>
-                            <span class="cost-unit">successfully extracted</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Pages Processed</span>
-                            <span class="cost-value" id="lit-pages-processed">—</span>
-                            <span class="cost-unit">total pages across docs</span>
-                        </div>
-                        <div class="cost-card">
-                            <span class="cost-label">Remaining Docs</span>
-                            <span class="cost-value" id="lit-remaining">—</span>
-                            <span class="cost-unit">to be processed</span>
-                        </div>
-                    </div>
-                </div>
-
-                <h3>Manuscript Discrepancy Engine (Pilot Sample)</h3>
-                <p class="note">For each manuscript the LLM-extracted values are compared against the ClinicalTrials.gov record for the linked NCT ID. Each field is flagged
-                    <span class="disc-badge disc-match">Match</span>
-                    <span class="disc-badge disc-addition">Addition</span>
-                    or
-                    <span class="disc-badge disc-conflict">Conflict</span>.
-                    Curators confirm or deny additions and conflicts; the action is gated by a curator password.</p>
-                <div class="model-selector" id="lit-model-selector">
-                    <label>View model:</label>
-                    <!-- Populated by JS -->
-                </div>
-                <div class="table-controls">
-                    <div class="rows-per-page" id="lit-ext-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
-                </div>
-                <div class="ai-devices-table-wrapper">
-                    <div class="table-scroll table-responsive">
-                        <table class="studies-table" id="lit-extraction-table">
-                            <thead>
-                                <tr>
-                                    <th>Linked NCT ID</th>
-                                    <th>Date Results Reported</th>
-                                    <th>Trial Name</th>
-                                    <th>Details</th>
-                                    <th>Manuscript Title / DOI</th>
-                                    <th>Total Participants</th>
-                                    <th>Age</th>
-                                    <th>Sex</th>
-                                    <th>Gender</th>
-                                    <th>Race (NIH/OMB)</th>
-                                    <th>Ethnicity</th>
-                                    <th>Geography</th>
-                                    <th>SES — Income / Education / Wealth</th>
-                                    <th>Disability</th>
-                                    <th>Household</th>
-                                </tr>
-                            </thead>
-                            <tbody id="lit-extraction-tbody"></tbody>
-                        </table>
-                    </div>
-                    <div id="lit-ext-pagination" class="pagination-controls"></div>
-                </div>
-            </div>
+            <div id="paper-pilot"><p class="tab-lead" role="status">Loading the pilot&hellip;</p></div>
         </section>
 
         <!-- (Beta) Approval Queue Tab — unified triage inbox (React + Tailwind island, lazy-mounted by app.js) -->
@@ -1527,6 +1452,7 @@
     <script defer src="device_list.js?v=20261225-all-tabs"></script>
     <script defer src="device_links.js?v=20261225-all-tabs"></script>
     <script defer src="device_pilot.js?v=20261225-all-tabs"></script>
+    <script defer src="paper_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="app.js?v=20261225-all-tabs"></script>
 </body>
 </html>

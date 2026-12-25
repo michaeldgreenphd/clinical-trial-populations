@@ -23,7 +23,7 @@ engine.
 | `beta/approval-queue.jsx` | The beta Approval Queue tab — fetched and compiled in the browser at runtime |
 | `about/`, `race/`, `geography/`, … | One-line redirect stubs so `/race` etc. deep-link into the app |
 | `data/` | The published data the dashboard fetches: demographics parts, summaries, extraction results, the pinned geography run (and, once the engine splits the data, the Studies-tab parts and detail shards beside the parts) |
-| `data/pilot_trials_manuscripts/` | Trial manuscript PDFs the site serves directly — manuscript links fall back to these when a paper has no DOI |
+| `data/pilot_trials_manuscripts/` | Trial manuscript PDFs the site serves directly — the beta tabs that show what the models read in them link here |
 | `snapshots/` + `history.json` | Dated point-in-time copies powering the "View snapshot" selector (the latest week from `data/`, three earlier weeks about two weeks apart in full, then one summary per month, with its recent studies' records from October 2026 on). The newest date in `history.json` (its `latest`, else the newest of `dates`) is read from `data/`, not `snapshots/` |
 | `condition_ontology.json` | Condition category tree the app loads at startup (canonical copy lives in the engine, published here) |
 | `tests/` + `package.json` | Geography contracts, repository/docs wiring, Industry and Sex/Gender checks; CI runs on every push and pull request |
