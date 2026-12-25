@@ -190,7 +190,9 @@ test('every chart that draws the 2017 line has the foot line that says what it i
         marked.push([id, year]);
     }
     assert.equal(app.split(/\beventLines: \[\{/).length - 1, Object.keys(passed).length, 'another chart passes a line of its own: add it here');
-    assert.ok(marked.length >= 12, `found only ${marked.length} charts with a line`);
+    assert.ok(marked.length >= 14, `found only ${marked.length} charts with a line`);
+    // The zoomed charts are where a change after 2017 can be seen.
+    for (const id of ['sg-quality-zoom-chart', 'sg-gender-zoom-chart']) assert.ok(marked.some(([m]) => m === id), `${id} draws no line`);
     for (const [id, year] of marked) {
         const at = html.indexOf(`<canvas id="${id}"`);
         assert.ok(at > 0, `${id} is not in index.html`);

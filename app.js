@@ -1183,8 +1183,10 @@ function demoCompact(v) {
 
 // Names each series at its right end with its last value (a line's last
 // point, or the middle of a stacked bar's last segment), and puts the y-axis
-// title above the plot rather than turned on its side. Peak and last values
-// on a single-series bar chart. Drawn only where demoConfig left room.
+// title above the plot rather than turned on its side. Beside stacked bars the
+// names are a key as well: each has its swatch, and the year they are for
+// stands over them. Peak and last values on a chart with one series. Drawn
+// only where demoConfig left room.
 const demoInkPlugin = {
     id: 'demoInk',
     afterDatasetsDraw(chart, args, opts) {
@@ -1201,6 +1203,7 @@ const demoInkPlugin = {
         }
         if (opts.endLabels) {
             const stacked = chart.config.type === 'bar';
+            const left = area.right + 10;
             const items = chart.data.datasets.map((d, i) => {
                 if (!chart.isDatasetVisible(i)) return null;
                 const pts = chart.getDatasetMeta(i).data;
@@ -1209,23 +1212,48 @@ const demoInkPlugin = {
                 const pt = j >= 0 ? pts[j] : null;
                 if (!pt) return null;
                 const v = d.data[j];
-                if (stacked && !(v > 0)) return null;
+                // Empty in the last year is 0%; empty in every year is a
+                // group nobody posted, unless the chart counts it (zeros).
+                if (stacked && !opts.zeros && !d.data.some(n => n > 0)) return null;
                 const y = stacked ? (pt.y + pt.base) / 2 : pt.y;
                 const name = (opts.names && opts.names[d.label]) || d.label;
-                return { y, name, value: opts.format ? opts.format(v) : v.toFixed(1) };
-            }).filter(Boolean).sort((a, b) => a.y - b.y);
+                return { i, y, name, value: opts.format ? opts.format(v) : v.toFixed(1), fill: d.backgroundColor, edge: d.swatchEdge };
+            }).filter(Boolean).sort((a, b) => (a.y - b.y) || (b.i - a.i));
+            // Clear of the year above the first one.
+            if (stacked && items.length) items[0].y = Math.max(items[0].y, area.top + 4);
             for (let i = 1; i < items.length; i++) items[i].y = Math.max(items[i].y, items[i - 1].y + 19);
             const over = items.length ? items[items.length - 1].y - (area.bottom + 4) : 0;
             if (over > 0) items.forEach(it => { it.y -= over; });
             g.textAlign = 'left';
-            g.textBaseline = 'middle';
-            g.font = `16px ${DEMO_FONT}`;
-            for (const it of items) {
+            if (stacked && items.length) {
+                g.font = `600 14px ${DEMO_FONT}`;
+                g.textBaseline = 'bottom';
                 g.fillStyle = CHART_INK.ink;
-                g.fillText(it.name, area.right + 10, it.y);
+                g.fillText(String(chart.data.labels[chart.data.labels.length - 1]), left, area.top - 9);
+            }
+            g.textBaseline = 'middle';
+            g.font = `${stacked ? 14 : 16}px ${DEMO_FONT}`;
+            for (const it of items) {
+                let x = left;
+                if (stacked) {
+                    // Moved to its corner first, so a texture starts there too.
+                    g.save();
+                    g.translate(x, Math.round(it.y) - 7);
+                    g.fillStyle = it.fill;
+                    g.fillRect(0, 0, 12, 12);
+                    if (it.edge) {
+                        g.strokeStyle = it.edge;
+                        g.lineWidth = 1;
+                        g.strokeRect(0.5, 0.5, 11, 11);
+                    }
+                    g.restore();
+                    x += 18;
+                }
+                g.fillStyle = CHART_INK.ink;
+                g.fillText(it.name, x, it.y);
                 const w = g.measureText(`${it.name} `).width;
                 g.fillStyle = CHART_INK.muted;
-                g.fillText(it.value, area.right + 10 + w, it.y);
+                g.fillText(it.value, x + w, it.y);
             }
         }
         if (opts.peakLabels && chart.data.datasets.length) {
@@ -1237,13 +1265,32 @@ const demoInkPlugin = {
                 marks.add(vals.indexOf(Math.max(...vals)));
                 marks.add(vals.length - 1);
             }
-            g.textAlign = 'center';
+            const line = chart.config.type === 'line';
             g.textBaseline = 'bottom';
             g.font = `${opts.small ? 14 : 16}px ${DEMO_FONT}`;
-            g.fillStyle = CHART_INK.ink;
             for (const j of marks) {
                 const pt = pts[j];
-                if (pt && Number.isFinite(vals[j])) g.fillText(demoCompact(vals[j]), pt.x, pt.y - 4);
+                if (!pt || !Number.isFinite(vals[j])) continue;
+                const value = demoCompact(vals[j]);
+                const year = line && !opts.small ? ` in ${chart.data.labels[j]}` : '';
+                const wide = g.measureText(value).width, all = wide + (year ? g.measureText(year).width : 0);
+                let x = pt.x - all / 2, y = pt.y - (line ? 8 : 4);
+                if (line && j === vals.length - 1) {
+                    // The line comes in from the left, so its last label stands to the right.
+                    x = pt.x + 10;
+                    y = pt.y + (opts.small ? 8 : 9);
+                } else if (line) {
+                    x = Math.min(x, pts[pts.length - 1].x + 4 - all);
+                } else if (j > 0 && pts[j - 1].y < y) {
+                    // Off the taller bar on its left, where the dark text was lost.
+                    x = Math.max(x, pts[j - 1].x + pts[j - 1].width / 2 + 3);
+                }
+                g.textAlign = 'left';
+                g.fillStyle = CHART_INK.ink;
+                g.fillText(value, x, y);
+                if (!year) continue;
+                g.fillStyle = CHART_INK.muted;
+                g.fillText(year, x + wide, y);
             }
         }
         g.restore();
@@ -1258,13 +1305,14 @@ const demoInkPlugin = {
  * spec.dashes      {dataset label: dash array}, lines only
  * spec.textures    {dataset label: 'hatch' | 'dots' | 'grid'}, grey bars
  * spec.order       dataset labels, bottom of the stack first
- * spec.endLabels   name each series at its right end (wide panels only)
+ * spec.endLabels   name each series at its right end (wide panels only);
+ *                  beside stacked bars, with its swatch and the last year
+ * spec.endZeros    there, name a series that is zero in every year too
  * spec.names       {dataset label: shorter name for the end label}
  * spec.format      value -> text for the end labels
  * spec.yTitle      the y-axis title, set above the plot
  * spec.yTicks      'pct' (100%) or 'compact' (2M)
- * spec.peakLabels  value labels on the peak and the last bar
- * spec.legend      true to keep the legend beside end labels (textures)
+ * spec.peakLabels  value labels on the peak and the last bar or point
  *
  * The data, the tooltips' figures and the scale limits are left as the
  * renderer built them.
@@ -1284,14 +1332,15 @@ function demoConfig(config, spec = {}) {
         if (config.type === 'line') {
             const c = color || d.borderColor;
             const last = d.data.length - 1;
+            const peak = spec.peakLabels ? d.data.indexOf(Math.max(...d.data)) : last;
             Object.assign(d, {
                 borderColor: c, backgroundColor: c, tension: 0, borderWidth: 2, fill: false,
                 borderDash: (spec.dashes && spec.dashes[d.label]) || [],
-                pointRadius: (p) => (p.dataIndex === last ? 4 : 0), pointHoverRadius: 4,
+                pointRadius: (p) => (p.dataIndex === last || p.dataIndex === peak ? 4 : 0), pointHoverRadius: 4,
                 pointStyle: 'circle', pointBorderColor: CHART_INK.paper, pointBorderWidth: 1.5
             });
         } else if (tex) {
-            Object.assign(d, { backgroundColor: demoPattern(spec.canvas, tex), borderColor: CHART_INK.absent, borderWidth: 0.6 });
+            Object.assign(d, { backgroundColor: demoPattern(spec.canvas, tex), borderColor: CHART_INK.absent, borderWidth: 0.6, swatchEdge: CHART_INK.absent });
         } else if (color) {
             Object.assign(d, { backgroundColor: color, borderColor: color, borderWidth: 0 });
         }
@@ -1310,16 +1359,10 @@ function demoConfig(config, spec = {}) {
     else if (spec.yTicks === 'compact') y.ticks.callback = (v) => demoCompact(v);
     o.plugins = o.plugins || {};
     const ends = !!spec.endLabels && !narrow;
-    // The end labels skip a stacked series whose last bar is empty (demoInk),
-    // so one with participants in an earlier year would be named nowhere; the
-    // legend names exactly those series.
-    const lastValue = (d) => { for (let j = d.data.length - 1; j >= 0; j--) if (Number.isFinite(d.data[j])) return d.data[j]; return null; };
-    const unlabelled = new Set(ends && config.type === 'bar'
-        ? ds.map((d, i) => i).filter(i => !(lastValue(ds[i]) > 0) && ds[i].data.some(v => Number(v) > 0))
-        : []);
+    const key = ends && config.type === 'bar';
     // A series named only by its end label keeps a legend when a narrow panel
     // turns the end labels off, even when it is the only series.
-    const legendOn = spec.legend === true || (!ends && (ds.length > 1 || !!spec.endLabels)) || unlabelled.size > 0;
+    const legendOn = !ends && (ds.length > 1 || !!spec.endLabels);
     // Above the plot the title would sit under a legend, so with a legend
     // it goes back to the axis, turned.
     const titleAbove = !!spec.yTitle && !legendOn;
@@ -1327,14 +1370,19 @@ function demoConfig(config, spec = {}) {
     o.plugins.legend = {
         display: legendOn,
         position: 'top', align: 'start',
-        labels: Object.assign({ font, color: CHART_INK.ink2, boxWidth: 14, boxHeight: 10, padding: 10, usePointStyle: false,
+        labels: { font, color: CHART_INK.ink2, boxWidth: 14, boxHeight: 10, padding: 10,
+            // A line is named by a piece of that line, so its dashes tell it apart.
+            usePointStyle: config.type === 'line', pointStyle: 'line', pointStyleWidth: 20,
             // A legend entry cannot wrap, so one wider than the chart was cut
             // off at its edge (the percent-female series on a phone). Where
             // spec.names gives a series a shorter name, that stands in.
             generateLabels: (chart) => {
                 const items = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+                if (config.type === 'line') {
+                    items.forEach(it => Object.assign(it, { strokeStyle: ds[it.datasetIndex].borderColor, lineDash: ds[it.datasetIndex].borderDash, lineWidth: 2 }));
+                }
                 if (!spec.names) return items;
-                const room = chart.width - 44;
+                const room = chart.width - 50;
                 chart.ctx.save();
                 chart.ctx.font = Chart.helpers.toFont(font).string;
                 items.forEach(it => {
@@ -1342,15 +1390,14 @@ function demoConfig(config, spec = {}) {
                 });
                 chart.ctx.restore();
                 return items;
-            } },
-            spec.legend !== true && ends && unlabelled.size ? { filter: (item) => unlabelled.has(item.datasetIndex) } : {})
+            } }
     };
     o.plugins.tooltip = Object.assign({}, o.plugins.tooltip, {
         titleFont: { family: DEMO_FONT, size: 14, weight: '600' }, bodyFont: { family: DEMO_FONT, size: 14 }
     });
     o.plugins.demoInk = {
         on: true, small: narrow, yTitle: titleAbove ? spec.yTitle : '', endLabels: ends,
-        names: spec.names || null, format: spec.format || null, peakLabels: !!spec.peakLabels
+        zeros: !!spec.endZeros, names: spec.names || null, format: spec.format || null, peakLabels: !!spec.peakLabels
     };
     // Room for the longest end label at its widest value; the bottom keeps
     // the 12px the source line under every chart is drawn in.
@@ -1358,16 +1405,18 @@ function demoConfig(config, spec = {}) {
     if (ends) {
         try {
             const m = document.createElement('canvas').getContext('2d');
-            m.font = `16px ${DEMO_FONT}`;
+            m.font = `${key ? 14 : 16}px ${DEMO_FONT}`;
             const sample = spec.format ? spec.format(100) : '100.0';
             ds.forEach(d => {
                 const name = (spec.names && spec.names[d.label]) || d.label;
-                endRoom = Math.max(endRoom, Math.ceil(m.measureText(`${name} ${sample}`).width) + 22);
+                endRoom = Math.max(endRoom, Math.ceil(m.measureText(`${name} ${sample}`).width) + (key ? 40 : 22));
             });
         } catch (e) { endRoom = Math.max(endRoom, 220); }
         endRoom = Math.min(endRoom || 200, 320);
     }
-    const pad = { top: titleAbove ? 26 : 8, right: ends ? endRoom : (spec.peakLabels ? 22 : 4), bottom: 18, left: 0 };
+    // "144 in 2026" beside a line's last point, "144" on a narrow panel.
+    const peakRoom = config.type !== 'line' ? 22 : narrow ? 40 : 104;
+    const pad = { top: titleAbove || key ? 26 : 8, right: ends ? endRoom : (spec.peakLabels ? peakRoom : 4), bottom: 18, left: 0 };
     if (spec.peakLabels) pad.top = Math.max(pad.top, 30);
     o.layout = Object.assign({}, o.layout, { padding: pad });
     config.plugins = (config.plugins || []).filter(p => p !== demoInkPlugin).concat([demoInkPlugin]);
@@ -1582,7 +1631,9 @@ const CHART_EVENT_LINES = {
     'ethnicity-reported-participants-chart': [{ x: '2017', label: '' }],
     'sex-reported-participants-chart':       [{ x: '2017', label: '' }],
     'gender-reported-participants-chart':    [{ x: '2017', label: '' }],
-    'sg-quality-year-chart':                 [{ x: '2017', label: '' }]
+    'sg-quality-year-chart':                 [{ x: '2017', label: '' }],
+    'sg-quality-zoom-chart':                 [{ x: '2017', label: '' }],
+    'sg-gender-zoom-chart':                  [{ x: '2017', label: '' }]
 };
 
 const civicEventLinesPlugin = {
@@ -9530,19 +9581,16 @@ function sgTiles(agg, keys) {
     const present = agg.totalsPresent || {};
     return SG_BUCKETS.filter(b => keys.includes(b.key)).map(b => ({
         key: b.key, label: b.label, color: b.color, value: Number(agg.totals[b.key] || 0),
-        present: present[b.key] !== false, note: ''
+        present: present[b.key] !== false
     }));
 }
 
-function sgTileHtml(tile, extraSub) {
+function sgTileHtml(tile) {
     const absent = tile.present === false;
-    const note = absent
-        ? 'No trial in the current selection posted this category, so there is no count to show. That is not a reported zero.'
-        : tile.note;
-    return `<div class="stat-card sg-tile" data-bucket="${tile.key}"${absent ? ' data-absent="true"' : ''}>` +
+    return `<div class="sg-tile" data-bucket="${tile.key}"${absent ? ' data-absent="true"' : ''}>` +
         `<h3><span class="sg-swatch" style="background:${tile.color}"></span>${escapeHtml(tile.label)}</h3>` +
-        `<p class="stat-value${absent ? ' sg-absent' : ''}">${absent ? '&mdash;' : Math.round(tile.value).toLocaleString()}</p>` +
-        (note || extraSub ? `<p class="stat-sub">${escapeHtml(note)}${extraSub || ''}</p>` : '') + `</div>`;
+        `<p class="sg-total${absent ? ' sg-absent' : ''}">${absent ? '&mdash;' : Math.round(tile.value).toLocaleString()}</p>` +
+        (absent ? '<p class="sg-absent-why">No trial in the current selection posted this category, so there is no count to show. That is not a reported zero.</p>' : '') + `</div>`;
 }
 
 // Percent-female series. Desktop: per study, per results-posted year,
@@ -9728,7 +9776,7 @@ function sgRenderSexTab(filtered) {
     const agg = dashboardSummary ? sgAggregateFromSummary(dashboardSummary.sexGender) : sgAggregate(filtered);
     const tiles = document.getElementById('sg-sex-tiles');
     if (tiles) {
-        tiles.innerHTML = sgTiles(agg, SG_SEX_TILE_KEYS).map(t => Object.assign(t, { color: SG_SEX_SHADES[t.key] || t.color })).map(t => sgTileHtml(t, '')).join('');
+        tiles.innerHTML = sgTiles(agg, SG_SEX_TILE_KEYS).map(t => Object.assign(t, { color: SG_SEX_SHADES[t.key] || t.color })).map(sgTileHtml).join('');
     }
     sgRenderQuality(agg, filtered);
     sgRenderPercentFemale(filtered);
@@ -9829,22 +9877,24 @@ function sgRenderQualityByYear(filtered) {
     sgShareChart('sgQualityZoom', 'sg-quality-zoom-chart', years, series.filter(x => x.key !== 'reported_sex'), { digits: 2 });
 }
 
-// The top of a zoomed scale: the largest stacked bar, rounded up to a half
-// point, so the bars fill the chart.
-function sgZoomMax(v) {
-    return v > 0 ? Math.ceil(v * 2) / 2 : 1;
+// The scale of a zoomed chart: steps of one size, about six at most, up to
+// the first one at or above the largest stacked bar, so the bars fill it.
+function sgZoomScale(v) {
+    if (!(v > 0)) return { max: 1, stepSize: 0.5 };
+    const stepSize = [0.1, 0.2, 0.5, 1, 2, 5, 10].find(s => v <= 6 * s) || 20;
+    return { max: Math.round(10 * stepSize * Math.ceil(v / stepSize)) / 10, stepSize };
 }
 
 // Trials per results-posted year as shares of that year's trials, stacked.
 // years: { year: { total, [series key]: trials } }; series bottom first.
 // opts.max fixes the scale (100 for a whole-year share); otherwise it fits
-// the stack (sgZoomMax). The tooltip gives each share with its trials.
+// the stack (sgZoomScale). The tooltip gives each share with its trials.
 function sgShareChart(chartKey, canvasId, years, series, opts = {}) {
     const ctx = document.getElementById(canvasId);
     if (!ctx) return;
     const labels = Object.keys(years).sort();
     const pct = (y, k) => (years[y].total > 0 ? (100 * (years[y][k] || 0)) / years[y].total : 0);
-    const max = opts.max || sgZoomMax(Math.max(0, ...labels.map(y => series.reduce((a, x) => a + pct(y, x.key), 0))));
+    const { max, ...ticks } = opts.max ? { max: opts.max } : sgZoomScale(Math.max(0, ...labels.map(y => series.reduce((a, x) => a + pct(y, x.key), 0))));
     const digits = opts.digits == null ? 1 : opts.digits;
     if (charts[chartKey]) charts[chartKey].destroy();
     charts[chartKey] = new Chart(ctx, demoConfig({
@@ -9854,12 +9904,13 @@ function sgShareChart(chartKey, canvasId, years, series, opts = {}) {
             datasets: series.map(x => ({
                 label: x.label, data: labels.map(y => pct(y, x.key)),
                 backgroundColor: x.texture && x.texture !== 'solid' ? sgTexture(ctx, x.color, x.texture) : x.color,
-                borderColor: x.outline || CHART_INK.paper, borderWidth: x.outline ? 1 : 0.5
+                borderColor: x.outline || CHART_INK.paper, borderWidth: x.outline ? 1 : 0.5,
+                swatchEdge: x.outline || (x.texture && x.texture !== 'solid' ? x.color : null)
             }))
         },
         options: {
             responsive: true, maintainAspectRatio: true, aspectRatio: CHART_ASPECT_RATIO,
-            scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, max } },
+            scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, max, ticks } },
             plugins: {
                 tooltip: { callbacks: {
                     title: (items) => (items.length ? `${items[0].label}: ${years[items[0].label].total.toLocaleString()} trials` : ''),
@@ -9868,7 +9919,7 @@ function sgShareChart(chartKey, canvasId, years, series, opts = {}) {
             },
             interaction: { mode: 'index', intersect: false }
         }
-    }, { canvas: ctx, legend: true, yTicks: 'pct' }));
+    }, { canvas: ctx, endLabels: true, endZeros: true, format: v => `${v.toFixed(digits)}%`, yTicks: 'pct' }));
 }
 
 function sgRenderPercentFemale(filtered) {

@@ -50,7 +50,7 @@
     --fs-lead: 1.25rem;     /* 20px — section leads */
     --fs-xl: 1.5rem;        /* 24px — section headings */
     --fs-headline: 2rem;    /* 32px — the Overview's main finding */
-    --fs-display: 2.25rem;  /* 36px — stat-tile values */
+    --fs-display: 2.25rem;  /* 36px — the name on the loading screen */
 
     /* Surface tiers. Every card used to share one padding signature, one
        radius and one border, so the filter panel, a stat tile and the key
@@ -1246,58 +1246,10 @@ main {
     min-width: 0;
 }
 
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1rem;
-    margin-bottom: 2rem;
-}
-
-.stat-card {
-    background: var(--card-background);
-    padding: var(--pad-panel);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    /* Left, not centred: a row of centred numbers of different lengths has
-       no shared edge to read down. */
-    text-align: left;
-}
-
-.stat-card h3 {
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
-    color: var(--text-secondary);
-    margin-bottom: 0.35rem;
-}
-
-/* The context line: what the value is a share of, or what it counts. Part of
-   the tile's anatomy rather than an option — a figure that cannot say what
-   its denominator is probably should not be a tile. */
-.stat-card .stat-sub {
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border-color);
-    font-size: var(--fs-small);
-    line-height: 1.4;
-    color: var(--text-secondary);
-}
-
-/* Same reasoning for a panel's own framing paragraph, which sits at full
-   width on the geography and AI Devices tabs. */
+/* A panel's own framing paragraph sits at full width on some tabs. */
 .chart-container > .note,
 .panel-hero > .note {
     max-width: 88ch;
-}
-
-.stat-value {
-    font-size: var(--fs-display);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    color: var(--primary-color);
 }
 
 .chart-row {
@@ -1358,60 +1310,9 @@ main {
     padding: 0 0 1.35rem;
 }
 
-/* The finding's rule doubles as the top edge of the stat band, so the two
-   are one object rather than two stacked ones. */
 .tab-content:not(#geography) .overview-finding { margin-bottom: 0; }
 
-.tab-content:not(#geography) .stats-grid {
-    gap: 0;
-    border-top: 1px solid var(--border-color);
-    border-bottom: 1px solid var(--border-color);
-    margin-bottom: 2.25rem;
-}
-
-/* Where a finding sits directly above the band, its rule is the band's top
-   edge; two rules there stack into a visibly thicker one. Written as :has()
-   rather than an adjacent-sibling rule on the band so that a hidden finding
-   — the small-n case — still leaves the band closed on both sides. */
-.tab-content:not(#geography) .panel-hero:has(+ .stats-grid) {
-    border-bottom: none;
-}
-
-.tab-content:not(#geography) .stat-card {
-    background: none;
-    border: none;
-    border-left: 1px solid var(--border-color);
-    border-radius: 0;
-    padding: 1.35rem 1.5rem;
-}
-
-.tab-content:not(#geography) .stats-grid > .stat-card:first-child {
-    border-left: none;
-    padding-left: 0;
-}
-
-/* The band is a row of columns, which only holds while they are on one row.
-   Below the wrap point it becomes two, and the dividers have to turn with it
-   or the first tile of the second row grows a stray left edge. */
-@media (max-width: 820px) {
-    .tab-content:not(#geography) .stats-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .tab-content:not(#geography) .stat-card {
-        padding: 1.1rem 1.1rem;
-    }
-    .tab-content:not(#geography) .stats-grid > .stat-card:nth-child(2n+1) {
-        border-left: none;
-        padding-left: 0;
-    }
-    .tab-content:not(#geography) .stats-grid > .stat-card:nth-child(n+3) {
-        border-top: 1px solid var(--border-color);
-    }
-}
-
-/* Direct child only: stat tiles nested inside a panel have their own h3
-   rule, and this one was leaking a border onto them — which is where the
-   AI Devices tiles' extra rule came from. */
+/* Direct child only: a heading further inside a panel has its own rule. */
 .chart-container > h3 {
     font-size: var(--fs-title);
     letter-spacing: -0.01em;
@@ -3031,19 +2932,31 @@ footer p {
     vertical-align: baseline;
 }
 
-.sg-tile .stat-value { font-size: var(--fs-headline); }
+/* The Sex tab's totals, as on its design board: names in plain case over
+   large numbers, one thin rule above them and one below. */
+.sg-tiles {
+    display: grid;
+    /* Every column keeps room for an eight-digit total, so none is cut off. */
+    grid-template-columns: repeat(auto-fit, minmax(11.75rem, 1fr));
+    gap: 1rem 1.75rem;
+    padding: 1.125rem 0 1rem;
+    border: solid var(--rule);
+    border-width: 1px 0;
+}
+.sg-tile h3 { margin-bottom: 0.25rem; font-size: var(--fs-small); font-weight: 400; color: var(--ink-2); }
+.sg-total { font-size: var(--fs-headline); line-height: 1.15; font-weight: 600; color: var(--primary-color); }
+/* A bucket nothing in the selection published: an em dash, not a zero. */
+.sg-absent { font-size: var(--fs-xl); color: var(--ink-2); }
+.sg-absent-why { margin-top: 0.25rem; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-2); }
 @media (max-width: 600px) {
-    /* Eight-digit participant counts still fit in the two-column tile row. */
-    .sg-tile .stat-value { font-size: var(--fs-xl); }
+    .sg-tiles { grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr)); }
+    .sg-total { font-size: var(--fs-xl); }
 }
 .sg-badge-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
 .sg-cell-muted { color: var(--text-secondary); font-size: var(--fs-small); }
 
 .sg-labels { margin: 0.5rem 0; }
 .sg-labels summary { cursor: pointer; font-weight: 500; }
-
-/* A bucket nothing in the selection published: an em dash, not a zero. */
-.sg-tile .stat-value.sg-absent { color: var(--text-secondary); font-size: var(--fs-xl); }
 
 /* The v2 tables sit in panels that clip (`overflow: hidden`), and on a wide
    screen the global breakdown-table rules floor the first two columns at
@@ -3199,8 +3112,10 @@ footer p {
     line-height: 1.4;
     color: var(--ink-muted);
 }
+.demo-ink .note { font-style: normal; }
 .demo-ink .chart-container > .note { margin: 0 0 0.6rem; }
 .demo-ink .demo-rows > .note { margin: 0.5rem 0 0; }
+.demo-ink .demo-rows + .note { margin: 0.5rem 0 0; }
 .demo-ink .demo-footnote { margin: 0.25rem 0 1.5rem; max-width: 88ch; }
 .chart-footnote a,
 .sg-banner a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -3208,7 +3123,7 @@ footer p {
 /* Sex and Gender tabs, as on the canvas: one line under the tiles saying
    what the counts are over, a second heading inside a panel, and the label
    lists in three columns. */
-.demo-ink .sg-tiles-note { font-size: var(--fs-body); color: var(--ink-2); margin: 0.25rem 0 1rem; max-width: none; }
+.demo-ink .sg-tiles-note { font-size: var(--fs-small); color: var(--ink-muted); margin: 0.5rem 0 1.875rem; max-width: none; }
 .demo-ink .chart-container h3.sg-follow { margin-top: 1.75rem; }
 .demo-ink .sg-labels-heading { font-family: inherit; font-size: var(--fs-lead); line-height: 1.25; font-weight: 600; letter-spacing: 0; margin: 1.5rem 0 0.5rem; }
 .sg-label-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.5rem 2.5rem; margin-bottom: 1.25rem; }
@@ -3325,8 +3240,6 @@ footer p {
 .demo-list-bar > span { position: absolute; left: 0; top: 0; height: 10px; min-width: 2px; background: var(--series-gender); border-radius: 0 var(--radius-mark) var(--radius-mark) 0; }
 .demo-list-n { text-align: right; color: var(--ink-muted); }
 .demo-ink #sg-gender-labels details > summary { font-size: var(--fs-small); color: var(--ink-2); cursor: pointer; }
-.demo-ink #sg-gender-counts { font-size: var(--fs-body); font-style: normal; color: var(--ink); max-width: none; }
-.demo-ink #sg-gender-counts .text-muted { color: var(--ink-muted); }
 
 /* Phones: the share and count sit on the name's line, the bar under it. */
 @media (max-width: 600px) {

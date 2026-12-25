@@ -334,11 +334,21 @@ test('share links carry the v2 filters, the methods deep link survives the hash 
     // one registrant posts fractional counts, so the published sums carry a
     // fraction; a participant total is shown as a whole number
     const h = harness({ search: '?sg=v2' });
-    const tile = h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 51775992.7, note: 'n' }, '')");
+    const tile = h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 51775992.7 })");
     assert.match(tile, /51,775,993/);
     assert.ok(!tile.includes('992.7'), 'a tile shows a fractional participant count');
-    assert.ok(!/stat-sub/.test(h.run("sgTileHtml({ key: 'female', label: 'Female', color: '#000', value: 1, note: '' }, '')")),
-        'a tile without a note still carries an empty note line');
+    assert.ok(!/sg-absent/.test(tile), 'a tile with a count carries the line for an absent one');
+});
+
+test('a column of the Sex totals has room for an eight-digit total at both type sizes', () => {
+    // "88,888,888" is 5.8 times as wide as its type size in the site's font; on
+    // a 320px phone a narrower column cut the last digit off
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    const size = (name) => parseFloat(css.match(new RegExp(`${name}: ([\\d.]+)rem`))[1]);
+    const columns = [...css.matchAll(/\.sg-tiles \{[^}]*minmax\(([\d.]+)rem, 1fr\)/g)].map((m) => Number(m[1]));
+    const types = [...css.matchAll(/\.sg-total \{[^}]*font-size: var\((--fs-\w+)\)/g)].map((m) => size(m[1]));
+    assert.deepEqual([columns.length, types], [2, [2, 1.5]]);
+    columns.forEach((c, i) => assert.ok(c / types[i] >= 5.8, `${c}rem is too narrow for type of ${types[i]}rem`));
 });
 
 test('the flag survives the routing stubs, which move the query into the hash', () => {
@@ -417,7 +427,7 @@ test('a bucket no trial in the selection published renders as absent, never as a
     assert.equal(agg.totalsPresent.explicit_unknown, false);
     assert.equal(agg.totalsPresent.female, true);
     const tile = h.run(`sgTiles(${JSON.stringify(agg)}, SG_SEX_TILE_KEYS)`).find((t) => t.key === 'explicit_unknown');
-    const absentHtml = h.run(`sgTileHtml(${JSON.stringify(tile)}, '')`);
+    const absentHtml = h.run(`sgTileHtml(${JSON.stringify(tile)})`);
     assert.match(absentHtml, /&mdash;/);
     assert.match(absentHtml, /not a reported zero/);
     assert.ok(!/>0</.test(absentHtml), 'an absent category rendered as 0, which overstates coverage');
@@ -425,7 +435,7 @@ test('a bucket no trial in the selection published renders as absent, never as a
     const zero = h.run(`sgAggregate(${JSON.stringify([study('B', { n_unknown: 0 })])})`);
     assert.equal(zero.totalsPresent.explicit_unknown, true);
     const zeroTile = h.run(`sgTiles(${JSON.stringify(zero)}, SG_SEX_TILE_KEYS)`).find((t) => t.key === 'explicit_unknown');
-    assert.match(h.run(`sgTileHtml(${JSON.stringify(zeroTile)}, '')`), />0</);
+    assert.match(h.run(`sgTileHtml(${JSON.stringify(zeroTile)})`), />0</);
     // the Gender tab has no tiles, so a line under its rows names the absent buckets
     const note = (a) => h.run(`sgAbsentNote(${JSON.stringify(a)}, SG_BUCKETS.map(b => b.key))`);
     assert.equal(note(agg), '<p class="note">No trial in this selection posted a count for Gender diverse, Cis/trans-qualified, or Explicit Unknown.</p>');
@@ -758,8 +768,27 @@ test('the stacked states carry a texture as well as a colour', () => {
     // and a context-less environment degrades to the colour rather than throwing
     assert.equal(h.run("sgTexture(null, '#0F7A4F', 'dots')"), '#0F7A4F');
     assert.equal(h.run("sgTexture(null, '#0F7A4F', 'solid')"), '#0F7A4F');
-    // the legend shows each texture beside its name
-    assert.ok(render.includes("{ canvas: ctx, legend: true, yTicks: 'pct' }"), 'the year charts lost the legend that names the textures');
+    // the names beside the bars show each texture, a state that is zero included
+    assert.ok(render.includes('swatchEdge: x.outline || (x.texture'), 'a textured swatch lost its edge');
+    assert.match(render, /\{ canvas: ctx, endLabels: true, endZeros: true, format: /, 'the year charts lost the names that show the textures');
+});
+
+test('a zoomed year chart has even steps on its axis, up to the first one above its bars', () => {
+    const h = harness();
+    // Chart.js picked its own step under a fixed top, so an axis ran 1, 1.2, 1.5%
+    for (let v = 0.01; v < 100; v += 0.13) {
+        const { max, stepSize } = h.run(`sgZoomScale(${v})`), steps = max / stepSize;
+        assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9 && steps <= 7, `${v}: ${max} in steps of ${stepSize}`);
+        assert.ok(max >= v && max - v < stepSize + 1e-9, `${v} is drawn on a scale up to ${max}`);
+    }
+    assert.deepEqual(h.run('sgZoomScale(1.4)'), { max: 1.5, stepSize: 0.5 });
+    assert.deepEqual(h.run('sgZoomScale(0)'), { max: 1, stepSize: 0.5 }, 'an empty chart has no scale');
+    // the chart is given both
+    h.run('var made; Chart = function (ctx, config) { made = config; this.destroy = () => {}; }; demoConfig = (config) => config;');
+    const y = (opts) => h.run(`sgShareChart('k', 'c', { 2025: { total: 1000, a: 9, b: 5 }, 2026: { total: 1000, a: 2, b: 4 } },
+        [{ key: 'a', label: 'A', color: '#000' }, { key: 'b', label: 'B', color: '#111' }], ${JSON.stringify(opts)}); made.options.scales.y`);
+    assert.deepEqual(y({ digits: 2 }), { stacked: true, beginAtZero: true, max: 1.5, ticks: { stepSize: 0.5 } });
+    assert.deepEqual(y({ max: 100 }), { stacked: true, beginAtZero: true, max: 100, ticks: {} });
 });
 
 test('the bucket compositions are named rows, with Explicit Unknown set apart as absence', () => {
