@@ -71,14 +71,18 @@ test('the headline gives a percentage only for a group of 50 trials or more', ()
     const device = (n) => times(n, (i) => trial(false, true, i % 4 !== 0));
     const texts = (trials) => { const { text } = draw(trials); return [text('fda-headline'), text('fda-lead')]; };
     assert.deepEqual(texts([...drug(100), ...device(52), ...times(48, () => trial(false, false))]), [
-        '90% of FDA-regulated drug trials report race, and 75% of device trials do.',
+        '90% of FDA-regulated drug-only trials report race, and 75% of device-only trials do.',
         'Sponsors say that 152 of these 200 trials (76.0%) study a drug or device that FDA regulates.']);
-    assert.deepEqual(texts([...drug(100), ...device(49)]), ['90% of FDA-regulated drug trials report race.',
+    assert.deepEqual(texts([...drug(100), ...device(49)]), ['90% of FDA-regulated drug-only trials report race.',
         'Sponsors say that all of these 149 trials study a drug or device that FDA regulates.']);
-    assert.equal(texts([...drug(49), ...device(52)])[0], '75% of FDA-regulated device trials report race.');
-    assert.deepEqual(texts(times(60, () => trial(false, false))), ['Too few drug or device trials match these filters to compare them.',
+    assert.equal(texts([...drug(49), ...device(52)])[0], '75% of FDA-regulated device-only trials report race.');
+    assert.deepEqual(texts(times(60, () => trial(false, false))), ['Too few drug-only or device-only trials match these filters to compare them.',
         'Sponsors say that none of these 60 trials study a drug or device that FDA regulates.']);
     assert.equal(texts(times(60, () => trial(null, null)))[1], 'None of these 60 trials has an answer.');
+    // Trials of both have a row of their own: they do not move the drug share, and the headline does not speak for them.
+    const both = times(500, () => trial(true, true));
+    assert.equal(texts([...drug(100), ...both])[0], '90% of FDA-regulated drug-only trials report race.');
+    assert.equal(texts(both)[0], 'Too few drug-only or device-only trials match these filters to compare them.');
 });
 
 test('filters that leave a group, or everything, empty show no 0% and no old rows', () => {

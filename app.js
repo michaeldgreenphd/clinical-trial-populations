@@ -9240,9 +9240,12 @@ function fdaText(v) {
         'The latest data has it, and so do the archives since April 2026.'];
     if (!v.total) return ['No trials match these filters.', 'Change or clear a filter to compare the groups.'];
     const [drug, device] = v.rows.map(r => (r.n >= FDA_COMPARED_TRIALS ? `${Math.round(r.race)}%` : null));
-    let headline = 'Too few drug or device trials match these filters to compare them.';
-    if (drug && device) headline = `${drug} of FDA-regulated drug trials report race, and ${device} of device trials do.`;
-    else if (drug || device) headline = `${drug || device} of FDA-regulated ${drug ? 'drug' : 'device'} trials report race.`;
+    // A trial of both a drug and a device is in a row of its own, so neither
+    // share speaks for it. An older archive counts it in both rows.
+    const only = v.overlapping ? '' : '-only';
+    let headline = `Too few drug${only} or device${only} trials match these filters to compare them.`;
+    if (drug && device) headline = `${drug} of FDA-regulated drug${only} trials report race, and ${device} of device${only} trials do.`;
+    else if (drug || device) headline = `${drug || device} of FDA-regulated ${drug ? 'drug' : 'device'}${only} trials report race.`;
     const total = `these ${v.total.toLocaleString()} trials`;
     const some = v.regulated > 0 && v.regulated < v.total;
     const count = some ? v.regulated.toLocaleString() : v.regulated ? 'all' : 'none';
