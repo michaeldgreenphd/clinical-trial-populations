@@ -1901,9 +1901,9 @@ async function firstViewOrFigure(summary) {
 
 // The archive selector lists history.json's dates while it waits for the
 // records, as initHistorySelector lists them once they are in: the selector
-// is then as wide as it will stay, and the masthead does not reflow at the
-// swap (between about 905 and 925 px the wider selector wrapped the masthead
-// to a second row and moved the Overview down 54 px). history.json is asked
+// is then as wide as it will stay, and nothing in the header moves at the
+// swap (the wider selector once wrapped the header to a second row and moved
+// the Overview down 54 px). history.json is asked
 // for with the data key (resolveDataCacheVersion), so it is in hand by now
 // and the dates are listed before the browser draws the first view; one
 // that answers later lists them then. The selector stays disabled until the
@@ -4571,7 +4571,26 @@ function closeNavGroups(except) {
         if (g !== except) g.removeAttribute('open');
     });
 }
+// The current tab is bold over a green line; aria-current says the same to a
+// screen reader, on the tab and on the group that holds it.
+function markCurrentTab() {
+    document.querySelectorAll('.tabs .tab').forEach(tab => {
+        if (tab.classList.contains('active')) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('.nav-group').forEach(group => {
+        const summary = group.querySelector('summary');
+        if (group.querySelector('.tab.active')) summary.setAttribute('aria-current', 'true');
+        else summary.removeAttribute('aria-current');
+    });
+}
 function initNavGroups() {
+    // Tabs are opened from several places; all of them set the class.
+    const nav = document.querySelector('.tabs');
+    if (nav && typeof MutationObserver === 'function') {
+        new MutationObserver(markCurrentTab).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
+        markCurrentTab();
+    }
     document.querySelectorAll('.nav-group').forEach(group => {
         group.addEventListener('toggle', () => {
             if (group.open) closeNavGroups(group);

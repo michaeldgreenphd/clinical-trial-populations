@@ -28,7 +28,7 @@ engine.
 | `condition_ontology.json` | Condition category tree the app loads at startup (canonical copy lives in the engine, published here) |
 | `tests/` + `package.json` | Geography contracts, repository/docs wiring, Industry and Sex/Gender checks; CI runs on every push and pull request |
 | [AGENTS.md](AGENTS.md), [verify.md](verify.md) | Contributor constraints and the canonical setup, verification and integration guide |
-| `CNAME`, `.nojekyll`, `og-preview.png` | GitHub Pages plumbing and the social-share image |
+| `CNAME`, `.nojekyll`, `og-preview.png` | GitHub Pages plumbing and the social-share image (the top of the Overview, 1200 by 630 at twice the size; take it again when the look of that page changes) |
 
 ## How the data gets here
 
