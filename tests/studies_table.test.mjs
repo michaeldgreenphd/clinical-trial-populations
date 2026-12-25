@@ -133,12 +133,21 @@ test('a heading sorts by keyboard and says so, and the order list on a narrow sc
     assert.deepEqual([t.ids(), sorted(), t.el('studies-sort').value], [['NCT2', 'NCT1'], [['brief_title', 'ascending']], 'brief_title:asc']);
     t.press('studies-sort', { type: 'change', target: { value: 'enrollment:asc' } });
     assert.deepEqual(sorted(), [['enrollment', 'ascending']]);
-    for (const [, head] of SECTION.matchAll(/<th [^>]*data-sort="\w+">(.*?)<\/th>/g)) assert.match(head, /^<button type="button">[^<]+<\/button>$/);
+    for (const [, head] of SECTION.matchAll(/<th [^>]*data-sort="\w+">(.*?)<\/th>/g)) assert.match(head, /^<button type="button"><span>[^<]+<\/span><\/button>$/);
     const fields = t.heads.map((th) => th.dataset.sort);
     for (const [, value] of SECTION.matchAll(/<option value="([^"]+)"/g)) {
         const [field, direction] = value.split(':');
         assert.ok(fields.includes(field) && ['asc', 'desc'].includes(direction), value);
     }
+});
+
+test('a narrow screen clips the headings, so no key press lands on their buttons, and their words stay', () => {
+    assert.match(NARROW, /\.study-list thead \{[^}]*clip: rect\(0 0 0 0\)/);
+    assert.match(NARROW, /\.study-list thead button \{ visibility: hidden; \}/);
+    assert.match(NARROW, /\.study-list thead button > span \{ visibility: visible; \}/);
+    // With the arrow left in, Chrome reads the sorted column's heading as empty.
+    assert.match(NARROW, /\.study-list thead \[aria-sort\] button::after \{ content: none; \}/);
+    assert.match(NARROW, /\.study-controls > \.study-sort \{ display: grid; \}/, 'the order list takes their place');
 });
 
 test('the search looks in titles, NCT numbers and conditions, and its label says only that', () => {
@@ -204,7 +213,8 @@ test('each column is one heading, one cell, one choice in the menu and one rule 
     assert.deepEqual(heads.join(), ['title', ...marks.map((m) => m.field), ...columns.map((c) => c.key)].join());
     for (const { key } of columns) assert.ok(css.includes(`.study-list.hide-${key} .col-${key}`), `no rule hides ${key}`);
     // A narrow screen hides the headings, so each cell carries its own.
-    const names = [...SECTION.matchAll(/<th [^>]*\bcol-([\w-]+)"[^>]*>(?:<button type="button">)?([^<]+)</g)].slice(1);
+    const names = [...SECTION.matchAll(/<th [^>]*\bcol-([\w-]+)"[^>]*>(?:<button type="button"><span>)?([^<]+)</g)].slice(1);
+    assert.equal(names.length, heads.length - 1, 'every heading but the title');
     for (const [, key, name] of names) assert.match(row, new RegExp(`col-${key}" data-label="${name}"`));
     assert.match(NARROW, /td:not\(\.text-center\)::before \{ content: attr\(data-label\)/);
     assert.match(NARROW, /td\.text-center::after \{ content: attr\(data-label\)/);
