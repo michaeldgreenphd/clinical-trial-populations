@@ -20,7 +20,7 @@ engine.
 |---|---|
 | `index.html`, `app.js`, `styles.css` | The dashboard — a single-page app; every tab's markup and logic |
 | `geo/` | The Geography tab's modules (reader, renderer, UI), contract-tested |
-| `beta/approval-queue.jsx` | The beta Approval Queue tab — fetched and compiled in the browser at runtime |
+| `approval_queue.js` | The beta Approval Queue tab |
 | `about/`, `race/`, `geography/`, … | One-line redirect stubs so `/race` etc. deep-link into the app |
 | `data/` | The published data the dashboard fetches: demographics parts, summaries, extraction results, the pinned geography run (and, once the engine splits the data, the Studies-tab parts and detail shards beside the parts) |
 | `data/pilot_trials_manuscripts/` | Trial manuscript PDFs the site serves directly — manuscript links fall back to these when a paper has no DOI |

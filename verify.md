@@ -158,8 +158,8 @@ curl --fail --silent --output /dev/null http://127.0.0.1:8000/data/geo/active_ru
 Open <http://127.0.0.1:8000>. A successful HTTP response proves availability,
 not rendering. Use a disposable browser profile/tab state, inspect console and
 network failures, and capture the changed UI and its viewport in the report.
-Charts/maps and the beta React island need the external CDNs named in
-index.html/app.js; a blocked CDN is a verification limitation to record.
+Charts and maps need the external CDNs named in index.html/app.js; a blocked
+CDN is a verification limitation to record.
 
 Choose the affected rows; do not run every expensive desktop load for a prose
 edit. Fresh-load at 390px for the summary path: the mobile choice is made at
@@ -183,7 +183,7 @@ cover these distinctions; verify the browser when changing them.
 | Sex/Gender | Open `/?sg=v2#sex`, then Gender and methods; inspect five buckets, separate quality states and participant-count exclusions. `/?sg=v1#sex` selects the legacy mode. | A truly missing archive parser artifact can say unavailable/retired; an HTTP/server/network failure must stay retryable. Remove the request block and use Retry. Reported zero remains zero; unpublished bucket stays absent. |
 | Geography | Pin run/date visible; countries and US states, tier 1 and tier 3 remain separate; global cohort filters do not affect it. | Withheld values show gate_reason only; no substitute value, absent state or nonpolygon geography invented. Contract rejects unknown display_rule. |
 | Industry | Enter the public beta curtain, change Year/Condition and its own controls; compare cell values before/after column choices. | Custom zero columns shows the empty-selection message; invalid share parameters should not silently claim an unapplied filter; blocked industry JSON shows its load-error note. |
-| Approval Queue / extraction tools | Lazy dependencies load and rows appear; inspect queue decisions and filters if changed. | Cancel/wrong beta password does not enter the tab. Queue decisions are in-memory; reload is not persistence. Currently queue fetch errors collapse to empty inputs, so empty versus failed is a known gap, not a verified guarantee. |
+| Approval Queue / extraction tools | Rows appear with a link to each document; approve, undo and reject by keyboard, set each filter, and open the records without an answer. | Cancel/wrong beta password does not enter the tab. Queue decisions are in-memory; reload is not persistence. Block either CSV: the tab says that its files did not load, never that the queue is empty, and opening it again retries. |
 
 Phones normally load the latest summary and ignore the sgsnapshot URL parameter;
 they do not initialize the history selector in summary mode. Exercise archive
