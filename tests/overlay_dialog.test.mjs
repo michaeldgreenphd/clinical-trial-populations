@@ -446,8 +446,8 @@ test('focus that has already left the pop-up for another control is not moved on
 });
 
 test('when a link in the pop-up switched tabs, closing focuses the tab now on screen, not the hidden opener', () => {
-    // The sex/gender v2 breakdown's Methods link (sgOpenMethods) clicks the FAQ
-    // tab and leaves the pop-up open. The badge that opened it is still in the
+    // The sex/gender v2 breakdown's Methods link (openFaqEntry) opens the FAQ
+    // tab, then closes the pop-up. The badge that opened it is still in the
     // page, in the hidden Studies section, where focus() does nothing.
     const h = harness();
     const badge = openFromBadge(h);

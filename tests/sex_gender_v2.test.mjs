@@ -676,18 +676,6 @@ test('the modal divides by the engine\'s published total, not by a sum of the ro
     assert.ok(h.run("SG_CSV_KEEP.includes('n_total_parsed')"));
 });
 
-test('a legacy FAQ answer that contradicts parser v2 says so while the beta is on', () => {
-    // These entries describe the retired rule, which Race and Ethnicity still
-    // use, so they are labelled rather than hidden.
-    assert.equal((html.match(/sg-faq-retired/g) || []).length, 2);
-    const notReported = html.slice(html.indexOf('How is the "Not Reported (Missing)" category calculated?'));
-    assert.ok(notReported.slice(0, 900).includes('sg-faq-retired'), 'the enrollment-residual answer is unlabelled under v2');
-    const defined = html.slice(html.indexOf('How are Sex and Gender defined on this dashboard?'));
-    assert.ok(defined.slice(0, 900).includes('sg-faq-retired'), 'the strict-separation answer is unlabelled under v2');
-    // shown only with the beta on, through the same class the tabs use
-    assert.ok(/class="note sg-v2 sg-hidden sg-faq-retired"/.test(html));
-});
-
 test('a disabled control is not serialized into the share URL', () => {
     const fn = app.slice(app.indexOf('function updateShareUrl()'), app.indexOf('\nfunction ', app.indexOf('function updateShareUrl()') + 10));
     assert.ok(fn.includes('!el.disabled'), 'a disabled filter still travels in the URL');
@@ -862,7 +850,7 @@ test('the FAQ entry states the unit of each figure and the parser\'s rule for re
     assert.ok(!/\d+(\.\d+)?%/.test(faq), 'the FAQ states a fixed percentage');
     // the states are the engine's, mutually exclusive
     assert.match(faq, /lists participants only as Unknown/);
-    assert.match(faq, /Not reported: the trial posted no sex or gender table at all\./);
+    assert.match(faq, /<dt>Not reported<\/dt><dd>The trial posted no sex or gender table at all\.<\/dd>/);
     assert.match(faq, /A trial that lists Unknown beside female or male counts is Reported\./);
 });
 
