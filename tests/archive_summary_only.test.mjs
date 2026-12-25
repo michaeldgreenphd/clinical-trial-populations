@@ -242,7 +242,7 @@ test('choosing 2026-03-29 opens it as an aggregate archive instead of reverting'
     assert.equal(h.el('total-studies').textContent, '77,176');
     const loaded = h.toasts.filter((t) => t.msg.startsWith('Loaded '));
     assert.equal(loaded.length, 1);
-    assert.match(loaded[0].msg, /^Loaded 2026-03-29 snapshot — 77,176 studies$/,
+    assert.match(loaded[0].msg, /^Loaded 2026-03-29 snapshot: 77,176 studies$/,
         'the toast counts the summary, not its absent study list');
 });
 
@@ -304,7 +304,7 @@ test('back on Latest, the FDA rows return', async () => {
     assert.equal(h.el('fda-lead').textContent, 'Sponsors say that all of these 2 trials study a drug or device that FDA regulates.');
     assert.equal(h.el('fda-table').hidden, false, 'the table stays hidden on Latest');
     assert.match(h.el('fda-rows').innerHTML, />Drug only<\/th><td role="cell" class="num">1</);
-    assert.match(h.toasts.at(-1).msg, /^Loaded latest snapshot \(cached\) — 2 studies$/);
+    assert.match(h.toasts.at(-1).msg, /^Loaded latest snapshot \(cached\): 2 studies$/);
 });
 
 test('an archive with an FDA block still renders its numbers', () => {

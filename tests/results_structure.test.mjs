@@ -217,7 +217,7 @@ test('primary results as posted: each primary measure shown verbatim, with every
   const rec = (nct) => clone(s.records[nct]);
   // NCT99000001: one primary measure with a population, two groups, a participant denominator and one analysis.
   const html = O.reportedResultsHTML(rec('NCT99000001'), s, true);
-  assert.match(html, /<strong>Change in fictional score<\/strong> <span class="oc-sub">— Week 12<\/span>/);
+  assert.match(html, /<strong>Change in fictional score<\/strong> <span class="oc-sub">· Week 12<\/span>/);
   assert.match(html, /Analysis population, as stated for the measure: <q>Fictional: all randomised participants with a week 12 score\.<\/q>/);
   // The number analysed heads the table of group values, as on the registry's results page.
   assert.match(html, /<thead><tr><th scope="col"><span class="oc-vh">Row<\/span><\/th><th scope="col">Zorbatinib<\/th><th scope="col">Placebo<\/th><\/tr><\/thead>/);

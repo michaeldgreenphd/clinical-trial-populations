@@ -107,7 +107,7 @@ test('on a desktop archive the line names the archive, not the device', () => {
     h.run('dashboardSummary = ' + JSON.stringify(ARCHIVE) + '; renderFilterSummary(77176, true);');
     const text = h.text();
     assert.doesNotMatch(text, /desktop feature/, 'a desktop reader is told the filters are a desktop feature');
-    assert.match(text, /^<b>77,176<\/b> trials · the full dataset, unfiltered · /);
+    assert.match(text, /^<b>77,176<\/b> studies · the full dataset, unfiltered · /);
     assert.match(text, /this archive keeps totals only/);
     assert.match(text, /filters apply to the latest data and the complete snapshots/);
     assert.doesNotMatch(text, /bi-?weekly/i, 'the engine now keeps three complete snapshots about two weeks apart');
@@ -116,7 +116,7 @@ test('on a desktop archive the line names the archive, not the device', () => {
 test('the phone view keeps its text', () => {
     const h = harness({ mobile: true, summary: ARCHIVE });
     h.run('initFilterSummary(); renderFilterSummary(77176, true);');
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 test('the Filters button is off on an archive and back on the latest data and a complete snapshot', () => {
@@ -255,7 +255,7 @@ test('a phone whose summary did not load gets the desktop archive line and a gre
 // same controls the view reads (yearWindowEnds, condition-primary/-secondary
 // values), and is redrawn wherever the button is synced: a tab click, the
 // /#industry route and every renderDashboard.
-const ARCHIVE_LINE = '<b>77,176</b> trials · the full dataset, unfiltered · ' +
+const ARCHIVE_LINE = '<b>77,176</b> studies · the full dataset, unfiltered · ' +
     'this archive keeps totals only; filters apply to the latest data and the complete snapshots';
 // years is a range, '2009–2027', or an open end, 'from 2009'.
 const industryLine = (years, conditions = 'all conditions') =>
@@ -397,17 +397,17 @@ test('the phone summary view keeps its line on the Industry tab', () => {
     h.run('initFilterSummary();');
     h.el('industry').classList.add('active');
     h.run('renderFilterSummary(77176, true); syncFilterToggle();');
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 // index.html puts a fixed "Showing" label in front of the line on every tab,
 // for a screen reader, so each line opens with what is shown: a count of
-// trials or a noun phrase starting "the". A clause there ("Showing Industry
+// trials or studies, or a noun phrase starting "the". A clause there ("Showing Industry
 // Sponsors uses …") reads as a garden-path sentence.
 test('every line completes the Showing label in front of it', () => {
     assert.match(html, /<span class="sr-only">Showing<\/span>\s*<span class="filter-summary-text" id="filter-summary-text">/,
         'the label the lines are written to follow moved or changed');
-    const opens = (text) => assert.match(text, /^(<b>[\d,]+<\/b> trials|the )/,
+    const opens = (text) => assert.match(text, /^(<b>[\d,]+<\/b> (?:trials|studies)|the )/,
         `"Showing ${text.split(' · ')[0]}" does not read as a phrase`);
     const lines = [];
     const h = harness();
@@ -652,7 +652,7 @@ test('switching between the views over an archive shows the line where it applie
 test('a sub-view switch on the latest data and in the phone view leaves their lines alone', async () => {
     // The page's own controls: Study Type opens on Interventional.
     const latest = '<b>1,234</b> trials · <b>interventional</b> · results posted <b>2009–2026</b>';
-    const phone = '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature';
+    const phone = '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature';
     for (const [opts, line] of [[{ archive: false }, latest], [{ mobile: true }, phone]]) {
         const p = await viewPage(opts);
         for (const view of ['heatmap', 'sponsors', 'trend']) {
@@ -827,7 +827,7 @@ test('the phone summary view: /#industry after FAQ keeps the Filters button hidd
     assert.equal(h.btn.hidden, true, 'the phone summary view shows a Filters button');
     assert.equal(h.btn.getAttribute('aria-disabled'), null);
     assert.equal(h.panel.hidden, true, 'the phone summary view opened the panel');
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 // Changing the primary condition with a subcategory set. The Industry view
@@ -1080,7 +1080,7 @@ test('the phone summary view leaves its hidden button alone when the sponsor dat
     h.run(`industryLoadFailed = true; syncFilterToggle(); renderFilterSummary(77176, true);`);
     assert.equal(h.btn.hidden, true);
     assert.equal(h.btn.getAttribute('aria-disabled'), null);
-    assert.equal(h.text(), '<b>77,176</b> trials · the full dataset, unfiltered · filters are a desktop feature');
+    assert.equal(h.text(), '<b>77,176</b> studies · the full dataset, unfiltered · filters are a desktop feature');
 });
 
 // JSON that is not the sponsor dataset (Codex, PR #255): {} used to be kept

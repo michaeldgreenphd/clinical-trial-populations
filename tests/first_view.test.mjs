@@ -1688,7 +1688,7 @@ test('a phone opens on the desktop\'s first-view Overview: 75,607 trials, 58.9% 
     assert.equal(onPhone['stat-sub-race'].text, '44,516');
     assert.equal(onPhone['finding-headline'].html, '<strong>58.9%</strong> of these trials report race, but only <strong>38.3%</strong> report race and ethnicity together.');
     assert.equal(onPhone['finding-context'].text, '75,607 trials · 20.5-point gap · ethnicity reported by 40.6%');
-    same(phone.lastCounts(), [b.trials, b.trials_reporting_race, b.trials_reporting_ethnicity, b.trials_reporting_race_and_ethnicity]);
+    same(phone.lastCounts(), [b.trials, b.trials_reporting_race, b.trials_reporting_ethnicity, b.trials_reporting_race_and_ethnicity, 'INTERVENTIONAL']);
 
     // The trend chart: each year's ratio from by_results_year, over its trials.
     const years = Object.keys(b.by_results_year).sort();
@@ -1719,7 +1719,7 @@ test('a phone\'s other tabs stay on the all-study-type aggregates, and say so', 
     }
     for (const tab of ['race', 'ethnicity', 'sex', 'gender', 'studies', 'fda-oversight']) {
         openTab(phone, tab);
-        assert.equal(phone.text('filter-summary-text').html, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`, `the ${tab} tab`);
+        assert.equal(phone.text('filter-summary-text').html, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`, `the ${tab} tab`);
     }
     openTab(phone, 'overview');
     assert.equal(phone.text('filter-summary-text').html, `<b>75,607</b> trials · Interventional studies, results posted 2009–2026${DESKTOP_ONLY}`);
@@ -1741,8 +1741,8 @@ test('without the block a phone paints as before, and says All study types', asy
     assert.equal(a['total-studies'].text, '80,320');
     assert.equal(a['race-reporting'].text, '57.4%');
     assert.equal(a['stat-sub-total'].text, SHARE_HEADING);
-    assert.equal(b['filter-summary-text'].html, `<b>80,320</b> trials · the full dataset, unfiltered${DESKTOP_ONLY}`);
-    assert.equal(a['filter-summary-text'].html, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(b['filter-summary-text'].html, `<b>80,320</b> studies · the full dataset, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(a['filter-summary-text'].html, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`);
     const years = Object.keys(summary.byYear).sort();
     assert.ok(a.chart.series[0].data.every((v, i) => Object.is(v, (summary.byYear[years[i]].race_reported / summary.byYear[years[i]].total) * 100)));
     same(now.infos, [], 'a summary without the block is reported');
@@ -1779,7 +1779,7 @@ test('a block that fails the desktop\'s checks leaves the phone on all study typ
         const shown = p.overview();
         for (const id of OVERVIEW_IDS) same(shown[id], noBlock[id], `${name}: #${id}`);
         same(shown.chart, noBlock.chart, `${name}: the chart`);
-        assert.equal(shown['filter-summary-text'].html, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`, name);
+        assert.equal(shown['filter-summary-text'].html, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`, name);
         assert.equal(p.infos.length, 1, `${name}: not reported`);
         assert.match(p.infos[0][0], /^The phone Overview counts all study types: /);
     }
@@ -1803,7 +1803,7 @@ test('a phone keeps the block only while its summary is on screen', async () => 
     phone.run('dashboardSummary = __archive; renderDashboard();');
     assert.equal(phone.run('phoneFirstViewOnScreen()'), null);
     assert.equal(phone.text('total-studies').text, '70,000');
-    assert.equal(phone.text('filter-summary-text').html, `<b>70,000</b> trials · All study types, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(phone.text('filter-summary-text').html, `<b>70,000</b> studies · All study types, unfiltered${DESKTOP_ONLY}`);
     // loadData's phone branch takes the verdict before the summary goes on screen.
     assert.match(fnSource('async function loadData(date)'),
         /if \(summary\) \{[^}]*?phoneFirstView = await phoneFirstViewFor\(summary\);\s*dashboardSummary = summary;/);
@@ -1850,7 +1850,7 @@ test('a desktop paints exactly as before: its first view, and an archive summary
     same(paint(false), paint(true));
     // On a desktop the archive's line says why its filters are off (PR #255).
     assert.equal(paint(false)['filter-summary-text'].html,
-        '<b>80,320</b> trials · the full dataset, unfiltered · this archive keeps totals only; filters apply to the latest data and the complete snapshots');
+        '<b>80,320</b> studies · the full dataset, unfiltered · this archive keeps totals only; filters apply to the latest data and the complete snapshots');
     // A tab switch on a desktop leaves its line as its filters wrote it.
     for (const withRecords of [false, true]) {
         const p = page();
@@ -1907,6 +1907,7 @@ test('a phone checks the block against the declared default study type, not a re
         const p = await restored(value);
         assert.equal(p.text('total-studies').text, '75,607', `a restored ${value}`);
         assert.equal(p.text('race-reporting').text, '58.9%', `a restored ${value}`);
+        assert.match(p.text('finding-headline').html, /of these trials report race/, `a restored ${value}`);
         assert.equal(p.text('filter-summary-text').html, `<b>75,607</b> trials · Interventional studies, results posted 2009–2026${DESKTOP_ONLY}`, `a restored ${value}`);
         same(p.infos, [], `a restored ${value}`);
     }
@@ -1945,7 +1946,7 @@ test('a phone opened on /#industry says All study types, as the Industry tab doe
     const tab = await phonePage(phoneSummary());
     openTab(tab, 'industry');
     const clicked = tab.text('filter-summary-text').html;
-    assert.equal(clicked, `<b>80,320</b> trials · All study types, unfiltered${DESKTOP_ONLY}`);
+    assert.equal(clicked, `<b>80,320</b> studies · All study types, unfiltered${DESKTOP_ONLY}`);
     assert.equal(await viaRoute(false), clicked, 'the route left the Overview\'s line over Industry');
     assert.equal(await viaRoute(true), clicked);
 });

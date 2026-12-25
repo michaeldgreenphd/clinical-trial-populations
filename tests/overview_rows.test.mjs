@@ -24,19 +24,22 @@ const fnSource = (signature) => {
     return app.slice(at, end + 3);
 };
 const markup = html.slice(html.indexOf('<section id="overview"'), html.indexOf('</section>', html.indexOf('<section id="overview"')));
+const menu = html.slice(html.indexOf('<select id="study-type">'), html.indexOf('</select>', html.indexOf('<select id="study-type">')) + 9);
 const SOURCES = ['function renderOverviewTileContext(', 'function renderOverviewSexGender(', 'function renderOverviewFinding('].map(fnSource).join('\n');
 
 // 2,000 trials unless a test says otherwise.
 const COUNTS = { total: 2000, race: 1190, ethnicity: 810, both: 766, sex: 1980, gender: 18, sexGender: 16, allFour: 1 };
 
-function overview(counts = {}) {
-    const p = pageStub(markup);
+// studyType: the type chosen in the Filters panel. counted: the type that the caller names.
+function overview(counts = {}, { studyType = 'INTERVENTIONAL', counted } = {}) {
+    const p = pageStub(menu + markup);
+    p.document.getElementById('study-type').value = studyType;
     const c = { ...COUNTS, ...counts };
-    const context = vm.createContext({ document: p.document, c });
+    const context = vm.createContext({ document: p.document, c, counted });
     vm.runInContext(`${SOURCES}
         renderOverviewTileContext(c.total, c.race, c.ethnicity, c.both);
         renderOverviewSexGender(c.total, c.sex, c.gender, c.sexGender, c.allFour);
-        renderOverviewFinding(c.total, c.race, c.ethnicity, c.both);`, context);
+        renderOverviewFinding(c.total, c.race, c.ethnicity, c.both, counted);`, context);
     const cells = p.document.querySelector('.overview-rates').children;
     const is = (cell, name) => cell.classList.contains(name);
     const labels = cells.filter((cell) => is(cell, 'rate-label') && !is(cell, 'rate-top'));
@@ -112,4 +115,14 @@ test('under 100 trials the headline gives counts and says why', () => {
     const enough = overview({ total: 100, race: 60, ethnicity: 41, both: 38 });
     assert.equal(enough.text('finding-headline'), '60.0% of these trials report race, but only 38.0% report race and ethnicity together.');
     assert.equal(enough.p.document.getElementById('finding-context').hidden, true, 'the rows below give each number of that line');
+});
+
+test('the headline calls a count trials only where every study in it is interventional', () => {
+    const said = (options) => [{ total: 0, race: 0, ethnicity: 0, both: 0 }, { total: 99, race: 1, ethnicity: 3, both: 0 }, {}]
+        .map((counts) => overview(counts, options)).flatMap((p) => [p.text('finding-headline'), p.text('finding-context')]);
+    const trials = said({}), studies = trials.map((line) => line.replaceAll('trials', 'studies'));
+    assert.equal(trials.filter((line) => /\btrials\b/.test(line)).length, 5, 'each headline, and the line below two of them');
+    for (const studyType of ['all', 'OBSERVATIONAL', 'NOT_A_TYPE']) assert.deepEqual(said({ studyType }), studies, studyType);
+    // The firstView block names its type, whatever a browser put back in the menu.
+    assert.deepEqual(said({ studyType: 'all', counted: 'INTERVENTIONAL' }), trials);
 });

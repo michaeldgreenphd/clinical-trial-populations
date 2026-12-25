@@ -156,6 +156,17 @@ test('the line and the chip say what the option chosen says', () => {
     }
 });
 
+test('only a count of interventional studies is one of trials', () => {
+    for (const { value } of page().el('study-type').options) {
+        const nouns = value === 'INTERVENTIONAL' ? ['trial', 'trials'] : ['study', 'studies'];
+        for (const [total, noun] of [[0, nouns[1]], [1, nouns[0]], [2, nouns[1]]]) {
+            const p = page({ total });
+            p.choose('study-type', value);
+            assert.equal(p.line().split(' · ')[0], `<b>${total}</b> ${noun}`, value);
+        }
+    }
+});
+
 test('the two participant bounds are one phrase', () => {
     for (const [least, most, phrase] of [['100', '', '100 or more'], ['', '2500', '2,500 or fewer'], ['0', '40', '0 to 40']]) {
         const p = page();
@@ -187,6 +198,13 @@ test('the keyboard goes on from the chip in the place of the one removed, then f
     assert.equal(p.line(), OPENING);
 });
 
+test('the × of a chip can be hit with a finger: 24px each way', () => {
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    const [, rule] = css.match(/\n\.filter-tag button \{([^}]*)\}/);
+    assert.match(rule, /min-width: 1\.5rem;/);
+    assert.match(rule, /min-height: 1\.5rem;/);
+});
+
 // Off the parser's counts (an archive from before them), the sex and gender
 // controls are disabled and filter nothing (sgApplyMode, sgReadFilters).
 test('a control that is off is not named', () => {
@@ -208,7 +226,7 @@ test('a menu with nothing chosen filters nothing and is not named', () => {
     assert.equal(p.line(), OPENING);
     assert.deepEqual(p.chips(), []);
     p.choose('study-type', 'NOT_A_TYPE');
-    assert.equal(p.line(), OPENING.replace('<b>interventional</b>', 'all study types'));
+    assert.equal(p.line(), '<b>1,234</b> studies · all study types · results posted <b>2009–2026</b>');
     assert.deepEqual(p.chips(), ['Type: All']);
     p.remove();
     assert.equal(p.line(), OPENING);

@@ -282,7 +282,8 @@ checked for contrast and for colour-vision separation before it ships.
 Colours, corners, shadows and textures are named once, in `:root` of
 `styles.css`, and a chart takes its colours from the constants at the top of
 `app.js`, which hold the same values; `tests/shared_tokens.test.mjs` keeps a
-colour of its own out of every other rule, script and page element.
+colour of its own out of every other rule, script and page element. Text comes
+in five sizes, also named there: 14, 16, 20, 24 and 32px.
 
 ## Pull request requirements
 

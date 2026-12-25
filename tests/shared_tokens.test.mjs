@@ -1,10 +1,11 @@
 /**
- * One name for each color, corner, shadow and texture: `:root` in styles.css.
+ * One name for each color, corner, shadow, texture and text size: `:root` in styles.css.
  *
  * What is pinned: a rule outside `:root` takes its color, corner and shadow
  * from a token; a gradient is only a texture or the lines behind a bar, never
  * a fade; the chart colors in app.js, which a canvas cannot read from a
  * stylesheet, are the same values; no other script, nor the page, holds a color;
+ * text comes in the design's five sizes;
  * and every token that is named exists, and every one that exists is used.
  */
 import { test } from 'node:test';
@@ -119,6 +120,15 @@ test('no script and no page markup has a color of its own', () => {
         assert.deepEqual(lines(text).filter((l) => literal.test(l)).map((l) => l.trim().slice(0, 120)), [], `${name} has a color of its own`);
     }
     assert.deepEqual([...html.matchAll(/(?:style|fill|stroke)="[^"]*"/g)].map((m) => m[0]).filter((a) => COLOR.test(a)), []);
+});
+
+test('text comes in five sizes', () => {
+    const px = (name) => parseFloat(token(name)) * 16;
+    const sizes = rules.filter((d) => d.name === 'font-size' && !/^(?:0|inherit)$/.test(d.value));
+    assert.ok(sizes.length > 200, `only ${sizes.length} sizes were read`);
+    assert.equal(say(sizes.filter((d) => !/^var\(--fs-[\w-]+\)$/.test(d.value))), '', 'a size is a token');
+    assert.deepEqual([...new Set(sizes.map((d) => px(d.value.slice(4, -1))))].sort((a, b) => a - b), [14, 16, 20, 24, 32]);
+    assert.equal(say(rules.filter((d) => d.name === 'font' && d.value !== 'inherit')), '', 'the shorthand hides a size');
 });
 
 test('every token that is named exists, and every one that exists is used', () => {

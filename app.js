@@ -344,14 +344,14 @@ function loadingFigureModel(summary) {
 // how current.
 function loadingFigureNote(summary, model) {
     const second = [];
-    if (Number.isFinite(summary.totalStudies)) second.push(`${summary.totalStudies.toLocaleString()} trials`);
+    if (Number.isFinite(summary.totalStudies)) second.push(`${summary.totalStudies.toLocaleString()} studies`);
     const asOf = summary.extracted_at ? new Date(summary.extracted_at) : null;
     if (asOf && !isNaN(asOf)) {
         second.push(`data as of ${asOf.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`);
         const lastYear = model.years[model.years.length - 1];
         if (String(asOf.getUTCFullYear()) === lastYear) second.push(`${lastYear} to date`);
     }
-    return ["Percent of each year's trials with posted results, all study types", second.join(' · ')].filter(Boolean);
+    return ["Percent of each year's studies with posted results, all types", second.join(' · ')].filter(Boolean);
 }
 
 // A small multiple in the Overview chart's colours: no grid, no legend, a
@@ -404,7 +404,7 @@ function loadingFigureSVG(model, width) {
     const [endA, endB] = apart(y(series[0].vals[last]), y(series[1].vals[last]));
     const startY = [startA, startB];
     const endY = [endA, endB];
-    const label = `Race reported by ${pct(model.race[0])} of trials with results posted in ${model.years[0]} and ${pct(model.race[last])} in ${model.years[last]}; race and ethnicity together by ${pct(model.both[0])} and ${pct(model.both[last])}.`;
+    const label = `Race reported by ${pct(model.race[0])} of studies with results posted in ${model.years[0]} and ${pct(model.race[last])} in ${model.years[last]}; race and ethnicity together by ${pct(model.both[0])} and ${pct(model.both[last])}.`;
     const axisY = H - B + 6;
     let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">`;
     svg += `<line class="lf-axis" x1="${f(x(0))}" x2="${f(x(last))}" y1="${axisY}" y2="${axisY}"/>`;
@@ -1864,7 +1864,7 @@ function paintOverviewFromBlock(b) {
     document.getElementById('race-reporting').textContent = share('trials_reporting_race');
     document.getElementById('ethnicity-reporting').textContent = share('trials_reporting_ethnicity');
     document.getElementById('both-reporting').textContent = share('trials_reporting_race_and_ethnicity');
-    renderOverviewFinding(total, race, eth, both);
+    renderOverviewFinding(total, race, eth, both, b.filter.study_type);
     renderOverviewTileContext(total, race, eth, both);
     // The parser's counts, when the block has them (all four, each a count of
     // its trials); a block without them (one from before the engine wrote
@@ -2237,9 +2237,9 @@ function renderPhoneScope() {
     const fv = phoneFirstViewOnScreen();
     if (fv && document.querySelector('.tab.active')?.dataset.tab === 'overview') {
         const b = fv.block;
-        renderFilterSummary(b.trials, true, `${fv.studyType} studies, results posted ${b.filter.results_year_from}\u2013${b.newest_results_year}`);
+        renderFilterSummary(b.trials, true, `trials \u00b7 ${fv.studyType} studies, results posted ${b.filter.results_year_from}\u2013${b.newest_results_year}`);
     } else {
-        renderFilterSummary(dashboardSummary.totalStudies, true, 'All study types, unfiltered');
+        renderFilterSummary(dashboardSummary.totalStudies, true, 'studies \u00b7 All study types, unfiltered');
     }
 }
 
@@ -4376,7 +4376,7 @@ async function initHistorySelector() {
             // Only now, with this dataset drawn, does the one it replaced go.
             retainSnapshots(chosen);
             const snapshotLabel = chosen === 'latest' ? 'latest' : chosen;
-            showToast(`Loaded ${snapshotLabel} snapshot${isCached ? ' (cached)' : ''} — ${datasetStudyCount().toLocaleString()} studies`, 'info', 3000);
+            showToast(`Loaded ${snapshotLabel} snapshot${isCached ? ' (cached)' : ''}: ${datasetStudyCount().toLocaleString()} studies`, 'info', 3000);
         } catch (err) {
             console.error('Snapshot switch failed:', err);
             showToast(`Snapshot "${chosen}" unavailable: ${err.message}. Reverting.`, 'error', 5000);
@@ -4763,7 +4763,7 @@ function disableFiltersForMobile() {
         if (hint) hint.textContent = last ? `(${YEAR_WINDOW_MIN}–${last} · full range shown)` : '(full range shown)';
         const note = document.createElement('p');
         note.className = 'mobile-note';
-        note.textContent = 'Filters are a desktop feature — this phone view shows pre-computed aggregates of the full dataset.';
+        note.textContent = 'Filters are a desktop feature. This phone view shows pre-computed aggregates of the full dataset.';
         filterSection.prepend(note);
     }
 
@@ -5539,11 +5539,17 @@ function renderOverviewSexGender(total, sex, gender, sexGender, allFour) {
 // an endpoint would mislead), and asserts nothing when the cohort is empty.
 // This is the geography tab's pattern generalised: a tab opens by saying what
 // its data says.
-function renderOverviewFinding(total, raceCount, ethCount, bothCount) {
+// On ClinicalTrials.gov only an interventional study is a clinical trial, so a
+// count of any other type is one of studies. studyType: the type counted, where
+// the Study Type filter may not say it (the firstView block). A summary of every
+// study still reads "trials" here: the engine's weekly gate paints its block
+// through that path (renderDashboard) and compares the words.
+function renderOverviewFinding(total, raceCount, ethCount, bothCount, studyType) {
     const box = document.getElementById('overview-finding');
     const head = document.getElementById('finding-headline');
     const ctx = document.getElementById('finding-context');
     if (!box || !head || !ctx) return;
+    const noun = (studyType || document.getElementById('study-type')?.value) === 'INTERVENTIONAL' ? 'trials' : 'studies';
 
     // The context line is shown where it carries the answer (no trials, too
     // few for a rate); with a rate, the rows below already give each number
@@ -5551,7 +5557,7 @@ function renderOverviewFinding(total, raceCount, ethCount, bothCount) {
     ctx.hidden = false;
     if (!total) {
         box.hidden = false;
-        head.textContent = 'No trials match these filters.';
+        head.textContent = `No ${noun} match these filters.`;
         ctx.textContent = 'Widen the year range or clear a filter to see a result.';
         return;
     }
@@ -5566,10 +5572,10 @@ function renderOverviewFinding(total, raceCount, ethCount, bothCount) {
     if (total < HEADLINE_MIN_TRIALS) {
         const verb = (n) => (n === 1 ? 'reports' : 'report');
         head.innerHTML = `<strong>${raceCount.toLocaleString()}</strong> of ` +
-            `${total.toLocaleString()} trials ${verb(raceCount)} race; ` +
+            `${total.toLocaleString()} ${noun} ${verb(raceCount)} race; ` +
             `<strong>${bothCount.toLocaleString()}</strong> ${verb(bothCount)} ` +
             'race and ethnicity together.';
-        ctx.textContent = `Under ${HEADLINE_MIN_TRIALS} trials, the headline gives counts, not percentages. ` +
+        ctx.textContent = `Under ${HEADLINE_MIN_TRIALS} ${noun}, the headline gives counts, not percentages. ` +
             'Widen the filters for a percentage.';
         box.hidden = false;
         return;
@@ -5579,9 +5585,9 @@ function renderOverviewFinding(total, raceCount, ethCount, bothCount) {
     const race = pct(raceCount), eth = pct(ethCount), both = pct(bothCount);
     const gap = race - both;
 
-    head.innerHTML = `<strong>${race.toFixed(1)}%</strong> of these trials report race, ` +
+    head.innerHTML = `<strong>${race.toFixed(1)}%</strong> of these ${noun} report race, ` +
         `but only <strong>${both.toFixed(1)}%</strong> report race and ethnicity together.`;
-    ctx.textContent = `${total.toLocaleString()} trials · ` +
+    ctx.textContent = `${total.toLocaleString()} ${noun} · ` +
         `${gap.toFixed(1)}-point gap · ethnicity reported by ${eth.toFixed(1)}%`;
     ctx.hidden = true;
     box.hidden = false;
@@ -5615,11 +5621,13 @@ function renderFilterSummary(total, unfiltered, scope) {
     const bold = (v) => `<b>${escapeHtml(v)}</b>`;
 
     const parts = [];
-    if (typeof total === 'number') parts.push(`${bold(total.toLocaleString())} ${total === 1 ? 'trial' : 'trials'}`);
-
     // Nothing is chosen where a link names a type that the menu does not
-    // have; getFilteredData reads that as "all".
+    // have; getFilteredData reads that as "all". Only interventional studies
+    // are trials (renderOverviewFinding).
     const type = document.getElementById('study-type');
+    const nouns = type && type.value === 'INTERVENTIONAL' ? ['trial', 'trials'] : ['study', 'studies'];
+    if (typeof total === 'number') parts.push(`${bold(total.toLocaleString())} ${nouns[total === 1 ? 0 : 1]}`);
+
     if (type) parts.push((type.value || 'all') === 'all' ? 'all study types' : bold(val('study-type').toLowerCase()));
 
     const y0 = val('year-start'), y1 = val('year-end');
@@ -5672,8 +5680,7 @@ function renderFilterSummary(total, unfiltered, scope) {
 function renderUnfilteredFilterSummary(el, total, scope) {
     // A phone's scope line (renderPhoneScope): what the open tab counts.
     if (scope) {
-        el.innerHTML = `<b>${escapeHtml(total.toLocaleString())}</b> trials \u00b7 ` +
-            `${escapeHtml(scope)} \u00b7 filters are a desktop feature`;
+        el.innerHTML = `<b>${escapeHtml(total.toLocaleString())}</b> ${escapeHtml(scope)} \u00b7 filters are a desktop feature`;
         return;
     }
     const btn = document.getElementById('filter-summary-toggle');
@@ -5717,7 +5724,7 @@ function renderUnfilteredFilterSummary(el, total, scope) {
         ].join(' \u00b7 ');
         return;
     }
-    el.innerHTML = `<b>${escapeHtml(total.toLocaleString())}</b> trials \u00b7 ` +
+    el.innerHTML = `<b>${escapeHtml(total.toLocaleString())}</b> studies \u00b7 ` +
         'the full dataset, unfiltered \u00b7 ' + (btn && btn.hidden
             ? 'filters are a desktop feature'
             : ARCHIVE_FILTERS_NOTE);

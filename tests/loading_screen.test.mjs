@@ -206,6 +206,8 @@ test('the loading screen credits its authors and announces progress accessibly',
     assert.ok(start >= 0 && end > start, 'index.html lost the loading overlay');
     const overlay = html.slice(start, end);
     const text = overlay.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    // The chart counts studies of every type, and only interventional ones are trials.
+    assert.match(text, /Studies that report race, and race with ethnicity/);
     assert.match(text, /Created and managed by Michael D\. Green and Maryam Aziz/);
     assert.match(overlay, /data-load-progress/);
     assert.match(overlay, /role="progressbar"[^>]*aria-valuemin="0"[^>]*aria-valuemax="100"[^>]*aria-valuenow="0"/);
@@ -261,8 +263,8 @@ test('the figure names its denominator, its size and how current it is', () => {
     const { call } = figureHarness();
     const m = call('loadingFigureModel', summaryFixture);
     assert.deepEqual(call('loadingFigureNote', summaryFixture, m), [
-        "Percent of each year's trials with posted results, all study types",
-        '6,000 trials · data as of Sep 27, 2026 · 2026 to date'
+        "Percent of each year's studies with posted results, all types",
+        '6,000 studies · data as of Sep 27, 2026 · 2026 to date'
     ]);
 });
 
@@ -271,7 +273,7 @@ test('the figure draws both lines, labels each end and says the same in words', 
     const out = svg(call('loadingFigureModel', summaryFixture), 416);
     assert.equal((out.match(/<path class="lf-line" pathLength="1"/g) || []).length, 2);
     for (const v of ['36%', '81%', '15%', '59%']) assert.match(out, new RegExp(`>${v}</text>`));
-    assert.match(out, /aria-label="Race reported by 36% of trials with results posted in 2009 and 81% in 2026; race and ethnicity together by 15% and 59%\."/);
+    assert.match(out, /aria-label="Race reported by 36% of studies with results posted in 2009 and 81% in 2026; race and ethnicity together by 15% and 59%\."/);
     assert.match(out, />Final Rule</, 'the 2017 marker the Overview chart carries is missing');
     assert.doesNotMatch(out, /NaN|undefined/);
 });

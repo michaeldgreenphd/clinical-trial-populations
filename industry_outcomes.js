@@ -496,7 +496,7 @@
     function listHTML(rows, run, shown, structure) {
         const body = rows.slice(0, shown).map(r => `
             <tr data-row="${esc(r.nct_id)}">
-                <td data-label="Trial"><button type="button" class="oc-open" data-nct="${esc(r.nct_id)}" aria-expanded="false" aria-controls="oc-detail">${esc(r.nct_id)}<span class="oc-open-hint" aria-hidden="true">Evidence</span><span class="oc-vh"> — show the evidence</span></button>
+                <td data-label="Trial"><button type="button" class="oc-open" data-nct="${esc(r.nct_id)}" aria-expanded="false" aria-controls="oc-detail">${esc(r.nct_id)}<span class="oc-open-hint" aria-hidden="true">Evidence</span><span class="oc-vh">, show the evidence</span></button>
                     <div class="oc-title">${esc(r.title)}</div>
                     <div class="oc-sub">${esc([r.area, r.area_secondary].filter(Boolean).join(' · '))}${r.in_audit ? ' <span class="oc-tag">Development collection</span>' : ''}</div></td>
                 <td data-label="Sponsor">${esc(r.sponsor)}${r.sponsor_state !== 'attributed' && !sponsorHidden(r.sponsor_individual_state) ? '<div class="oc-sub">as registered; not yet curated</div>' : ''}</td>
@@ -544,7 +544,7 @@
     const words = s => String(s || '').toLowerCase().replace(/_/g, ' ');
 
     function unitHTML(u, kind) {
-        const objective = [esc(u.measure_title), u.time_frame ? esc(u.time_frame) : '<span class="oc-absent">time frame not stated</span>'].join(' — ');
+        const objective = [esc(u.measure_title), u.time_frame ? esc(u.time_frame) : '<span class="oc-absent">time frame not stated</span>'].join(' · ');
         const comparison = u.group_titles && u.group_titles.length ? esc(u.group_titles.join(' vs ')) : '<span class="oc-absent">compared groups not identified</span>';
         return `
             <div class="oc-unit">
@@ -575,7 +575,7 @@
             ? `Posted ${esc(fmtDate(f.results_first_post_date))}`
             : `<strong>No posted results as of ${esc(fmtDate(rec.results.as_of))}.</strong> ${esc(REASONS[rec.results.sub_reason] || '')}`;
         const outcomes = f.registered_primary_outcomes.length
-            ? '<ul class="oc-list">' + f.registered_primary_outcomes.map(o => `<li>${esc(o.measure)}${o.time_frame ? ` <span class="oc-sub">— ${esc(o.time_frame)}</span>` : ''}</li>`).join('') + '</ul>'
+            ? '<ul class="oc-list">' + f.registered_primary_outcomes.map(o => `<li>${esc(o.measure)}${o.time_frame ? ` <span class="oc-sub">· ${esc(o.time_frame)}</span>` : ''}</li>`).join('') + '</ul>'
             : '<span class="oc-absent">None registered</span>';
         // When a person amended the conclusion or could not determine it, the method layer shows the method's own
         // recorded state (review.machine_trial_state), and the reviewed state sits with the person's decision below.
@@ -1141,7 +1141,7 @@
             : '<p class="oc-absent">No statistical analysis posted for this measure.</p>';
         return `
             <div class="oc-reported">
-                <p class="oc-rep-title"><strong>${esc(m.title || 'Untitled measure')}</strong>${m.time_frame ? ` <span class="oc-sub">— ${esc(m.time_frame)}</span>` : ''}</p>
+                <p class="oc-rep-title"><strong>${esc(m.title || 'Untitled measure')}</strong>${m.time_frame ? ` <span class="oc-sub">· ${esc(m.time_frame)}</span>` : ''}</p>
                 ${m.unit || m.param_type ? `<p class="oc-sub">${[m.param_type ? `Reported as ${esc(words(m.param_type))}` : '', m.unit ? `unit: ${esc(m.unit)}` : ''].filter(Boolean).join('; ')}</p>` : ''}
                 <p>Analysis population, as stated for the measure: ${m.population ? `<q>${esc(m.population)}</q>` : '<span class="oc-absent">not stated</span>'}</p>
                 ${analysed}${table}${noValues}
