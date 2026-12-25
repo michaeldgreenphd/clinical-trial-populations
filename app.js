@@ -3762,18 +3762,19 @@ function activeTabControl() {
     return group && !group.open ? group.querySelector('summary') : tab;
 }
 
-// Keys inside an open pop-up (index.html: onkeydown on each overlay). Escape
+// Keys inside an open pop-up (index.html: onkeydown on each overlay; the
+// password question listens on the document and names its overlay). Escape
 // closes it with its own close function. Tab and Shift+Tab move between its
 // controls and go round from the last to the first, so focus never reaches
 // the page behind.
-function overlayKeydown(event, close) {
+function overlayKeydown(event, close, overlay = event.currentTarget) {
     if (event.key === 'Escape') {
         event.preventDefault();
         close();
         return;
     }
     if (event.key !== 'Tab') return;
-    const dialog = event.currentTarget.firstElementChild;
+    const dialog = overlay.firstElementChild;
     if (!dialog) return;
     event.preventDefault();
     nextTabStop(dialog, document.activeElement, event.shiftKey).focus();
@@ -9017,19 +9018,27 @@ function unlockBeta() {
  */
 function showPasswordGate({ title, message, validator, errorMessage }) {
     return new Promise((resolve) => {
-        const overlay = document.getElementById('password-gate-overlay');
+        const id = 'password-gate-overlay';
+        const overlay = document.getElementById(id);
         if (!overlay) { resolve(null); return; }
+        // What asked, where the keyboard goes back to after the answer (closeOverlay). A menu
+        // closes as its tab is pressed, so for a tab in one it is the menu's name.
+        const asked = activatingControl || document.activeElement;
+        const from = openerOf(asked?.closest('.nav-group')?.querySelector('summary') || asked);
+        // A question still open ends first, as its Cancel does, so no one waits for its answer.
+        overlay.querySelector('.btn-cancel')?.click();
+        overlayOpeners[id] = from;
 
         overlay.innerHTML = `
-            <div class="password-gate-modal" role="dialog" aria-modal="true">
+            <div class="password-gate-modal" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="password-gate-title" aria-describedby="password-gate-message">
                 <div class="modal-header">
-                    <span>${escapeHtml(title)}</span>
+                    <span id="password-gate-title">${escapeHtml(title)}</span>
                     <button class="close-btn" type="button" aria-label="Cancel">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <p>${escapeHtml(message)}</p>
-                    <input type="password" id="password-gate-input" autocomplete="off" autofocus>
-                    <div class="password-gate-error" id="password-gate-error">${escapeHtml(errorMessage || 'Incorrect password.')}</div>
+                    <p id="password-gate-message">${escapeHtml(message)}</p>
+                    <input type="password" id="password-gate-input" aria-label="Password" autocomplete="off" autofocus>
+                    <div class="password-gate-error" id="password-gate-error" role="alert">${escapeHtml(errorMessage || 'Incorrect password.')}</div>
                     <div class="password-gate-actions">
                         <button type="button" class="btn-cancel">Cancel</button>
                         <button type="button" class="btn-submit">Unlock</button>
@@ -9045,10 +9054,10 @@ function showPasswordGate({ title, message, validator, errorMessage }) {
         const closeBtn = overlay.querySelector('.close-btn');
 
         const cleanup = () => {
-            overlay.style.display = 'none';
+            document.removeEventListener('keydown', onKey, true);
+            closeOverlay(id);
             overlay.innerHTML = '';
             overlay.onclick = null;
-            document.removeEventListener('keydown', onKey);
         };
 
         const finishSuccess = (match) => { cleanup(); resolve(match); };
@@ -9058,20 +9067,30 @@ function showPasswordGate({ title, message, validator, errorMessage }) {
             const pw = input.value || '';
             const match = validator(pw);
             if (match) { finishSuccess(typeof match === 'string' ? match : pw); return; }
-            errorEl.classList.add('visible');
+            // Taken away and shown again: a screen reader says an alert when it appears, so
+            // the second wrong answer is heard like the first.
+            errorEl.classList.remove('visible');
+            setTimeout(() => errorEl.classList.add('visible'), 30);
             input.select();
         };
 
-        const onKey = (e) => {
-            if (e.key === 'Escape') finishCancel();
-            if (e.key === 'Enter') tryUnlock();
-        };
+        // On the document while the question is open, and ahead of the page's own keys: a click
+        // on what lies around it, or the Back button, takes the keyboard out of the question.
+        const onKey = (e) => overlayKeydown(e, finishCancel, overlay);
 
         submitBtn.addEventListener('click', tryUnlock);
         cancelBtn.addEventListener('click', finishCancel);
         closeBtn.addEventListener('click', finishCancel);
-        overlay.onclick = (e) => { if (e.target === overlay) finishCancel(); };
-        document.addEventListener('keydown', onKey);
+        // The second click of a double click on what asked lands beside the question: it is no answer.
+        overlay.onclick = (e) => { if (e.target === overlay && !(e.detail > 1)) finishCancel(); };
+        // Enter answers from the field only: on Cancel it is a press of Cancel. The key ends here,
+        // or it would also press what has the keyboard after the answer and open its menu.
+        input.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            tryUnlock();
+        });
+        document.addEventListener('keydown', onKey, true);
 
         setTimeout(() => input.focus(), 30);
     });
