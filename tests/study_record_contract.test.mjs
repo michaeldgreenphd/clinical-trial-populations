@@ -114,7 +114,7 @@ function recordReads(source) {
 
 test('app.js reads no record field the contract leaves out', () => {
     const chains = recordReads(app);
-    const table = html.slice(html.indexOf('class="studies-table'), html.indexOf('</thead>', html.indexOf('class="studies-table')));
+    const table = html.slice(html.indexOf('<table id="studies-table"'), html.indexOf('</thead>', html.indexOf('<table id="studies-table"')));
     assert.ok(table.length > 0, 'index.html lost the studies table header');
     for (const m of table.matchAll(/data-sort="([^"]+)"/g)) chains.push([m[1]]);
     const unlisted = [...new Set(chains.map(uncovered).filter(Boolean))].sort();
@@ -188,7 +188,7 @@ test('every record field read outside the views that wait for their class is cor
         if (klass && klass !== 'core') needs.push(`${chain.join('.')} (${klass})`);
     }
     // The table sorts every row by its data-sort key.
-    const table = html.slice(html.indexOf('class="studies-table'), html.indexOf('</thead>', html.indexOf('class="studies-table')));
+    const table = html.slice(html.indexOf('<table id="studies-table"'), html.indexOf('</thead>', html.indexOf('<table id="studies-table"')));
     for (const m of table.matchAll(/data-sort="([^"]+)"/g)) {
         const klass = readClass([m[1]]);
         if (klass !== 'core') needs.push(`sort key ${m[1]} (${klass})`);

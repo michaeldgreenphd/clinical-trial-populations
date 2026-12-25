@@ -37,6 +37,9 @@ const fnAt = (sig) => {
 };
 const datasetBaseSrc = 'let NEWEST_PUBLISHED = null;\nlet DATA_RUN_DATE = null;\nasync function newestPublishedReady() { return NEWEST_PUBLISHED; }\n'
     + fnAt('function servedFromData(date)') + fnAt('function datasetKey(date)') + fnAt('function datasetBase(key)');
+// The Studies table's check and dash, which its Sex and Gender columns share.
+const marksSrc = app.slice(app.indexOf('const REPORTED_DIMENSIONS = ['), app.indexOf('];', app.indexOf('const REPORTED_DIMENSIONS = [')) + 3)
+    + fnAt('function reportedMark(field, open, tip)') + fnAt("function notReportedMark(tip = 'Not reported', words = 'Not reported')");
 
 // Code only: the block with its comments removed, so a prohibition is on what
 // runs, not on the prose that explains it.
@@ -64,7 +67,7 @@ function harness(opts = {}) {
     });
     // keyedFetch and fetchChecked are tests/data_cache_key.test.mjs's; here
     // they only add the key, through the stub fetch.
-    vm.runInContext("async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + block, context);
+    vm.runInContext("async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + marksSrc + block, context);
     // Values cross the vm realm boundary as plain JSON, so deepEqual compares
     // structure rather than realm-specific prototypes.
     const run = (src) => {
@@ -108,7 +111,7 @@ test('the four quality states render in fixed order, and a zero state is a zero 
     assert.deepEqual(empty.map((r) => r.count), [0, 0, 0, 0]);
 });
 
-test('each state renders its own badge or cross in the Studies table cell; states are never merged', () => {
+test('each state renders its own badge or dash in the Studies table cell; states are never merged', () => {
     const h = harness();
     h.run('sgTable = null; sgAvailable = true;');
     const cell = (over, field = 'sex') => h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, '${field}')`);
@@ -122,22 +125,22 @@ test('each state renders its own badge or cross in the Studies table cell; state
     assert.match(cell({ gender_labeled_binary_only: true }, 'gender'), /F\/M only/);
 });
 
-test('each pip answers for its own dimension: reported_sex for Sex, reported_gender for Gender', () => {
+test('each mark answers for its own dimension: reported_sex for Sex, reported_gender for Gender', () => {
     const h = harness();
     h.run('sgTable = null;');
     const dim = (over, field) => h.run(`sgDimensionReported(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, '${field}')`);
     // a gender-only trial: 51 rows in the shipped table report gender with
     // reported_sex false, and reported_any is true for all of them
     const genderOnly = { reported_sex: false, reported_gender: true, reported_any: true };
-    assert.equal(dim(genderOnly, 'sex'), false, 'a gender-only trial lit the Sex pip');
+    assert.equal(dim(genderOnly, 'sex'), false, 'a gender-only trial is checked for Sex');
     assert.equal(dim(genderOnly, 'gender'), true);
     // an ordinary sex-reporting trial
     assert.equal(dim({}, 'sex'), true);
     assert.equal(dim({}, 'gender'), false);
-    // both fields are in the lean row, so the pip needs no derivation anywhere
+    // both fields are in the lean row, so the mark needs no derivation anywhere
     const lean = h.run(`Object.keys(${JSON.stringify(row({}))})`);
     assert.ok(lean.includes('reported_sex') && lean.includes('reported_gender'));
-    // and the Sex column cell agrees with the Sex pip
+    // and the Sex column's cell agrees
     const cell = h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(genderOnly) })}, 'sex')`);
     assert.ok(!/demo-badge-check/.test(cell), 'the Sex column checked a trial that did not report sex');
 });
@@ -565,7 +568,7 @@ test("a column answers from its own table, never from the other dimension's stat
     const unknown = { sex_report_status: 'uninformative', reported_sex: false, reported_gender: false, has_sex_table: null, has_gender_table: null };
     for (const f of ['sex', 'gender']) {
         assert.ok(!/Uninformative/.test(cell(unknown, f)), `${f} asserted a state without knowing which table it describes`);
-        assert.match(cell(unknown, f), /not shipped to this view/);
+        assert.match(cell(unknown, f), /not shipped to this view.*>Not known</);
     }
     assert.ok(h.run("SG_CSV_KEEP.includes('has_sex_table') && SG_CSV_KEEP.includes('has_gender_table')"));
     const parsed = h.run("[...sgParseCsv('nct_id,has_gender_table\\nNCT1,False\\nNCT2,True\\n', SG_CSV_KEEP).entries()]");
@@ -705,7 +708,7 @@ test('a gender-only trial with a sex table gets a named Sex cell, not a blank bu
                    sex_report_status: 'reported', n_female: null, n_male: null, n_gender_diverse: 37 };
     const cell = h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, 'sex')`);
     assert.ok(!/<button[^>]*>\s*<\/button>/.test(cell), 'the Sex cell is an empty button');
-    assert.match(cell, /—/);
+    assert.match(cell, /demo-disabled.*>Not reported</);
     assert.match(cell, /carries no Female, Male or Unknown count/);
     // and the Gender column still reports
     assert.match(h.run(`sgDemographicCell(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row(over) })}, 'gender')`), /demo-badge-check/);

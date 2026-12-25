@@ -93,7 +93,8 @@ const SOURCES = [
     fnSource('function refreshStudiesTab()'),
     slice('const ARCHIVE_NO_STUDY_LIST', '\n'),
     fnSource('function prepareStudiesTab()'),
-    fnSource('function renderStudiesTable()'),
+    slice('// ── The Studies table: one row for each study', '// ── end Studies table'),
+    slice('const REPORTED_DIMENSIONS = [', '];'),
     fnSource('function summaryListsLocations(study)'),
     // The FDA tab's constants, fdaClassOf and renderFdaOversight, which ends
     // where the Geography tab's doc comment starts.
@@ -104,7 +105,7 @@ const SOURCES = [
 // call. The chart renderers, filters and pager are not under test.
 const SCAFFOLD = `
 let data = null; let datasetReader = null; let dashboardSummary = null; let studiesTabReady = false;
-let charts = {}; let currentPage = 0; let studiesPageSize = 15; let currentSort = { field: null, direction: 'asc' };
+let charts = {}; let currentPage = 0; let studiesPageSize = 15; let currentSort = { field: 'results_date', direction: 'desc' };
 const snapshotCache = new Map();
 const calls = { render: 0, syncYearWindow: 0, chartsBuilt: 0 };
 function getFilteredData() { return data ? [...data] : []; }
@@ -126,9 +127,8 @@ function renderSexTrends() {} function renderGenderReportedParticipants() {} fun
 function renderGenderDistribution() {} function renderGenderTrends() {} function renderGeographyDashboard() {}
 function sgActive() { return false; } function sgApplyMode() {} function sgAfterRender() {}
 function renderIndustry() { calls.industry = (calls.industry || 0) + 1; }
-function initColumnPicker() {} function renderPagination() {} function fixTableScroll() {}
-function renderSparkline() { return ''; } function getTimeToReport() { return null; }
-function renderReportedCell() { return ''; } function renderDemographicCell() { return ''; }
+function initColumnPicker() {} function getTimeToReport() { return null; }
+function renderDemographicCell() { return ''; }
 function renderGeographyCell() { return ''; } function renderFdaCell() { return ''; } function renderPublications() { return ''; }
 function escapeHtml(t) { return String(t); }
 const COLORS = { reporting: { both: '#111', race: '#222', ethnicity: '#333' } };
@@ -266,15 +266,17 @@ test('the Studies tab says the archive keeps no study list, not "No studies foun
     await h.run('initHistorySelector()');
     await h.choose(DATE);
     // The switch redraws the open Studies tab (refreshStudiesTab).
-    assert.equal(h.el('study-count').textContent,
+    assert.equal(h.el('studies-headline').textContent,
         'This archive keeps no study list; its charts show the archive’s totals');
     assert.equal(h.el('studies-table-body').innerHTML, '');
+    assert.equal(h.el('pagination').hidden, true, 'a pager with no rows');
     // An archive that has a study list still counts its rows.
-    h.run(`dashboardSummary = { totalStudies: 9, recentStudies: [{ nct_id: 'NCT1' }] }; data = dashboardSummary.recentStudies; renderStudiesTable();`);
-    assert.equal(h.el('study-count').textContent, 'Showing 1–1 of 1 studies');
+    h.run(`dashboardSummary = { totalStudies: 9, recentStudies: [{ nct_id: 'NCT1' }, { nct_id: 'NCT2' }] }; data = dashboardSummary.recentStudies; renderStudiesTable();`);
+    assert.equal(h.el('studies-headline').textContent, 'The 2 newest of 9 studies');
+    assert.equal(h.el('study-count').textContent, '1 to 2 of 2, newest results first');
     // A list that is there but empty is not an absent one.
     h.run('dashboardSummary = { totalStudies: 9, recentStudies: [] }; data = dashboardSummary.recentStudies; renderStudiesTable();');
-    assert.equal(h.el('study-count').textContent, 'No studies found');
+    assert.equal(h.el('studies-headline').textContent, 'No studies found');
 });
 
 test('with the FDA tab open, the switch shows the tiles as absent, not zero and not Latest\'s', async () => {

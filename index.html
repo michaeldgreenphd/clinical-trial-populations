@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261224-geography">
+    <link rel="stylesheet" href="styles.css?v=20261225-studies">
     <!-- Non-render-blocking font loading -->
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"></noscript>
@@ -672,24 +672,30 @@
             <!-- The table draws at once from the core fields; the status row
                  below its controls follows the Studies-tab extras (app.js
                  renderExtrasStatus). -->
-            <div id="studies-ready-content" class="studies-ready-content">
-            <div class="chart-container">
-                <h3>Study Details</h3>
-                <p class="note">
-                    Click on any NCT ID to view the full trial on ClinicalTrials.gov.
-                    Click column headers to sort. Click checkmarks to view detailed demographic breakdowns.
-                </p>
+            <article>
+                <div class="tab-title"><h2>Studies</h2><p id="studies-date"></p></div>
+                <h3 class="tab-headline" id="studies-headline" aria-live="polite">Studies with posted results</h3>
+                <p class="tab-lead">A check means that the study reported it. Press a check for the counts behind it, or a title for the study’s full record. <span id="studies-limit"></span></p>
 
-                <div class="table-controls">
-                    <input type="text" id="study-table-search" placeholder="Search studies by title, ID, or condition..." />
-                    <div class="rows-per-page" id="studies-rows" title="Rows shown per page"><span class="rows-label">Rows</span><button type="button" class="rows-btn active" data-rows="15">15</button><button type="button" class="rows-btn" data-rows="25">25</button><button type="button" class="rows-btn" data-rows="50">50</button></div>
+                <div class="study-controls">
+                    <label class="study-search"><span id="study-search-label">Search by title, NCT number or condition</span>
+                        <input type="search" id="study-table-search" class="text-field" autocomplete="off"></label>
+                    <label class="study-sort">Order
+                        <select id="studies-sort" class="text-field">
+                            <option value="results_date:desc">Newest results</option>
+                            <option value="results_date:asc">Oldest results</option>
+                            <option value="brief_title:asc">Title, A to Z</option>
+                            <option value="enrollment:desc">Most enrolled</option>
+                            <option value="enrollment:asc">Fewest enrolled</option>
+                            <option value="completion_to_report_days:desc">Longest wait for results</option>
+                            <option value="completion_to_report_days:asc">Shortest wait for results</option>
+                        </select></label>
                     <details class="column-picker" id="column-picker">
-                        <summary>Add columns</summary>
+                        <summary>Choose columns</summary>
                         <div class="column-picker-menu" id="column-picker-menu">
                             <!-- checkboxes generated in app.js from STUDY_COLUMNS -->
                         </div>
                     </details>
-                    <span id="study-count" class="study-count"></span>
                 </div>
 
                 <div id="studies-extras-status" class="extras-status" hidden>
@@ -697,48 +703,42 @@
                     <p class="extras-status-line" tabindex="-1"><span class="extras-status-text" aria-live="polite"></span><span class="extras-status-bytes" aria-hidden="true"></span> <button type="button" class="detail-action extras-status-action" onclick="studiesExtrasAction()" hidden>Try again</button></p>
                 </div>
 
-                <div class="table-scroll-container">
-                    <div class="table-drag-bar" id="table-drag-bar">
-                        <span class="drag-bar-icon">&#9776;</span>
-                        <span class="drag-bar-label">Drag to scroll</span>
-                        <span class="drag-bar-icon">&#9776;</span>
-                    </div>
-                    <button class="table-scroll-btn table-scroll-left" id="table-scroll-left" aria-label="Scroll table left" title="Scroll left">&#9664;</button>
-                    <div class="table-wrapper" id="studies-table-wrapper">
-                        <table id="studies-table" class="studies-table" tabindex="-1">
-                            <thead>
-                                <tr>
-                                    <th data-sort="nct_id" class="sortable col-nct">NCT ID</th>
-                                    <th data-sort="brief_title" class="sortable col-title">Title</th>
-                                    <th data-sort="results_date" class="sortable col-results-date">Results Reported</th>
-                                    <th class="text-center col-reported" title="Which of the five dimensions this trial reports">Reported</th>
-                                    <th data-sort="completion_to_report_days" class="sortable col-time-to-report">Time to Report</th>
-                                    <th class="text-center col-details">Details</th>
-                                    <th class="text-center col-race">Race</th>
-                                    <th class="text-center col-ethnicity">Ethnicity</th>
-                                    <th class="text-center col-sex">Sex</th>
-                                    <th class="text-center col-gender">Gender</th>
-                                    <th class="text-center col-geography">Geography</th>
-                                    <th data-sort="enrollment" class="sortable text-right col-enrollment">Participants</th>
-                                    <th data-sort="start_date" class="sortable col-start">Study Start Date</th>
-                                    <th data-sort="primary_completion_date" class="sortable col-end">Study End Date</th>
-                                    <th data-sort="phase" class="sortable col-phase">Phase</th>
-                                    <th class="text-center sortable col-fda-drug" data-sort="is_fda_regulated_drug">FDA Drug</th>
-                                    <th class="text-center sortable col-fda-device" data-sort="is_fda_regulated_device">FDA Device</th>
-                                    <th class="text-center sortable col-unapproved" data-sort="is_unapproved_device">Unapproved Device</th>
-                                    <th class="col-publications">Publications</th>
-                                </tr>
-                            </thead>
-                            <tbody id="studies-table-body">
-                                <!-- Populated by JavaScript -->
-                            </tbody>
-                        </table>
-                    </div>
-                    <button class="table-scroll-btn table-scroll-right" id="table-scroll-right" aria-label="Scroll table right" title="Scroll right">&#9654;</button>
+                <p class="tab-note" id="studies-wide-note" hidden>These columns are wider than the page. Scroll the table sideways to see them all.</p>
+                <div class="study-table-box" id="studies-table-wrapper" role="region" aria-label="Table of studies">
+                    <table id="studies-table" class="plain-table study-list" role="table" aria-labelledby="studies-headline" tabindex="-1">
+                        <thead role="rowgroup">
+                            <tr class="study-group" role="row"><td role="cell" class="col-title"></td><th role="columnheader" scope="colgroup" colspan="5" aria-colspan="5">Reported by the study</th></tr>
+                            <tr role="row">
+                                <th role="columnheader" scope="col" class="col-title" data-sort="brief_title"><button type="button">Study</button></th>
+                                <th role="columnheader" scope="col" class="text-center col-race">Race</th>
+                                <th role="columnheader" scope="col" class="text-center col-ethnicity">Ethnicity</th>
+                                <th role="columnheader" scope="col" class="text-center col-sex">Sex</th>
+                                <th role="columnheader" scope="col" class="text-center col-gender">Gender</th>
+                                <th role="columnheader" scope="col" class="text-center col-geography">Geography</th>
+                                <th role="columnheader" scope="col" class="col-results-date" data-sort="results_date"><button type="button">Results posted</button></th>
+                                <th role="columnheader" scope="col" class="num col-enrollment" data-sort="enrollment"><button type="button">Enrolled</button></th>
+                                <th role="columnheader" scope="col" class="col-phase" data-sort="phase"><button type="button">Phase</button></th>
+                                <th role="columnheader" scope="col" class="col-start" data-sort="start_date"><button type="button">Started</button></th>
+                                <th role="columnheader" scope="col" class="col-end" data-sort="primary_completion_date"><button type="button">Primary completion</button></th>
+                                <th role="columnheader" scope="col" class="col-time-to-report" data-sort="completion_to_report_days"><button type="button">Completion to results</button></th>
+                                <th role="columnheader" scope="col" class="col-fda-drug" data-sort="is_fda_regulated_drug"><button type="button">FDA-regulated drug</button></th>
+                                <th role="columnheader" scope="col" class="col-fda-device" data-sort="is_fda_regulated_device"><button type="button">FDA-regulated device</button></th>
+                                <th role="columnheader" scope="col" class="col-unapproved" data-sort="is_unapproved_device"><button type="button">Device not yet approved</button></th>
+                                <th role="columnheader" scope="col" class="col-publications">Publications</th>
+                            </tr>
+                        </thead>
+                        <tbody id="studies-table-body" role="rowgroup">
+                            <!-- Populated by JavaScript -->
+                        </tbody>
+                    </table>
                 </div>
-                <div id="pagination"></div>
-            </div>
-            </div> <!-- end studies-ready-content -->
+                <p class="tab-note" id="studies-fm-note" hidden>F/M only: the study’s gender table lists only female and male, so the site counts it as sex.</p>
+                <div class="tab-pager" id="pagination">
+                    <p id="study-count" role="status"></p>
+                    <div class="text-switch" id="studies-rows" role="group" aria-label="Rows per page"><span aria-hidden="true">Rows</span><button type="button" data-rows="15" aria-pressed="true">15</button><button type="button" data-rows="25" aria-pressed="false">25</button><button type="button" data-rows="50" aria-pressed="false">50</button></div>
+                    <div><button type="button" class="outline-btn" id="studies-previous"></button><button type="button" class="outline-btn" id="studies-next"></button></div>
+                </div>
+            </article>
         </section>
 
         <!-- Geography Tab -->
@@ -1734,6 +1734,6 @@
     <script defer src="industry_outcomes.js?v=20261213-results-structure12-person-sponsors"></script>
     <script defer src="census_benchmarks.js?v=20261114-census6"></script>
     <script defer src="device_links.js?v=20261114-device-links6"></script>
-    <script defer src="app.js?v=20261224-geography"></script>
+    <script defer src="app.js?v=20261225-studies"></script>
 </body>
 </html>
