@@ -3180,6 +3180,18 @@ footer p {
     margin-top: 1.5rem;
 }
 
+.fda-link {
+    color: var(--primary-color);
+    font-weight: 600;
+    font-size: var(--fs-body);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.fda-link:hover {
+    text-decoration: underline;
+}
+
 /* ---------------------------------------------------------------------------
    Extraction Pipeline Tabs (Beta)
 --------------------------------------------------------------------------- */
