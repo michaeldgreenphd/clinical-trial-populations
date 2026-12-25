@@ -105,6 +105,12 @@ test('the sentences are about trials only where every study counted is intervent
     assert.match(sentences(one)[2], /^1 of the 2 device trials studies a device/);
     assert.match(draw([trial(true, false), trial(false, false)]).text('fda-lead'), /^Sponsors say that 1 of these 2 trials \(50\.0%\) studies a drug/);
     for (const text of sentences([], summary('data'))) { assert.match(text, /\bstudies\b/); assert.doesNotMatch(text, /\btrials?\b/); }
+
+    // The table: its headings, and the count that stands under each name on a narrow screen.
+    const table = (...args) => { const { text, els } = draw(...args), rows = els['fda-rows'].innerHTML;
+        return [text('fda-count-head'), text('fda-share-noun'), ...[...rows.matchAll(/<small>(.*?)<\/small>/g)].map((m) => m[1]), /no \w+ to compare/.exec(rows)[0]]; };
+    assert.deepEqual(table(one, null, 'all'), ['Studies', 'studies', '0 studies', '2 studies', '0 studies', '1 study', '0 studies', 'no studies to compare']);
+    assert.deepEqual(table(one), ['Trials', 'trials', '0 trials', '2 trials', '0 trials', '1 trial', '0 trials', 'no trials to compare']);
 });
 
 test('filters that leave a group, or everything, empty show no 0% and no old rows', () => {

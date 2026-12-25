@@ -8731,13 +8731,13 @@ function fdaView(trials) {
     };
 }
 
-// What the tab's sentences call the studies they count, and what one or many
-// of them do. Only an interventional study is a trial (renderOverviewFinding),
-// and a summary, for a phone or an archive with totals only, is of every type.
+// What the tab calls the studies it counts, and what one or many of them do.
+// Only an interventional study is a trial (renderOverviewFinding), and a
+// summary, for a phone or an archive with totals only, is of every type.
 function fdaWords() {
     return !dashboardSummary && document.getElementById('study-type').value === 'INTERVENTIONAL'
-        ? { noun: 'trials', one: 'studies', many: 'study' }
-        : { noun: 'studies', one: 'looks at', many: 'look at' };
+        ? { single: 'trial', noun: 'trials', one: 'studies', many: 'study' }
+        : { single: 'study', noun: 'studies', one: 'looks at', many: 'look at' };
 }
 
 /** The headline, and the line under it. */
@@ -8767,11 +8767,12 @@ function fdaText(v) {
 /** One row of the table. On a narrow screen the cells stand under one another by
  *  measure, so each repeats the row's name, and the first its trials. */
 function fdaRowHTML(r) {
+    const { single, noun } = fdaWords();
     const count = r.n.toLocaleString();
     const cell = (m, i) => {
-        const name = `<span class="fda-name" aria-hidden="true">${r.name}${i ? '' : `<small>${count} ${r.n === 1 ? 'trial' : 'trials'}</small>`}</span>`;
+        const name = `<span class="fda-name" aria-hidden="true">${r.name}${i ? '' : `<small>${count} ${r.n === 1 ? single : noun}</small>`}</span>`;
         const open = `<td role="cell" class="fda-share fda-${m}"`;
-        if (!r.n) return i ? '' : `${open} colspan="3"><span class="fda-rate">${name}<span class="fda-absent">no trials to compare</span></span></td>`;
+        if (!r.n) return i ? '' : `${open} colspan="3"><span class="fda-rate">${name}<span class="fda-absent">no ${noun} to compare</span></span></td>`;
         if (!Number.isFinite(r[m])) return `${open}><span class="fda-rate">${name}<span class="fda-absent">not recorded</span></span></td>`;
         return `${open}><span class="fda-rate">${name}<span class="fda-value">${r[m].toFixed(1)}%</span>` +
             `<span class="fda-bar" aria-hidden="true"><i style="--w:${r[m] / 100}"></i></span></span></td>`;
@@ -8782,7 +8783,7 @@ function fdaRowHTML(r) {
 function renderFdaOversight(filtered) {
     const el = (id) => document.getElementById(id);
     const v = fdaView(filtered);
-    const [headline, lead] = fdaText(v);
+    const [headline, lead] = fdaText(v), { noun, one, many } = fdaWords();
     el('fda-headline').textContent = headline;
     el('fda-lead').textContent = lead;
     const day = window.__dataExtractedAt;
@@ -8792,11 +8793,12 @@ function renderFdaOversight(filtered) {
     // Nothing to compare: no rows of zeros, and none of the last dataset's.
     const shown = Boolean(v && v.total);
     el('fda-table').hidden = !shown;
+    el('fda-count-head').textContent = noun[0].toUpperCase() + noun.slice(1);
+    el('fda-share-noun').textContent = noun;
     el('fda-rows').innerHTML = shown ? v.rows.map(fdaRowHTML).join('') : '';
     const devices = shown && Number.isFinite(v.unapproved) && v.devices > 0;
     el('fda-unapproved').hidden = !devices;
     if (devices) {
-        const { noun, one, many } = fdaWords();
         el('fda-unapproved-count').textContent = `${v.unapproved.toLocaleString()} of the ${v.devices.toLocaleString()} device ${noun} ` +
             `${v.unapproved === 1 ? one : many} a device that FDA had not yet approved or cleared, by the sponsor’s answer.`;
     }
