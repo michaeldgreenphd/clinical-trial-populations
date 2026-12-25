@@ -53,11 +53,7 @@ const token = (name) => {
 
 // The beta gate's own pop-up keeps its look.
 const GATE = /\.password-gate-/;
-// The study pop-ups, the messages and their labels still have colors and
-// corners of their own. They are the next change, which empties this list.
-const LATER = /\.(publications-list|methodology-disclaimer|breakdown-(modal|table)|quarantine-|detail-(section|row)|description|collaborators-list|outcomes-list|badge|alert|match-|original-label|modal-|study-details-modal|country-sites|explicit-unknown-badge|toast|sg-banner|sg-badge)/;
 const rules = all.filter((d) => d.selector !== ':root' && !GATE.test(d.selector));
-const kept = rules.filter((d) => !LATER.test(d.selector));
 const CORNER = /^(?:(?:0|50%|inherit|var\(--radius-[\w-]+\))(?: |$))+$/;
 const ownCorner = (d) => /radius$/.test(d.name) && !CORNER.test(d.value);
 const say = (list) => list.map((d) => `line ${d.line}: ${d.selector} { ${d.name}: ${d.value} }`).join('\n');
@@ -73,27 +69,20 @@ test('the stylesheet is read as it is written', () => {
 });
 
 test('no rule has a color of its own', () => {
-    assert.equal(say(kept.filter((d) => COLOR.test(d.value))), '', 'name the color in :root, or use a token that is there');
+    assert.equal(say(rules.filter((d) => COLOR.test(d.value))), '', 'name the color in :root, or use a token that is there');
 });
 
 test('corners and shadows are the shared ones', () => {
-    assert.equal(say(kept.filter(ownCorner)), '');
+    assert.equal(say(rules.filter(ownCorner)), '');
     // An inset line without blur outlines a swatch or marks a tab; it is not a shadow.
     const shadow = /^(?:none|var\(--elev-overlay\)|inset 0 -?[\d.]+(?:px)? 0(?: [\d.]+(?:px)?)? var\(--[\w-]+\)(?:, inset 0 0 0 [\d.]+px var\(--[\w-]+\))?)$/;
-    assert.equal(say(kept.filter((d) => d.name === 'box-shadow' && !shadow.test(d.value))), '');
-    assert.equal(say(kept.filter((d) => /^(?:-webkit-)?(?:text-shadow|filter|backdrop-filter)$/.test(d.name) && d.value !== 'none')), '');
+    assert.equal(say(rules.filter((d) => d.name === 'box-shadow' && !shadow.test(d.value))), '');
+    assert.equal(say(rules.filter((d) => /^(?:-webkit-)?(?:text-shadow|filter|backdrop-filter)$/.test(d.name) && d.value !== 'none')), '');
 });
 
 test('a gradient is a texture or the lines behind a bar', () => {
     const drawn = /^(?:#overview \.rate-bar|\.demo-bar|\.rs-[\w-]+|\.st-[\w-]+)$/;
-    assert.equal(say(kept.filter((d) => /gradient\(/.test(d.value) && !drawn.test(d.selector))), '');
-});
-
-test('the rules left for later still need it', () => {
-    const own = rules.filter((d) => LATER.test(d.selector) && (COLOR.test(d.value) || ownCorner(d)));
-    const names = LATER.source.match(/[a-z][\w-]*(?:\([^)]*\))?(?=\||\)$)/g);
-    assert.deepEqual(names.filter((n) => !own.some((d) => new RegExp(`\\.${n}`).test(d.selector))), [],
-        'these have no color or corner of their own any more: take them out of LATER');
+    assert.equal(say(rules.filter((d) => /gradient\(/.test(d.value) && !drawn.test(d.selector))), '');
 });
 
 // ── The scripts ──────────────────────────────────────────────────────────

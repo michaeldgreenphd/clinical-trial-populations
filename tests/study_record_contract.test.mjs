@@ -144,8 +144,8 @@ test('the source scan follows nested reads, not only top-level names', () => {
 // Everything else in app.js (the filters, the charts, the table's sort and
 // search, share links, the approval queue) runs over the records as loaded,
 // so a field it reads must be core, or the split would quietly empty it.
-const CLASS_AWARE = ['breakdownHtml', 'deriveFundingSource', 'pubLabel', 'publicationsHtml', 'renderDemographicCell',
-    'renderPublications', 'renderPublicationsDetail', 'renderStudySites', 'studyDetailsHtml'];
+const CLASS_AWARE = ['breakdownHtml', 'breakdownSource', 'deriveFundingSource', 'labelMark', 'leftOutRowsHtml', 'pubLabel', 'publicationsHtml',
+    'publicationsListHtml', 'renderDemographicCell', 'renderPublications', 'reviewedEvidenceHtml', 'studyDetailsHtml', 'studySitesHtml'];
 // The entry points that hand those renderers a record from studyView.
 const CLASS_VIEWS = ['renderStudiesTable', 'showStudyDetails', 'showBreakdown', 'showPublications', 'showGeographyBreakdown'];
 
@@ -517,6 +517,10 @@ test('the layout section says what the split spec says, word for word', () => {
         'ethnicity.raw_categories[].category': 'studies_tab',
         'sex.raw_categories[].omb_category': 'studies_tab',
         'gender.raw_categories[].omb_category': 'studies_tab',
+        'race.raw_categories[].count': 'studies_tab',
+        'ethnicity.raw_categories[].count': 'studies_tab',
+        'sex.raw_categories[].count': 'studies_tab',
+        'gender.raw_categories[].count': 'studies_tab',
         'race.unknown_ethnicity_only': 'core',
         'race.mena_in_white': 'core'
     });

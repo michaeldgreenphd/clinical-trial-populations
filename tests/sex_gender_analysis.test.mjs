@@ -19,7 +19,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { chartColorSource } from './chart_colors.mjs';
+import { popupSource } from './popup_source.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -56,7 +56,7 @@ function harness() {
         // handling); here it only puts the pop-up's markup on screen.
         drawOverlay: (id, markup) => { const o = el(id); o.innerHTML = markup; o.style.display = 'flex'; }
     });
-    vm.runInContext(chartColorSource(app) + 'async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n' + datasetBaseSrc + block, context);
+    vm.runInContext(popupSource(app) + 'async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n' + datasetBaseSrc + block, context);
     const run = (src) => {
         const v = vm.runInContext(src, context);
         return (v !== null && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v;
@@ -93,7 +93,7 @@ test('a record without the block, or with another schema version, is unavailable
     assert.equal(h.run(`sgAnalysis(${JSON.stringify({ sex_gender_analysis: lean({ schema_version: 'sex_gender_analysis/0.9' }) })})`), null);
     assert.deepEqual(h.run(`sgAnalysis(${JSON.stringify({ sex_gender_analysis: lean() })})`), lean());
     const detail = h.run(`sgAnalysisDetailHtml(${JSON.stringify({ nct_id: 'NCT1', sex_gender: row() })})`);
-    assert.match(detail, /unavailable for this record/);
+    assert.match(detail, /Unavailable for this record/);
     assert.match(detail, /older definition/);
     assert.ok(!/Sex only/.test(detail), 'a dimension was invented for a record without the block');
 });
@@ -102,15 +102,16 @@ test('the pop-up names the block as read, with the open rules, and shows no D3/D
     const h = harness();
     const study = { nct_id: 'NCT1', sex_gender: row(), sex_gender_analysis: lean({ reporting_dimension: 'both', gender_categories_status: 'derived', d3_total: 10, d5_strict: 9, explicit_unknown_with_values: true, unresolved: ['R-FS-01', 'R-IC-01', 'R-PO-01', 'R-GC-05'] }) };
     const detail = h.run(`sgAnalysisDetailHtml(${JSON.stringify(study)})`);
-    assert.match(detail, /Both sex and gender/);
-    assert.match(detail, /explicit Unknown beside reported values: yes/);
-    assert.match(detail, /incomplete composition: not evaluated/);
-    assert.match(detail, /gender-identity categories: not shown until their vocabulary is checked \(R-GC-05\)/);
+    const fact = (html, name) => (new RegExp(`<dt>${name}</dt><dd>(.*?)</dd>`).exec(html) || [])[1];
+    assert.equal(fact(detail, 'Reporting'), 'Both sex and gender');
+    assert.equal(fact(detail, 'Explicit Unknown beside reported values'), 'Yes');
+    assert.equal(fact(detail, 'Incomplete composition'), 'Not evaluated');
+    assert.equal(fact(detail, 'Gender identity categories'), 'Not shown until their vocabulary is checked (R-GC-05)');
     assert.ok(!/D3|D5|\b10\b|\b9\b/.test(detail.replace(/R-[A-Z]+-\d+/g, '')), 'the pop-up shows a D3/D5 count');
-    assert.match(detail, /R-FS-01, R-IC-01, R-PO-01, R-GC-05/);
+    assert.equal(fact(detail, 'Rules left open'), 'R-FS-01, R-IC-01, R-PO-01, R-GC-05');
     const neither = h.run(`sgAnalysisDetailHtml(${JSON.stringify({ sex_gender_analysis: lean({ reporting_dimension: 'neither', neither_reason: 'measure_present_no_usable_breakdown', composition_eligible: false }) })})`);
-    assert.match(neither, /Neither \(measure present without a usable breakdown\)/);
-    assert.match(neither, /outside the composition denominator/);
+    assert.match(fact(neither, 'Reporting'), /^Neither<small>measure present without a usable breakdown<\/small>$/i);
+    assert.equal(fact(neither, 'Composition'), 'Outside the composition denominator');
     // and the breakdown modal carries it
     h.run(`data = [${JSON.stringify(study)}]; sgTable = null; dashboardSummary = null;`);
     h.run("sgShowBreakdown('NCT1', 'sex')");
@@ -138,13 +139,24 @@ test('the analysis reader derives nothing from the legacy buckets', () => {
 });
 
 test('the study pop-up shows enrichment only when a record carries it, with leads labelled as proposals', () => {
-    const src = app.slice(app.indexOf('function studyDetailsHtml('), app.indexOf('\n}\n', app.indexOf('function studyDetailsHtml(')));
-    assert.ok(src.includes("has('enrichment', 'enrichment', 'detail')"), 'enrichment is read without waiting for its class');
-    assert.ok(src.includes("schema_version === 'enrichment/1.0'"), 'another namespace version would be rendered');
-    assert.ok(src.includes('never replaces'), 'the section does not say the evidence is beside the registry fields');
-    assert.ok(src.includes('lead)'), 'a review lead is not labelled as a lead');
-    assert.ok(src.includes('an unassessed label is not a negative'));
-    assert.ok(src.includes("method.run_coverage === 'partial'"), 'a partial run is named on the record');
-    // the canonical condition fields are rendered from their own keys, never from enrichment
-    assert.ok(!/primary_condition\s*=.*enrichment/.test(src));
+    const study = fnAt('function studyDetailsHtml(study, states)');
+    assert.ok(study.includes("has('enrichment', 'enrichment', 'detail')"), 'enrichment is read without waiting for its class');
+    assert.ok(study.includes('reviewedEvidenceHtml(study.enrichment)'));
+    const context = vm.createContext({ escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;') });
+    vm.runInContext(popupSource(app) + fnAt('function reviewedEvidenceHtml(enrichment)'), context);
+    const evidence = (record) => vm.runInContext(`reviewedEvidenceHtml(${JSON.stringify(record)})`, context);
+    const record = { schema_version: 'enrichment/1.0', fields: {
+        condition_area: { value_state: 'present', release_status: 'released', decision_ref: 'D-1',
+            method: { kind: 'model', model_id: 'm-1', taxonomy_version: 't-2', run_coverage: 'partial', units_completed: 1200, units_planned: 5000 },
+            value: { labels: [{ id: 'cancer', status: 'accepted' }, { id: 'heart', status: 'proposed', lead_kind: 'review' }] } },
+        setting: { value_state: 'unassessed', state_reason: 'not reached', method: {} } } };
+    const html = evidence(record);
+    assert.match(html, /beside the registry fields, which it never replaces/);
+    assert.match(html, /<dt>condition_area<\/dt><dd>cancer \(accepted\), heart \(proposed, review lead\)<small>model, m-1, t-2; decision D-1; released; partial run \(1,200 of 5,000 planned units;/, 'a review lead is not labelled as a lead, or a partial run is not named');
+    assert.match(html, /an unassessed label is not a negative/);
+    assert.match(html, /<dt>setting<\/dt><dd>unassessed: not reached</);
+    // Nothing without a record, and nothing from another version of it.
+    for (const none of [null, {}, { ...record, schema_version: 'enrichment/2.0' }, { schema_version: 'enrichment/1.0' }]) assert.equal(evidence(none), '');
+    // The canonical condition fields are rendered from their own keys, never from enrichment.
+    assert.ok(!/primary_condition\s*=.*enrichment/.test(study));
 });

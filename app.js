@@ -1378,7 +1378,7 @@ function demoConfig(config, spec = {}) {
 // absence below a rule, in italics and textured. Each share is the row's
 // count over the sum of the rows given, as the doughnut it replaces showed.
 //
-// rows   [{ label, value, color, texture?, absent?, note? }]
+// rows   [{ label, value, color, texture?, absent?, note?, small? }]
 // opts   { noun: 'participants', total?: denominator when it is not the
 //          sum of the rows (the reporting states count parse errors too),
 //          keepOrder?: true to keep the order given,
@@ -1387,7 +1387,8 @@ function demoConfig(config, spec = {}) {
 // A row's note is a tooltip on its label: the label takes keyboard focus,
 // the note shows on hover and on focus (styles.css, .demo-note) as the row's
 // last cell, spanning the row under the label and bar, and it is the label's
-// accessible description. A row without a note is drawn as before.
+// accessible description. A row without a note is drawn as before. A row's
+// small line is always in view, under the row at its full width.
 // No rows is a state of its own: the selection reported nothing, which is
 // said in words rather than drawn as a list of zeros.
 function demoScale(maxPct) {
@@ -1436,12 +1437,13 @@ function demoRowsHtml(rows, opts = {}) {
               `<span class="demo-note-mark" aria-hidden="true">&#9432;</span></span>`
             : `<span class="demo-label">${escapeHtml(r.label)}</span>`;
         const note = r.note ? `<span class="demo-note" role="tooltip" id="${noteId}">${escapeHtml(r.note)}</span>` : '';
+        const small = r.small ? `<span class="demo-small">${escapeHtml(r.small)}</span>` : '';
         return `<div class="demo-row${r.absent ? ' demo-absent' : ''}${first ? ' demo-first-absent' : ''}" role="listitem">` +
             label +
             `<span class="demo-bar" aria-hidden="true" style="--demo-step:${step}"><span class="demo-fill${tex}"${fill || fillTex}></span></span>` +
             `<span class="demo-pct">${shareText}</span>` +
             `<span class="demo-n">${Math.round(r.value).toLocaleString()}<span class="sr-only"> ${escapeHtml(noun)}</span></span>` +
-            note +
+            note + small +
             `</div>`;
     }).join('');
     return `<div class="demo-scale" aria-hidden="true"><span></span><span class="demo-ticks">${tickHtml}</span><span></span><span></span></div>` +
@@ -3552,16 +3554,15 @@ let studyModalToken = 0;
 
 // Put a pop-up's markup on screen. The pop-ups are modal dialogs: the box (the
 // overlay's first child) is the dialog, named by its heading. A fresh opening
-// notes what had focus and moves focus to the dialog itself, not to a control:
-// the breakdowns' Close button is at the foot of the box, and focusing it
-// would scroll a long pop-up to its end. index.html wires overlayKeydown on
+// notes what had focus and moves focus to the dialog itself, not to a control,
+// so a screen reader starts with its name. index.html wires overlayKeydown on
 // each overlay (Tab and Shift+Tab stay inside, Escape closes), and
 // closeOverlay gives focus back.
 //
 // A pop-up already on screen (redrawn as what it waits for lands, or by its
 // own Try again, which opens it afresh) keeps its scroll position and does
-// not play its entrance (slideUp) again, and focus that was inside it stays
-// inside it, without a second move: on the dialog if it was there, else on
+// not play its entrance (slideUp) again, a list the reader unfolded stays
+// open, and focus that was inside it stays inside it, without a second move: on the dialog if it was there, else on
 // the same section's line (its button, when it has one), else the close
 // button. Replacing the markup would otherwise send focus to the page behind.
 function drawOverlay(id, html, redraw) {
@@ -3575,7 +3576,9 @@ function drawOverlay(id, html, redraw) {
     const onDialog = hadFocus && active === box;
     const section = hadFocus && !onDialog && active.getAttribute ? active.getAttribute('data-state') : null;
     const same = hadFocus && !onDialog && !section ? controlSignature(active) : null;
+    const unfolded = open ? [...overlay.querySelectorAll('details[open] > summary')].map(s => s.textContent) : [];
     overlay.innerHTML = html;
+    if (unfolded.length) overlay.querySelectorAll('summary').forEach(s => { if (unfolded.includes(s.textContent)) s.parentElement.open = true; });
     const dialog = markDialog(overlay, id);
     overlay.classList.toggle('is-redrawn', open);   // styles.css: no entrance then
     if (box && dialog) dialog.scrollTop = top;
@@ -3585,7 +3588,7 @@ function drawOverlay(id, html, redraw) {
         const target = (onDialog && dialog)
             || (line && (line.querySelector('.detail-action') || line))
             || findSameControl(overlay, same)
-            || overlay.querySelector('.close-btn, .modal-close-btn');
+            || overlay.querySelector('.close-btn');
         if (target) target.focus({ preventScroll: true });
     } else if (!open) {
         overlayOpeners[id] = openerOf(activatingControl || active);
@@ -3669,10 +3672,13 @@ function closeOverlay(id) {
     if (target) target.focus();
 }
 
-// In the page and laid out: not detached, and not in a hidden tab, a closed
-// menu or a display: none box.
+// In the page and shown: not detached, and not in a hidden tab, a display:
+// none box or a closed <details> (a menu, a list folded away). Chrome gives
+// what a closed <details> holds boxes all the same, though focusing it does
+// nothing: boxes are counted only where a browser has no checkVisibility.
 function onScreen(el) {
-    return !!el && el.isConnected && el.getClientRects().length > 0;
+    if (!el || !el.isConnected) return false;
+    return el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0;
 }
 
 // The control that names the tab on screen: its tab button, or, while that
@@ -3705,10 +3711,9 @@ function overlayKeydown(event, close) {
 // Candidates for a Tab stop; isTabStop decides.
 const TAB_STOP_SELECTOR = 'a[href], button, input, select, textarea, summary, [tabindex]';
 
-// A control the keyboard can land on: enabled, not tabindex -1, and laid
-// out (an element inside a closed <details> or a display: none box is not).
+// A control the keyboard can land on: enabled, not tabindex -1, and shown.
 function isTabStop(el) {
-    return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0;
+    return !el.disabled && el.tabIndex >= 0 && onScreen(el);
 }
 
 // Where Tab (back: Shift+Tab) goes from `active` inside a dialog, in document
@@ -5998,6 +6003,71 @@ function renderPublications(study, tab = READY) {
 }
 
 
+// ── What the pop-ups share ───────────────────────────────────────────────
+
+// Every pop-up is one box: a bar that stays in view, with what the pop-up is
+// about and Close, and the content under it. The whole box scrolls
+// (drawOverlay keeps its place). wide: a study's details, in two columns.
+function popupHtml(bar, body, close, wide = false) {
+    return `<div class="popup${wide ? ' popup-wide' : ''}">
+        <div class="popup-bar">${bar}<button type="button" class="outline-btn close-btn" onclick="${close}">Close</button></div>
+        <div class="popup-body">${body}</div>
+    </div>`;
+}
+
+// One section of it; nothing to say, no section.
+function popupSection(heading, body) {
+    return body ? `<section><h4>${heading}</h4>${body}</section>` : '';
+}
+
+function popupStudyLine(study) {
+    return study.brief_title ? `<p class="popup-study">${escapeHtml(study.brief_title)}</p>` : '';
+}
+
+// Labeled rows, as markup: [name, value, a smaller line under the value]. A
+// row with no value is left out.
+function factRows(rows) {
+    const shown = rows.filter(([, value]) => value);
+    if (!shown.length) return '';
+    return `<dl class="fact-rows">${shown.map(([name, value, small]) =>
+        `<div><dt>${name}</dt><dd>${value}${small ? `<small>${small}</small>` : ''}</dd></div>`).join('')}</dl>`;
+}
+
+// A registry code in words: SINGLE_GROUP is "Single group". The engine writes
+// N/A where the record leaves a field empty; the registry's own NA says that
+// the question does not apply.
+const REGISTRY_WORDS = {
+    NA: 'Not applicable', 'N/A': 'Not given',
+    NON_RANDOMIZED: 'Not randomized', ACTIVE_NOT_RECRUITING: 'Active, not recruiting'
+};
+function registryWords(code) {
+    if (!code) return 'Not given';
+    const words = String(code).replaceAll('_', ' ').toLowerCase();
+    return REGISTRY_WORDS[code] || escapeHtml(words.charAt(0).toUpperCase() + words.slice(1));
+}
+
+// A list, as markup. A long one shows its first few entries and folds the
+// rest under their number; a single entry more is not worth a fold.
+function popupList(items, few = items.length, noun = '') {
+    const list = (part) => `<ul class="popup-list">${part.map(item => `<li>${item}</li>`).join('')}</ul>`;
+    if (items.length <= few + 1) return list(items);
+    return list(items.slice(0, few)) + `<details class="fold"><summary>${(items.length - few).toLocaleString()} more ${noun}</summary>` +
+        `<div>${list(items.slice(few))}</div></details>`;
+}
+
+// A study's publications: each citation, and under it the link to PubMed where
+// its number is known.
+function publicationsListHtml(refs, few) {
+    if (!refs.length) return '<p>No publications linked to this study.</p>';
+    // The engine can search PubMed for a trial whose record lists none.
+    const from = refs.some(ref => ref.source === 'pubmed') ? 'Found by searching PubMed for the trial\'s number.' : 'From the trial\'s ClinicalTrials.gov record.';
+    return `<p class="tab-note">${from}</p>` + popupList(refs.map((ref, i) =>
+        escapeHtml(pubLabel(ref, i)) + (ref.pmid
+            ? `<small><a href="https://pubmed.ncbi.nlm.nih.gov/${ref.pmid}/" target="_blank" rel="noopener">PMID ${ref.pmid} on PubMed</a></small>`
+            : '')), few, 'publications');
+}
+// ── end what the pop-ups share ───────────────────────────────────────────
+
 /**
  * Show full publications modal (used when the cell list is truncated
  * and the user clicks "show all").
@@ -6022,50 +6092,11 @@ function showPublications(nctId) {
 // The publications pop-up: the list once the references are here, the state
 // line until then. A study with none opens no pop-up, as before.
 function publicationsHtml(study, tab, redraw) {
-    const nctId = study.nct_id;
-    if (!('references' in study) && tab.state !== 'ready') {
-        return `<div class="breakdown-modal">
-        <h4>Publications \u2014 ${nctId}</h4>
-        <p class="modal-subtitle">Click outside to close</p>
-        ${stateLine(tab, 'publications', `showPublications('${nctId}')`)}
-        <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-    </div>`;
-    }
-    if (!study.references || study.references.length === 0) {
-        if (!redraw) return '';
-        return `<div class="breakdown-modal">
-        <h4>Publications \u2014 ${nctId}</h4>
-        <p class="note">No publications linked to this study.</p>
-        <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-    </div>`;
-    }
-
-    let html = `<div class="breakdown-modal">
-        <h4>Publications \u2014 ${nctId}</h4>
-        <p class="modal-subtitle">Click outside to close</p>
-        <div style="max-height: 400px; overflow-y: auto;">`;
-
-    study.references.forEach((ref, idx) => {
-        const url = ref.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${ref.pmid}/` : '#';
-        const source = ref.source === 'pubmed' ? 'PubMed' : 'ClinicalTrials.gov';
-
-        html += `
-            <div style="margin-bottom: 1rem; padding: 0.75rem; background: var(--tint); border-radius: var(--radius-sm);">
-                <div style="font-weight: 600; margin-bottom: 0.25rem;">
-                    <a href="${url}" target="_blank" style="color: var(--primary-color);">
-                        ${escapeHtml(pubLabel(ref, idx))}
-                    </a>
-                    <span style="font-size: var(--fs-small); color: var(--ink-2); margin-left: 0.5rem;">(${source}${ref.pmid ? ' \u2022 PMID ' + ref.pmid : ''})</span>
-                </div>
-            </div>
-        `;
-    });
-
-    html += `</div>
-        <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-    </div>`;
-
-    return html;
+    const refs = study.references || [];
+    const waiting = !('references' in study) && tab.state !== 'ready';
+    if (!waiting && !refs.length && !redraw) return '';
+    return popupHtml(`<h3>Publications of ${study.nct_id}</h3>`, popupStudyLine(study) +
+        (waiting ? stateLine(tab, 'publications', `showPublications('${study.nct_id}')`) : publicationsListHtml(refs)), 'closeBreakdown()');
 }
 
 let studiesTabReady = false;
@@ -6312,12 +6343,6 @@ function escapeHtml(text) {
     return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function truncateText(text, maxLength) {
-    if (!text || text === 'N/A') return text;
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength - 3) + '...';
-}
-
 // The answer to one of the registry's FDA questions.
 function renderFdaCell(value) {
     return value === true ? 'Yes' : value === false ? 'No' : 'No answer';
@@ -6555,22 +6580,12 @@ function showGeographyBreakdown(nctId) {
     const token = ++breakdownToken;
     const draw = (redraw) => {
         if (token !== breakdownToken || data !== rows) return;
-        const { study: fullStudy, states } = studyView(r, record, ['detail']);
-        const sitesHtml = renderStudySites(fullStudy, states.detail, `showGeographyBreakdown('${nctId}')`);
+        const { study, states } = studyView(r, record, ['detail']);
         const provenance = states.detail.from
-            ? `<p class="modal-subtitle detail-provenance">These sites are ${states.detail.from}, not from this archive's own run.</p>`
+            ? `<p class="detail-provenance">These sites are ${states.detail.from}, not from this archive's own run.</p>`
             : '';
-
-        const html = `<div class="breakdown-modal">
-        <h4>Study Sites \u2014 ${nctId}</h4>
-        <p class="modal-subtitle">${escapeHtml(fullStudy.brief_title || '')}</p>${provenance}
-        <p class="modal-subtitle">Click outside to close</p>
-        <div style="max-height: 500px; overflow-y: auto;">
-            ${sitesHtml}
-        </div>
-        <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-    </div>`;
-
+        const html = popupHtml(`<h3>Sites in ${nctId}</h3>`, popupStudyLine(study) + provenance +
+            studySitesHtml(study, states.detail, `showGeographyBreakdown('${nctId}')`), 'closeBreakdown()');
         drawOverlay('breakdown-overlay', html, redraw);
     };
     const waits = loadsFor(r, nctId, ['detail']);
@@ -6603,288 +6618,128 @@ function showBreakdown(nctId, categoryName) {
     waits.forEach(wait => wait.then(() => draw(true)));
 }
 
+// The categories a breakdown can hold, named as the registry's own tables name
+// them, in their order; a trial's label is quoted where it differs from these.
+const BREAKDOWN_CATEGORIES = {
+    race: {
+        american_indian_alaska_native: 'American Indian or Alaska Native',
+        asian: 'Asian',
+        black_african_american: 'Black or African American',
+        native_hawaiian_pacific_islander: 'Native Hawaiian or Other Pacific Islander',
+        white: 'White',
+        more_than_one_race: 'More than one race',
+        unknown_not_reported: 'Unknown or Not Reported',
+        other: 'Other'
+    },
+    ethnicity: {
+        hispanic_latino: 'Hispanic or Latino',
+        not_hispanic_latino: 'Not Hispanic or Latino',
+        unknown_not_reported: 'Unknown or Not Reported'
+    },
+    sex: { female: 'Female', male: 'Male', unknown: 'Unknown' },
+    gender: { woman: 'Woman', man: 'Man', nonbinary: 'Non-binary', transgender: 'Transgender', other: 'Other', unknown: 'Unknown' }
+};
+// The hues of the four tabs.
+const BREAKDOWN_COLORS = {
+    race: { default: DEMO_COLORS.race.white },
+    ethnicity: { default: DEMO_COLORS.ethnicity.hispanic },
+    sex: { female: DEMO_COLORS.sex.female, male: DEMO_COLORS.sex.male },
+    gender: { woman: DEMO_COLORS.gender.female, man: DEMO_COLORS.gender.male, default: DEMO_COLORS.gender.diverse }
+};
+
+// How a label that is not a category's own name was placed, in the words of
+// the engine's flags. A plain match says nothing.
+function labelMark(rc) {
+    const flags = rc.flags || [];
+    if (flags.some(f => f.includes('fuzzy_match_'))) return 'matched by similar spelling';
+    if (flags.includes('sex_label_in_gender_table')) return 'a sex label, in a table titled gender';
+    if (flags.includes('unmapped')) return 'matches no standard category';
+    return rc.confidence === 'high' || !rc.confidence ? '' : 'placed by a rule';
+}
+
+// What stands behind one row: the trial's own labels where they differ from
+// the category's name, then the participants the engine added to it, so that
+// a breakdown holds everyone in the trial's total: whoever is in none of the
+// counted rows is unknown, and where one table holds race and ethnicity, its
+// race rows are people who are not Hispanic or Latino.
+function breakdownSource(own, key, name, count) {
+    const quoted = new Map();
+    for (const rc of own) {
+        const label = String(rc.original || '').trim();
+        if (!label || label.toLowerCase() === name.toLowerCase()) continue;
+        const mark = labelMark(rc);
+        quoted.set(mark, (quoted.get(mark) || new Set()).add(`\u201c${label}\u201d`));
+    }
+    const parts = [...quoted].map(([mark, labels]) => [...labels].join(', ') + (mark ? ` (${mark})` : ''));
+    // An archive's rows carry no counts of their own: nothing to compare then.
+    const rest = own.every(rc => typeof rc.count === 'number') ? count - own.reduce((sum, rc) => sum + rc.count, 0) : 0;
+    if (rest > 0) {
+        const what = key === 'not_hispanic_latino' ? 'counted from the table\'s race rows' : 'in the trial\'s total but in none of its counted rows';
+        parts.push(rest < count ? `${rest.toLocaleString()} of these ${rest === 1 ? 'is' : 'are'} ${what}` : what.charAt(0).toUpperCase() + what.slice(1));
+    }
+    return parts.join('. ');
+}
+
+// Rows of a trial's table that name no category of it (a birth control method
+// in a race table): the engine keeps them out of the counts, with a reason.
+const LEFT_OUT_REASONS = {
+    unmapped_non_race_label: 'Not race categories',
+    asian_breakdown: 'Participants already counted in another Asian row',
+    race_label_in_sex_table: 'Race categories, in a table about sex',
+    unmapped_non_sex_label: 'Not sex categories',
+    unmapped_non_gender_label: 'Not gender categories'
+};
+function leftOutRowsHtml(labels) {
+    if (!labels.length) return '';
+    const byReason = new Map();
+    for (const q of labels) byReason.set(q.reason, [...(byReason.get(q.reason) || []), q]);
+    return popupSection('Rows left out of these counts', [...byReason].map(([reason, rows]) =>
+        `<p class="tab-note">${LEFT_OUT_REASONS[reason] || registryWords(reason)}</p>` +
+        factRows(rows.map(q => [`\u201c${escapeHtml(q.original)}\u201d`, typeof q.count === 'number' ? q.count.toLocaleString() : 'Not given']))).join(''));
+}
+
+// A race, ethnicity, sex or (older method) gender breakdown. The counts are
+// core. Until the trial's own labels are here, or where the view leaves them
+// out, the counts stand alone with a line saying where the labels are, and
+// nothing claims a label, a match or that a category was not listed.
 function breakdownHtml(study, categoryName, tab) {
     const nctId = study.nct_id;
-    const fieldData = study[categoryName];
-    if (!('raw_categories' in fieldData) && tab.state !== 'ready') {
-        return breakdownCountsHtml(study, categoryName, tab);
-    }
-
-    const categoryDisplay = categoryName.charAt(0).toUpperCase() + categoryName.slice(1);
-
-    // Build breakdown HTML
-    let html = `<div class="breakdown-modal">
-        <h4>${categoryDisplay} Distribution - ${nctId}</h4>
-        <p class="modal-subtitle">Click outside to close</p>
-        <table class="breakdown-table">
-            <thead><tr><th>NIH/OMB Category</th><th>Original Label</th><th>Match Quality</th><th>Count</th><th>Percent</th></tr></thead>
-            <tbody>`;
-
-    if (categoryName === 'race') {
-        // Race: show every standard NIH/OMB category; mark unreported ones with ✗
-        const ombCategories = [
-            { key: 'american_indian_alaska_native',    display: 'American Indian or Alaska Native' },
-            { key: 'asian',                            display: 'Asian' },
-            { key: 'black_african_american',           display: 'Black or African American' },
-            { key: 'native_hawaiian_pacific_islander', display: 'Native Hawaiian or Pacific Islander' },
-            { key: 'white',                            display: 'White' },
-            { key: 'more_than_one_race',               display: 'More than one race' },
-            { key: 'unknown_not_reported',             display: 'Unknown or Not Reported' }
-        ];
-
-        const ombTotals     = study.race?.omb_totals    || {};
-        const rawCategories = study.race?.raw_categories || [];
-
-        // Which OMB categories actually appear in this study's baseline data
-        // In mobile-slim mode, raw_categories is missing; fall back to non-zero omb_totals
-        const reportedSet = rawCategories.length > 0
-            ? new Set(rawCategories.map(rc => rc.omb_category))
-            : new Set(Object.entries(ombTotals).filter(([, v]) => v > 0).map(([k]) => k));
-
-        // Denominator includes all standard categories + any "other" unmapped counts
-        const grandTotal = ombCategories.reduce((s, c) => s + (ombTotals[c.key] || 0), 0)
-                         + (ombTotals.other || 0);
-        // Participants the table counted as Hispanic or Latino and gave no race:
-        // a part of the unknown count, shown on its own row below.
-        const ethnicityOnly = raceUnknownEthnicityOnly(study.race?.unknown_ethnicity_only, ombTotals.unknown_not_reported);
-
-        for (const cat of ombCategories) {
-            if (!reportedSet.has(cat.key)) {
-                // Category not part of this study's reporting structure
-                html += `<tr class="not-reported-row">
-                    <td>${escapeHtml(cat.display)}</td>
-                    <td class="original-label">Not reported</td>
-                    <td class="text-center"><span class="match-low">✗</span></td>
-                    <td>—</td>
-                    <td>—</td>
-                </tr>`;
-                continue;
-            }
-
-            const count   = (ombTotals[cat.key] || 0) - (cat.key === 'unknown_not_reported' ? ethnicityOnly : 0);
-            const percent = grandTotal > 0 ? ((count / grandTotal) * 100).toFixed(1) : '0.0';
-
-            // Aggregate original labels and best match quality from raw_categories
-            const matching       = rawCategories.filter(rc => rc.omb_category === cat.key);
-            const originalLabels = matching.length > 0
-                ? [...new Set(matching.map(rc => rc.original))].join(', ')
-                : cat.display;  // Fallback for mobile-slim
-            const bestConfidence = matching.length > 0
-                ? (matching.some(rc => rc.confidence === 'high')   ? 'high'   :
-                   matching.some(rc => rc.confidence === 'medium') ? 'medium' : 'low')
-                : null;
-            const hasFuzzy       = matching.some(rc => rc.flags?.some(f => f.includes('fuzzy_match')));
-            const hasUnmapped    = matching.some(rc => rc.flags?.includes('unmapped'));
-
-            let matchQuality = '';
-            if (bestConfidence === null) {
-                matchQuality = '<span class="match-na">-</span>';
-            } else if (bestConfidence === 'high') {
-                matchQuality = '<span class="match-high" title="Exact or case-insensitive match">✓ Exact</span>';
-            } else if (bestConfidence === 'medium' || hasFuzzy) {
-                matchQuality = '<span class="match-medium" title="Fuzzy string matching used">≈ Fuzzy</span>';
-            } else if (hasUnmapped) {
-                matchQuality = '<span class="match-low" title="Could not map to NIH/OMB category">⚠ Unmapped</span>';
-            } else {
-                matchQuality = '<span class="match-na">-</span>';
-            }
-
-            html += `<tr>
-                <td>${escapeHtml(cat.display)}</td>
-                <td class="original-label">${escapeHtml(originalLabels)}</td>
-                <td class="text-center">${matchQuality}</td>
-                <td>${count.toLocaleString()}</td>
-                <td style="--percent: ${percent}">${percent}%</td>
-            </tr>`;
+    const block = study[categoryName];
+    const names = BREAKDOWN_CATEGORIES[categoryName];
+    const colors = BREAKDOWN_COLORS[categoryName];
+    const totals = block.omb_totals || block.totals || {};
+    const labels = block.raw_categories || [];
+    const absence = (label, value, small) => ({ label, value, small, absent: true, texture: 'hatch', color: CHART_INK.absent });
+    // Participants the table counted as Hispanic or Latino and gave no race: a
+    // part of the unknown count, on a row of its own.
+    const ethnicityOnly = categoryName === 'race' ? raceUnknownEthnicityOnly(block.unknown_ethnicity_only, totals.unknown_not_reported) : 0;
+    const rows = [];
+    const unlisted = [];
+    const others = Object.keys(totals).filter(key => !(key in names)).map(key => [key, registryWords(key)]);
+    for (const [key, name] of [...Object.entries(names), ...others]) {
+        const own = labels.filter(rc => (rc.omb_category || rc.category) === key);
+        const count = (totals[key] || 0) - (key === 'unknown_not_reported' ? ethnicityOnly : 0);
+        if (!own.length && count <= 0) {
+            if (labels.length && key !== 'other' && key in names) unlisted.push(name);
+            continue;
         }
-
-        // The Hispanic or Latino participants the table gave no race: a part of
-        // the unknown count above, on its own row (engine: race.unknown_ethnicity_only).
-        if (ethnicityOnly > 0) {
-            const partPct = grandTotal > 0 ? ((ethnicityOnly / grandTotal) * 100).toFixed(1) : '0.0';
-            html += `<tr>
-                <td>${escapeHtml(RACE_ETHNICITY_ONLY_LABEL)}</td>
-                <td class="original-label">This table's Hispanic or Latino row</td>
-                <td class="text-center"><span class="match-na" title="Counted from the table's own rows: they add up exactly to the participants">-</span></td>
-                <td>${ethnicityOnly.toLocaleString()}</td>
-                <td style="--percent: ${partPct}">${partPct}%</td>
-            </tr>`;
-        }
-
-        // "Other" row only when unmapped labels contributed counts
-        if (ombTotals.other > 0) {
-            const otherRaw    = rawCategories.filter(rc => rc.omb_category === 'other');
-            const otherLabels = otherRaw.length > 0
-                ? [...new Set(otherRaw.map(rc => rc.original))].join(', ')
-                : 'Other';
-            const otherPct    = grandTotal > 0 ? ((ombTotals.other / grandTotal) * 100).toFixed(1) : '0.0';
-            html += `<tr>
-                <td>Other</td>
-                <td class="original-label">${escapeHtml(otherLabels)}</td>
-                <td class="text-center"><span class="match-low" title="Could not map to NIH/OMB category">⚠ Unmapped</span></td>
-                <td>${ombTotals.other.toLocaleString()}</td>
-                <td style="--percent: ${otherPct}">${otherPct}%</td>
-            </tr>`;
-        }
-    } else {
-        // Generic path for ethnicity / sex — build from omb_totals + raw_categories
-        const rawCategories = fieldData.raw_categories || [];
-        const totals = fieldData.omb_totals || fieldData.totals || {};
-        const grandTotal = Object.values(totals).reduce((s, v) => s + (v || 0), 0);
-
-        // Sort by count descending
-        const entries = Object.entries(totals)
-            .filter(([, count]) => count > 0)
-            .sort((a, b) => b[1] - a[1]);
-
-        for (const [key, count] of entries) {
-            const displayName = formatOmbCategory(key);
-            const percent = grandTotal > 0 ? ((count / grandTotal) * 100).toFixed(1) : '0.0';
-
-            // Find matching raw category for original label and confidence
-            const matching = rawCategories.filter(rc =>
-                rc.omb_category === key || rc.category === key
-            );
-            const originalLabels = matching.length > 0
-                ? [...new Set(matching.map(rc => rc.original))].join(', ')
-                : displayName;  // Fallback for mobile-slim
-            const bestConfidence = matching.length > 0
-                ? (matching.some(rc => rc.confidence === 'high') ? 'high' :
-                   matching.some(rc => rc.confidence === 'medium') ? 'medium' : 'low')
-                : null;
-            const hasFuzzy = matching.some(rc => rc.flags?.some(f => f.includes('fuzzy_match')));
-            const hasUnmapped = matching.some(rc => rc.flags?.includes('unmapped'));
-
-            let matchQuality = '';
-            if (bestConfidence === null) {
-                matchQuality = '<span class="match-na">-</span>';
-            } else if (bestConfidence === 'high') {
-                matchQuality = '<span class="match-high" title="Exact or case-insensitive match">✓ Exact</span>';
-            } else if (bestConfidence === 'medium' || hasFuzzy) {
-                matchQuality = '<span class="match-medium" title="Fuzzy string matching used">≈ Fuzzy</span>';
-            } else if (hasUnmapped) {
-                matchQuality = '<span class="match-low" title="Could not map to NIH/OMB category">⚠ Unmapped</span>';
-            } else {
-                matchQuality = '<span class="match-na">-</span>';
-            }
-
-            html += `<tr>
-                <td>${escapeHtml(displayName)}</td>
-                <td class="original-label">${escapeHtml(originalLabels)}</td>
-                <td class="text-center">${matchQuality}</td>
-                <td>${count.toLocaleString()}</td>
-                <td style="--percent: ${percent}">${percent}%</td>
-            </tr>`;
-        }
+        const small = labels.length ? breakdownSource(own, key, name, count) : '';
+        rows.push(key.startsWith('unknown') ? absence(name, count, small)
+            : { label: name, value: count, small, color: colors[key] || colors.default });
     }
+    if (ethnicityOnly > 0) rows.push(absence(RACE_ETHNICITY_ONLY_LABEL, ethnicityOnly, 'Counted from the table\'s Hispanic or Latino row'));
 
-    html += `</tbody></table>`;
-
-    // Quarantined labels section — show anomalous labels that were excluded
-    // from demographic totals because they don't match any plausible
-    // demographic term (e.g. birth control methods in a Race table)
-    const quarantined = study[categoryName]?.quarantined_labels || [];
-    if (quarantined.length > 0) {
-        html += `<div class="quarantine-section">
-            <h5 class="quarantine-header">Quarantined Labels (Manual Review Needed)</h5>
-            <p class="quarantine-note">These labels were found in a demographic table but do not match any known demographic category. Their counts have been <strong>excluded</strong> from the totals above to prevent data pollution.</p>
-            <table class="breakdown-table quarantine-table">
-                <thead><tr><th>Original Label</th><th>Count</th><th>Reason</th></tr></thead>
-                <tbody>`;
-        for (const q of quarantined) {
-            const reason = (q.reason || 'unmapped').replace(/_/g, ' ');
-            html += `<tr>
-                <td>${escapeHtml(q.original)}</td>
-                <td>${(q.count || 0).toLocaleString()}</td>
-                <td><span class="match-low">${escapeHtml(reason)}</span></td>
-            </tr>`;
-        }
-        html += `</tbody></table></div>`;
-    }
-
-    // If any category came from a Customized or combined measure, add an
-    // explanatory note so the user understands why some labels differ from
-    // standard NIH/OMB categories
-    const allRaw = study[categoryName]?.raw_categories || [];
-    if (allRaw.some(rc => rc.flags?.includes('customized_table'))) {
-        html += `<p class="modal-note modal-note-custom"><strong>Note:</strong> This study used a customized measure for ${categoryDisplay.toLowerCase()} that does not follow standard NIH/OMB categories. Labels are mapped to the closest standard category where possible; categories that could not be mapped are shown as "Other / Unmapped" with their original label preserved.</p>`;
-    }
-
-    html += `
-        <p class="modal-note"><strong>About Match Quality:</strong> "Exact" means the label matched our NIH/OMB mappings directly. "Fuzzy" means approximate string matching was used. "Unmapped" means the original label couldn't be classified into standard categories.</p>
-        <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-    </div>`;
-
-    return html;
-}
-
-// The breakdown before (or without) the Studies-tab extras: the categories
-// with participants and their shares, from the record's own totals (the same
-// denominators as the full breakdown), then a line saying where the original
-// labels, match quality and quarantined labels stand. Nothing here claims a
-// label, a match quality, or that a category was not reported.
-function breakdownCountsHtml(study, categoryName, tab) {
-    const nctId = study.nct_id;
-    const categoryDisplay = categoryName.charAt(0).toUpperCase() + categoryName.slice(1);
-    const RACE_ORDER = [
-        ['american_indian_alaska_native', 'American Indian or Alaska Native'],
-        ['asian', 'Asian'],
-        ['black_african_american', 'Black or African American'],
-        ['native_hawaiian_pacific_islander', 'Native Hawaiian or Pacific Islander'],
-        ['white', 'White'],
-        ['more_than_one_race', 'More than one race'],
-        ['unknown_not_reported', 'Unknown or Not Reported'],
-        ['other', 'Other']
-    ];
-    let rows;
-    let grandTotal;
-    if (categoryName === 'race') {
-        const ombTotals = study.race?.omb_totals || {};
-        grandTotal = RACE_ORDER.reduce((sum, [key]) => sum + (ombTotals[key] || 0), 0);
-        // The Hispanic or Latino participants the table gave no race: a part of
-        // the unknown count, on its own row after it, as in breakdownHtml.
-        const ethnicityOnly = raceUnknownEthnicityOnly(study.race?.unknown_ethnicity_only, ombTotals.unknown_not_reported);
-        rows = RACE_ORDER.flatMap(([key, label]) => {
-            const count = (ombTotals[key] || 0) - (key === 'unknown_not_reported' ? ethnicityOnly : 0);
-            const out = count > 0 ? [[label, count]] : [];
-            if (key === 'unknown_not_reported' && ethnicityOnly > 0) out.push([RACE_ETHNICITY_ONLY_LABEL, ethnicityOnly]);
-            return out;
-        });
-    } else {
-        const fieldData = study[categoryName];
-        const totals = fieldData.omb_totals || fieldData.totals || {};
-        grandTotal = Object.values(totals).reduce((sum, v) => sum + (v || 0), 0);
-        rows = Object.entries(totals).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])
-            .map(([key, count]) => [formatOmbCategory(key), count]);
-    }
-    const body = rows.map(([label, count]) => {
-        const percent = grandTotal > 0 ? ((count / grandTotal) * 100).toFixed(1) : '0.0';
-        return `<tr>
-                <td>${escapeHtml(label)}</td>
-                <td>${count.toLocaleString()}</td>
-                <td style="--percent: ${percent}">${percent}%</td>
-            </tr>`;
-    }).join('');
-    const rest = tab.state === 'absent'
-        ? `<p class="detail-state is-na">${escapeHtml(tab.text)}: original labels, match quality and quarantined labels.</p>`
+    const counted = rows.reduce((sum, r) => sum + r.value, 0);
+    const notes = [`Shares are of the ${counted.toLocaleString()} participants counted in these rows.`];
+    if (rows.some(r => (r.small || '').includes('\u201c'))) notes.push('In quotes: the label in the trial\'s own table.');
+    // The older gender counts file a table's Female and Male rows under Unknown.
+    if (unlisted.length && categoryName !== 'gender') notes.push(`Not in the trial's table: ${unlisted.join(', ')}.`);
+    const waiting = 'raw_categories' in block || tab.state === 'ready' ? ''
+        : tab.state === 'absent' ? `<p class="detail-state is-na">${escapeHtml(tab.text)}: the labels in the trial's own table, and rows left out of these counts.</p>`
         : stateLine(tab, 'category labels', `showBreakdown('${nctId}', '${categoryName}')`);
-    return `<div class="breakdown-modal">
-        <h4>${categoryDisplay} Distribution - ${nctId}</h4>
-        <p class="modal-subtitle">Click outside to close</p>
-        <table class="breakdown-table">
-            <thead><tr><th>NIH/OMB Category</th><th>Count</th><th>Percent</th></tr></thead>
-            <tbody>${body}</tbody>
-        </table>
-        ${rest}
-        <button class="modal-close-btn" onclick="closeBreakdown()">Close</button>
-    </div>`;
-}
-
-function formatOmbCategory(ombCat) {
-    // Convert snake_case to Title Case with spaces
-    return ombCat.split('_').map(word =>
-        word.charAt(0).toUpperCase() + word.slice(1)
-    ).join(' ');
+    return popupHtml(`<h3>${categoryName.charAt(0).toUpperCase() + categoryName.slice(1)} in ${nctId}</h3>`,
+        popupStudyLine(study) + `<div class="demo-rows">${demoRowsHtml(rows)}</div>` +
+        `<p class="tab-note">${notes.join(' ')}</p>` + waiting + leftOutRowsHtml(block.quarantined_labels || []), 'closeBreakdown()');
 }
 
 function closeBreakdown() {
@@ -6921,71 +6776,41 @@ function deriveFundingSource(study) {
     return 'Other';
 }
 
-// Format gender data for display - handles various data structures
-function formatGenderDisplay(study) {
-    // Check if gender data exists and is properly structured
-    if (!study.gender) return 'Not Reported';
+// The ages a study takes, from the registry's two bounds ("18 Years", "N/A").
+function studyAges(study) {
+    const bound = (age) => (age && age !== 'N/A' ? String(age).toLowerCase() : null);
+    const min = bound(study.min_age);
+    const max = bound(study.max_age);
+    if (!min && !max) return 'No limits stated';
+    if (!max) return `${min} and older`;
+    if (!min) return `Up to ${max}`;
+    if (min === max) return max;
+    // "18 to 65 years", and "6 months to 17 years".
+    const unit = (age) => age.replace(/^\d+ /, '').replace(/s$/, '');
+    return `${unit(min) === unit(max) ? min.split(' ')[0] : min} to ${max}`;
+}
+const POPULATION_WORDS = { 'Adult Only': 'Adults only', 'Pediatric Only': 'Children only', 'Pediatric Included': 'Children and adults' };
 
-    // Handle if gender is not an object (could be a string or other primitive)
-    if (typeof study.gender !== 'object') return 'Not Reported';
-
-    // Check if reported flag exists and is false
-    if (study.gender.reported === false) return 'Not Reported';
-
-    // Check if totals exists and is an object
-    if (!study.gender.totals || typeof study.gender.totals !== 'object') return 'Not Reported';
-
-    // Format the totals
-    const entries = Object.entries(study.gender.totals)
-        .filter(([key, value]) => value > 0 && key !== 'unknown')
-        .map(([key, value]) => {
-            // Capitalize first letter
-            const label = key.charAt(0).toUpperCase() + key.slice(1);
-            return `${label}: ${value.toLocaleString()}`;
-        });
-
-    // Add unknown at the end if it exists
-    if (study.gender.totals.unknown > 0) {
-        entries.push(`Unknown: ${study.gender.totals.unknown.toLocaleString()}`);
-    }
-
-    return entries.length > 0 ? entries.join(', ') : 'Not Reported';
+// Which demographics a study reported: the marks of its row in the table.
+function demographicsReported(study) {
+    const named = DEMOGRAPHIC_DIMENSIONS.filter(field => studyReportsDimension(study, field));
+    if (!named.length) return 'None of race, ethnicity, sex or gender';
+    const last = named.pop();
+    const words = named.length ? `${named.join(', ')} and ${last}` : last;
+    return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function renderPublicationsDetail(study, tab = READY, retry = '') {
-    // Until a study's references are here, the section says where they stand,
-    // never "No publications linked". A summary row's reference_count is a
-    // count, so the heading keeps it.
-    if (!('references' in study) && tab.state !== 'ready') {
-        const count = typeof study.reference_count === 'number' && study.reference_count > 0 ? ` (${study.reference_count})` : '';
-        return `<div class="detail-section">
-            <h5>Publications${count}</h5>
-            ${stateLine(tab, 'publications', retry)}
-        </div>`;
-    }
-    const refs = study.references || [];
-    if (refs.length === 0) {
-        return `<div class="detail-section">
-            <h5>Publications</h5>
-            <p class="note">No publications linked to this study.</p>
-        </div>`;
-    }
+// What a sponsor's registry class adds to its name.
+const SPONSOR_KINDS = {
+    INDUSTRY: 'Industry', NIH: 'NIH', FED: 'U.S. federal agency', NETWORK: 'Research network',
+    OTHER_GOV: 'Other government body', INDIV: 'Individual'
+};
 
-    let pubsHtml = refs.map(ref => {
-        const url = ref.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${ref.pmid}/` : '#';
-        const source = ref.source === 'pubmed' ? 'PubMed' : 'ClinicalTrials.gov';
-        const citation = ref.citation || ref.title || `Publication ${ref.pmid || ''}`;
-        return `<li>
-            <a href="${url}" target="_blank">${escapeHtml(citation)}</a>
-            <span class="badge">${source}</span>
-        </li>`;
-    }).join('');
-
-    return `<div class="detail-section">
-        <h5>Publications (${refs.length})</h5>
-        <ul class="publications-list">${pubsHtml}</ul>
-    </div>`;
-}
+// Who a trial's masking can cover, by the record's own fields.
+const MASKED_PEOPLE = [
+    ['subject_masked', 'participants'], ['caregiver_masked', 'care providers'],
+    ['investigator_masked', 'investigators'], ['outcomes_assessor_masked', 'outcome assessors']
+];
 
 // The study pop-up opens at once (4a): the core fields straight away, and
 // each section whose fields are on their way shows the hairline meter until
@@ -7009,82 +6834,33 @@ function showStudyDetails(nctId) {
     waits.forEach(wait => wait.then(() => draw(true)));
 }
 
-function studyDetailsHtml(fullStudy, states) {
-    const retry = `showStudyDetails('${fullStudy.nct_id}')`;
+function studyDetailsHtml(study, states) {
+    const nctId = study.nct_id;
+    const retry = `showStudyDetails('${nctId}')`;
     // A field shows when its value is known: on the record or the fields
     // loaded for it, or its class has arrived (a field the record lacks then
-    // reads as it always has). Otherwise it is left out, and its section ends
-    // with one line saying where it stands: loading, did not load, missing,
-    // or not included in this view. Never N/A, No or Other for a value that
-    // is not here. Where a field stands is where its class stands, except
-    // where the class's state holds for some fields only (fieldState).
+    // reads "Not given"). Otherwise it is left out, and its section ends with
+    // one line saying where it stands: loading, did not load or missing. What
+    // this view never carries (a phone, an archive) is named once, at the
+    // foot. Where a field stands is where its class stands, except where the
+    // class's state holds for some fields only (fieldState).
     const waits = {};
     const has = (section, key, klass) => {
         const st = fieldState(states[klass], key);
-        if (key in fullStudy || st.state === 'ready') return true;
+        if (key in study || st.state === 'ready') return true;
         if (!waits[section]) waits[section] = [];
         if (!waits[section].includes(st)) waits[section].push(st);
         return false;
     };
-    const ends = (section, what) => sectionLine(waits[section], what, retry);
-
-    // Format masking details
-    let maskingDetails = '';
-    if (fullStudy.masking && fullStudy.masking !== 'NONE' && has('design', 'subject_masked', 'detail')) {
-        const masked = [];
-        if (fullStudy.subject_masked) masked.push('Participants');
-        if (fullStudy.caregiver_masked) masked.push('Care Providers');
-        if (fullStudy.investigator_masked) masked.push('Investigators');
-        if (fullStudy.outcomes_assessor_masked) masked.push('Outcomes Assessors');
-        maskingDetails = masked.length > 0 ? `<br><small>Masked: ${masked.join(', ')}</small>` : '';
-    }
-
-    // The model: the interventional one (core), else the observational one (detail).
-    let model = null;
-    if (has('design', 'intervention_model', 'core')) {
-        model = fullStudy.intervention_model
-            || (has('design', 'observational_model', 'detail') ? (fullStudy.observational_model || 'N/A') : null);
-    }
-
-    // Format collaborators
-    let collaboratorsHtml = '';
-    if (has('sponsor', 'collaborators', 'detail') && fullStudy.collaborators && fullStudy.collaborators.length > 0) {
-        collaboratorsHtml = `
-            <div class="detail-section">
-                <h5>Collaborators</h5>
-                <ul class="collaborators-list">
-                    ${fullStudy.collaborators.map(c => `<li>${escapeHtml(c.name)} <span class="badge">${c.class}</span></li>`).join('')}
-                </ul>
-            </div>`;
-    }
-
-    // Format secondary outcomes
-    let secondaryOutcomesHtml = '';
-    if (!has('secondary', 'secondary_outcomes', 'detail')) {
-        secondaryOutcomesHtml = `
-            <div class="detail-section">
-                <h5>Secondary Outcomes</h5>
-                ${ends('secondary', 'secondary outcomes')}
-            </div>`;
-    } else if (fullStudy.secondary_outcomes && fullStudy.secondary_outcomes.length > 0) {
-        secondaryOutcomesHtml = `
-            <div class="detail-section">
-                <h5>Secondary Outcomes (${fullStudy.secondary_outcomes.length})</h5>
-                <ul class="outcomes-list">
-                    ${fullStudy.secondary_outcomes.slice(0, 5).map(o => `
-                        <li>
-                            <strong>${escapeHtml(o.measure)}</strong>
-                            ${o.time_frame ? `<br><small>Time Frame: ${escapeHtml(o.time_frame)}</small>` : ''}
-                        </li>
-                    `).join('')}
-                    ${fullStudy.secondary_outcomes.length > 5 ? `<li><em>... and ${fullStudy.secondary_outcomes.length - 5} more</em></li>` : ''}
-                </ul>
-            </div>`;
-    }
-
-    // The funding source reads the collaborators (an OTHER or NETWORK lead
-    // takes NIH or FED from them), so it waits until they are known.
-    const fundingKnown = has('sponsor', 'sponsor_class', 'core') && has('sponsor', 'collaborators', 'detail');
+    const notCarried = new Map();
+    const leaveOut = (st, what) => {
+        notCarried.set(st.text, [...(notCarried.get(st.text) || []), what]);
+        return '';
+    };
+    const ends = (section, what) => {
+        const waiting = waits[section] || [];
+        return waiting.length && waiting.every(st => st.state === 'absent') ? leaveOut(waiting[0], what) : sectionLine(waiting, what, retry);
+    };
 
     // The population is pediatric_status, else std_ages; only a record that
     // carries neither falls back to guessing from min_age and max_age, which
@@ -7092,225 +6868,150 @@ function studyDetailsHtml(fullStudy, states) {
     // (phone, archive) carries both once the engine copies them onto it; an
     // older one carries neither, and shows the population only where its age
     // range makes it certain (populationFromAgeRange), never the guess.
-    const populationKnown = 'std_ages' in fullStudy || has('eligibility', 'pediatric_status', 'core');
-    const population = populationKnown ? getStudyPediatricStatus(fullStudy) : populationFromAgeRange(fullStudy);
+    const populationKnown = 'std_ages' in study || has('eligibility', 'pediatric_status', 'core');
+    const population = populationKnown ? getStudyPediatricStatus(study) : populationFromAgeRange(study);
+    const who = POPULATION_WORDS[population];
+    const ages = has('eligibility', 'min_age', 'core') && escapeHtml(studyAges(study));
+    const participants = factRows([
+        ['Enrolled', has('eligibility', 'enrollment', 'core') && studyEnrollment(study)],
+        ['Ages', ages || who, ages && who],
+        ['Healthy volunteers', has('eligibility', 'healthy_volunteers', 'core') && (study.healthy_volunteers ? 'Accepted' : 'Not accepted')],
+        ['Demographics reported', has('eligibility', 'gender', 'core') && demographicsReported(study)]
+    ]) + ends('eligibility', 'eligibility details');
 
-    // Additional reviewed evidence: the engine's enrichment namespace
-    // (enrichment/1.0), approved and released exports joined beside the
-    // canonical fields, which they never replace. Shown only when the record
-    // carries it; a proposed label or review lead is not an accepted
-    // classification, and an unassessed label is not a negative.
-    let enrichmentHtml = '';
-    if (!has('enrichment', 'enrichment', 'detail')) {
-        enrichmentHtml = `
-            <div class="detail-section">
-                <h5>Additional reviewed evidence</h5>
-                ${ends('enrichment', 'reviewed evidence')}
-            </div>`;
-    } else if (fullStudy.enrichment && fullStudy.enrichment.schema_version === 'enrichment/1.0' && fullStudy.enrichment.fields) {
-        const items = Object.entries(fullStudy.enrichment.fields).map(([field, f]) => {
-            const method = f.method || {};
-            const coverage = method.run_coverage === 'partial'
-                ? `; partial run (${Number(method.units_completed).toLocaleString()} of ${Number(method.units_planned).toLocaleString()} planned units; a label the run did not reach is unassessed, not negative)`
-                : '';
-            const prov = `${escapeHtml(method.kind || '—')}${method.model_id ? `, ${escapeHtml(method.model_id)}` : ''}` +
-                `${method.taxonomy_version ? `, ${escapeHtml(method.taxonomy_version)}` : ''}; decision ${escapeHtml(f.decision_ref || '—')}; ${escapeHtml(f.release_status || '')}${escapeHtml(coverage)}`;
-            let value;
-            if (f.value_state !== 'present' || !f.value) {
-                value = `<em>${escapeHtml(f.value_state || '—')}${f.state_reason ? `: ${escapeHtml(f.state_reason)}` : ''}</em>`;
-            } else if (Array.isArray(f.value.labels)) {
-                value = f.value.labels.map(l => `${escapeHtml(l.id)} <span class="badge">${escapeHtml(l.status)}${l.lead_kind ? ` (${escapeHtml(l.lead_kind)} lead)` : ''}</span>`).join(', ');
-            } else {
-                value = escapeHtml(JSON.stringify(f.value));
-            }
-            return `<li><strong>${escapeHtml(field)}:</strong> ${value}<br><small>${prov}</small></li>`;
-        });
-        enrichmentHtml = `
-            <div class="detail-section">
-                <h5>Additional reviewed evidence</h5>
-                <p class="note">Approved, released evidence attached beside the registry fields, which it never replaces. A proposed label or review lead is not an accepted classification; an unassessed label is not a negative.</p>
-                <ul class="collaborators-list">${items.join('')}</ul>
-            </div>`;
-    }
+    // The registry asks an observational study for a model of its own, and for
+    // no allocation, masking or purpose: the engine's stand-ins are not shown.
+    const observational = study.study_type === 'OBSERVATIONAL';
+    const masked = !observational && study.masking && study.masking !== 'NONE' && has('design', 'subject_masked', 'detail')
+        ? MASKED_PEOPLE.filter(([field]) => study[field]).map(([, who]) => who).join(', ') : '';
+    const facts = factRows([
+        ['Type', has('design', 'study_type', 'core') && registryWords(study.study_type)],
+        ['Phase', has('design', 'phase', 'core') && (study.phase ? escapeHtml(studyPhase(study)) : study.study_type === 'INTERVENTIONAL' && 'Not given')],
+        ['Allocation', !observational && has('design', 'allocation', 'detail') && registryWords(study.allocation)],
+        ['Model', observational ? has('design', 'observational_model', 'detail') && registryWords(study.observational_model)
+            : has('design', 'intervention_model', 'core') && registryWords(study.intervention_model)],
+        ['Masking', !observational && has('design', 'masking', 'core') && registryWords(study.masking), masked && `Masked: ${masked}`],
+        ['Purpose', !observational && has('design', 'primary_purpose', 'core') && registryWords(study.primary_purpose)]
+    ]);
+    const description = has('design', 'intervention_model_description', 'detail') && study.intervention_model_description;
+    const design = facts + ends('design', facts ? 'the rest of the design' : 'design details');
+
+    const status = factRows([
+        ['Status', has('status', 'status', 'detail') && registryWords(study.status)],
+        ['Why it stopped', has('status', 'why_stopped', 'detail') && study.why_stopped && escapeHtml(study.why_stopped)],
+        ['Start', has('status', 'start_date', 'core') && dayMonthYear(study.start_date)],
+        ['Completion', has('status', 'completion_date', 'core') && dayMonthYear(study.completion_date || study.primary_completion_date),
+            !study.completion_date && study.primary_completion_date && 'Primary completion'],
+        ['Results posted', has('status', 'results_date', 'core') && dayMonthYear(study.results_date)],
+        ['Record last updated', has('status', 'last_update', 'detail') && dayMonthYear(study.last_update)]
+    ]) + ends('status', 'status details');
+
+    // The funding source reads the collaborators (an OTHER or NETWORK lead
+    // takes NIH or FED from them), so it waits until they are known.
+    const withKind = (name, kind) => escapeHtml(name) + (SPONSOR_KINDS[kind] ? `<small>${SPONSOR_KINDS[kind]}</small>` : '');
+    const collaborators = (has('sponsor', 'collaborators', 'detail') && study.collaborators) || [];
+    const funding = has('sponsor', 'sponsor_class', 'core') && has('sponsor', 'collaborators', 'detail') && deriveFundingSource(study);
+    const sponsor = factRows([
+        // The funding source names an industry, NIH or federal lead's kind.
+        ['Lead sponsor', has('sponsor', 'lead_sponsor_name', 'detail') && (study.lead_sponsor_name
+            ? withKind(study.lead_sponsor_name, ['INDUSTRY', 'NIH', 'FED'].includes(study.sponsor_class) ? '' : study.sponsor_class) : 'Not given')],
+        ['Funding source', funding, funding === 'Other' && 'Not led by industry, and no NIH or other U.S. federal sponsor'],
+        ['Collaborators', collaborators.length > 0 && popupList(collaborators.map(c => withKind(c.name, c.class)), 5, 'collaborators')]
+    ]) + ends('sponsor', 'sponsor details');
+
+    const outcome = (measure, frame) => escapeHtml(measure || 'Not given') + (frame ? `<small>Time frame: ${escapeHtml(frame)}</small>` : '');
+    const frame = has('outcome', 'primary_outcome_time_frame', 'detail') && study.primary_outcome_time_frame;
+    const detail = has('outcome', 'primary_outcome_description', 'detail') && study.primary_outcome_description;
+    const primary = (has('outcome', 'primary_endpoint', 'core') ? `<p>${outcome(study.primary_endpoint, frame)}</p>` : '') +
+        (detail ? `<p>${escapeHtml(detail)}</p>` : '') + ends('outcome', 'outcome details');
+    const others = (has('secondary', 'secondary_outcomes', 'detail') && study.secondary_outcomes) || [];
+    const secondary = (others.length ? popupList(others.map(o => outcome(o.measure, o.time_frame)), 5, 'outcomes') : '') +
+        ends('secondary', 'secondary outcomes');
+
+    // Until a study's references are here, the section says where they stand,
+    // never "No publications linked". A summary row's reference_count is a
+    // count, so it is given.
+    const papers = 'references' in study ? (study.references || []).length : study.reference_count;
+    const paperCount = papers > 0 ? ` (${papers.toLocaleString()})` : '';
+    const publications = has('publications', 'references', 'studies_tab') ? publicationsListHtml(study.references || [], 5)
+        : ends('publications', `publications${states.studies_tab.state === 'absent' ? paperCount : ''}`);
+    const sitesAbsent = states.detail.state === 'absent' && !(states.detail.entry && 'study_sites' in states.detail.entry);
+    const sites = sitesAbsent ? leaveOut(states.detail, 'sites') : studySitesHtml(study, states.detail, retry);
+    const evidence = has('enrichment', 'enrichment', 'detail') ? reviewedEvidenceHtml(study.enrichment) : '';
 
     // An archive read through the frozen March files says so (legacy).
     const provenance = states.detail.from
-        ? `<p class="note detail-provenance">Sites, outcomes and descriptions shown here are ${states.detail.from}, not from this archive's own run.</p>`
+        ? `<p class="detail-provenance">Sites, outcomes and descriptions shown here are ${states.detail.from}, not from this archive's own run.</p>`
         : '';
-
-    const html = `
-        <div class="study-details-modal">
-            <div class="modal-header">
-                <h3>${escapeHtml(fullStudy.brief_title)}</h3>
-                <button class="close-btn" onclick="closeStudyDetails()" aria-label="Close">✕</button>
-            </div>
-            <div class="modal-body">
-                <div class="detail-row">
-                    <strong>NCT ID:</strong>
-                    <a href="https://clinicaltrials.gov/study/${fullStudy.nct_id}" target="_blank" class="nct-link">${fullStudy.nct_id}</a>
-                </div>
-                ${provenance}
-                <div class="detail-section">
-                    <h5>Study Design</h5>
-                    <div class="detail-grid">
-                        ${has('design', 'study_type', 'core') ? `<div><strong>Type:</strong> ${fullStudy.study_type || 'N/A'}</div>` : ''}
-                        ${has('design', 'phase', 'core') ? `<div><strong>Phase:</strong> ${studyPhase(fullStudy)}</div>` : ''}
-                        ${has('design', 'allocation', 'detail') ? `<div><strong>Allocation:</strong> ${fullStudy.allocation || 'N/A'}</div>` : ''}
-                        ${model !== null ? `<div><strong>Model:</strong> ${model}</div>` : ''}
-                        ${has('design', 'masking', 'core') ? `<div><strong>Masking:</strong> ${fullStudy.masking || 'N/A'}${maskingDetails}</div>` : ''}
-                        ${has('design', 'primary_purpose', 'core') ? `<div><strong>Purpose:</strong> ${fullStudy.primary_purpose || 'N/A'}</div>` : ''}
-                    </div>
-                    ${has('design', 'intervention_model_description', 'detail') && fullStudy.intervention_model_description ? `<p class="description"><strong>Design Description:</strong> ${escapeHtml(fullStudy.intervention_model_description)}</p>` : ''}
-                    ${ends('design', 'design details')}
-                </div>
-
-                <div class="detail-section">
-                    <h5>Primary Outcome</h5>
-                    ${has('outcome', 'primary_endpoint', 'core') ? `<p><strong>${escapeHtml(fullStudy.primary_endpoint || 'N/A')}</strong></p>` : ''}
-                    ${has('outcome', 'primary_outcome_time_frame', 'detail') && fullStudy.primary_outcome_time_frame ? `<p><small>Time Frame: ${escapeHtml(fullStudy.primary_outcome_time_frame)}</small></p>` : ''}
-                    ${has('outcome', 'primary_outcome_description', 'detail') && fullStudy.primary_outcome_description ? `<p class="description">${escapeHtml(fullStudy.primary_outcome_description)}</p>` : ''}
-                    ${ends('outcome', 'outcome details')}
-                </div>
-
-                ${secondaryOutcomesHtml}
-
-                <div class="detail-section">
-                    <h5>Enrollment & Eligibility</h5>
-                    <div class="detail-grid">
-                        ${has('eligibility', 'enrollment', 'core') ? `<div><strong>Enrollment:</strong> ${studyEnrollment(fullStudy)}</div>` : ''}
-                        ${has('eligibility', 'min_age', 'core') ? `<div><strong>Age Range:</strong> ${fullStudy.min_age || 'N/A'} to ${fullStudy.max_age || 'N/A'}</div>` : ''}
-                        ${population ? `<div><strong>Population:</strong> ${population}</div>` : ''}
-                        ${has('eligibility', 'gender', 'core') ? `<div><strong>Gender:</strong> ${formatGenderDisplay(fullStudy)}</div>` : ''}
-                        ${has('eligibility', 'healthy_volunteers', 'core') ? `<div><strong>Healthy Volunteers:</strong> ${fullStudy.healthy_volunteers ? 'Yes' : 'No'}</div>` : ''}
-                    </div>
-                    ${ends('eligibility', 'eligibility details')}
-                </div>
-
-                <div class="detail-section">
-                    <h5>Sponsor & Collaborators</h5>
-                    ${has('sponsor', 'lead_sponsor_name', 'detail') ? `<p><strong>Lead Sponsor:</strong> ${escapeHtml(fullStudy.lead_sponsor_name || 'Unknown')} <span class="badge">${fullStudy.sponsor_class || 'N/A'}</span></p>` : ''}
-                    ${fundingKnown ? `<p><strong>Funding Source:</strong> <span class="badge">${deriveFundingSource(fullStudy)}</span></p>` : ''}
-                    ${collaboratorsHtml}
-                    ${ends('sponsor', 'sponsor details')}
-                </div>
-
-                <div class="detail-section">
-                    <h5>Study Status</h5>
-                    <div class="detail-grid">
-                        ${has('status', 'status', 'detail') ? `<div><strong>Status:</strong> ${fullStudy.status || 'N/A'}</div>` : ''}
-                        ${has('status', 'start_date', 'core') ? `<div><strong>Start Date:</strong> ${fullStudy.start_date || 'N/A'}</div>` : ''}
-                        ${has('status', 'completion_date', 'core') ? `<div><strong>Completion Date:</strong> ${fullStudy.completion_date || fullStudy.primary_completion_date || 'N/A'}</div>` : ''}
-                        ${has('status', 'results_date', 'core') ? `<div><strong>Results Posted:</strong> ${fullStudy.results_date || 'N/A'}</div>` : ''}
-                        ${has('status', 'last_update', 'detail') ? `<div><strong>Last Update:</strong> ${fullStudy.last_update || 'N/A'}</div>` : ''}
-                    </div>
-                    ${has('status', 'why_stopped', 'detail') && fullStudy.why_stopped ? `<p class="alert"><strong>Why Stopped:</strong> ${escapeHtml(fullStudy.why_stopped)}</p>` : ''}
-                    ${ends('status', 'status details')}
-                </div>
-
-                ${enrichmentHtml}
-
-                ${renderPublicationsDetail(fullStudy, states.studies_tab, retry)}
-
-                ${renderStudySites(fullStudy, states.detail, retry)}
-            </div>
-        </div>
-    `;
-
-    return html;
+    const foot = [...notCarried].map(([text, what]) => `<p class="detail-state is-na">${escapeHtml(text)}: ${what.join(', ')}.</p>`).join('');
+    const record = `<a href="https://clinicaltrials.gov/study/${nctId}" target="_blank" rel="noopener" class="nct-link">${nctId} on ClinicalTrials.gov</a>`;
+    return popupHtml(record, `<h3>${escapeHtml(study.brief_title || 'Untitled')}</h3>${provenance}
+        <div class="popup-columns">${popupSection('Participants', participants)}${popupSection('Study design', design)}${popupSection('Status and dates', status)}${popupSection('Sponsor', sponsor)}</div>
+        ${popupSection('Primary outcome', primary)}
+        ${popupSection(`Secondary outcomes${others.length ? ` (${others.length})` : ''}`, secondary)}
+        ${popupSection('Design description', description && `<p>${escapeHtml(description)}</p>`)}
+        ${popupSection('Additional reviewed evidence', evidence)}
+        ${popupSection(`Publications${paperCount}`, publications)}
+        ${popupSection('Sites', sites)}
+        ${foot}`, 'closeStudyDetails()', true);
 }
 
-/**
- * Render study sites section for the detail modal
- */
-function renderStudySites(study, detail = READY, retry = '') {
-    // The sites list is whole only once the study's details are here: until
-    // then a split record's study_sites carry countries alone, and a summary
-    // row carries none, so the section says where they stand instead of
-    // "Location data not available".
-    if (detail.state !== 'ready' && !(detail.entry && 'study_sites' in detail.entry)) {
-        return `
-            <div class="detail-section">
-                <h5>Study Sites</h5>
-                ${stateLine(detail, 'sites', retry)}
-            </div>`;
-    }
+// Additional reviewed evidence: the engine's enrichment namespace
+// (enrichment/1.0), approved and released exports joined beside the canonical
+// fields, which they never replace. Shown only when the record carries it; a
+// proposed label or review lead is not an accepted classification, and an
+// unassessed label is not a negative.
+function reviewedEvidenceHtml(enrichment) {
+    if (!enrichment || enrichment.schema_version !== 'enrichment/1.0' || !enrichment.fields) return '';
+    const rows = Object.entries(enrichment.fields).map(([field, f]) => {
+        const method = f.method || {};
+        const coverage = method.run_coverage === 'partial'
+            ? `; partial run (${Number(method.units_completed).toLocaleString()} of ${Number(method.units_planned).toLocaleString()} planned units; a label the run did not reach is unassessed, not negative)`
+            : '';
+        const source = [method.kind || '\u2014', method.model_id, method.taxonomy_version].filter(Boolean).join(', ') +
+            `; decision ${f.decision_ref || '\u2014'}; ${f.release_status || ''}${coverage}`;
+        let value;
+        if (f.value_state !== 'present' || !f.value) value = `${f.value_state || '\u2014'}${f.state_reason ? `: ${f.state_reason}` : ''}`;
+        else if (Array.isArray(f.value.labels)) value = f.value.labels.map(l => `${l.id} (${l.status}${l.lead_kind ? `, ${l.lead_kind} lead` : ''})`).join(', ');
+        else value = JSON.stringify(f.value);
+        return [escapeHtml(field), escapeHtml(value), escapeHtml(source)];
+    });
+    return '<p class="tab-note">Approved, released evidence beside the registry fields, which it never replaces. A proposed label or review lead is not an accepted classification; an unassessed label is not a negative.</p>' +
+        factRows(rows);
+}
 
-    // Prefer study_sites (new format) over countries (old format)
+// How closely a study's sites can be placed, in the words of the engine's
+// geo_identification_method.
+const SITE_PRECISION = {
+    High: 'Every site lists a postal code.',
+    Medium: 'At least one site lists its city but no postal code.',
+    Low: 'Only countries are listed.'
+};
+
+// A study's sites by country, for its details and for the sites pop-up. The
+// list is whole only once the study's details are here: until then a split
+// record carries countries alone and a summary row none, so it says where the
+// sites stand, never that there are none.
+function studySitesHtml(study, detail = READY, retry = '') {
+    if (detail.state !== 'ready' && !(detail.entry && 'study_sites' in detail.entry)) return stateLine(detail, 'sites', retry);
     const sites = study.study_sites || [];
-    const countries = study.countries || [];
-
-    if (sites.length === 0 && countries.length === 0) {
-        return `
-            <div class="detail-section">
-                <h5>Study Sites</h5>
-                <p class="note">Location data not available for this study.</p>
-                <p><strong>Geo Identification:</strong> <span class="badge badge-gray">Not Reported</span></p>
-            </div>`;
+    const listed = study.countries || [];
+    if (!sites.length) {
+        return listed.length ? `<p>${escapeHtml([...new Set(listed.map(c => c.country || c))].join(', '))}. ${SITE_PRECISION.Low}</p>`
+            : '<p>No site or country is listed for this study.</p>';
     }
-
-    // If we have detailed sites, show them
-    if (sites.length > 0) {
-        const geoMethod = study.geo_identification_method || 'Unknown';
-        const geoMethodClass = geoMethod.includes('High') ? 'badge-green' :
-                               geoMethod.includes('Medium') ? 'badge-yellow' :
-                               geoMethod.includes('Low') ? 'badge-orange' : 'badge-gray';
-
-        // Group sites by country
-        const sitesByCountry = {};
-        sites.forEach(site => {
-            const country = site.country || 'Unknown';
-            if (!sitesByCountry[country]) {
-                sitesByCountry[country] = [];
-            }
-            sitesByCountry[country].push(site);
-        });
-
-        let sitesHtml = '';
-        for (const [country, countrySites] of Object.entries(sitesByCountry)) {
-            sitesHtml += `<div class="country-sites">
-                <strong>${escapeHtml(country)}</strong> (${countrySites.length} site${countrySites.length > 1 ? 's' : ''})
-                <ul class="sites-list">`;
-
-            // Show up to 5 sites per country
-            const displaySites = countrySites.slice(0, 5);
-            displaySites.forEach(site => {
-                const locationParts = [site.city, site.state, site.zip].filter(Boolean);
-                const locationStr = locationParts.length > 0 ? locationParts.join(', ') : 'Location details not available';
-                const facilityStr = site.facility ? escapeHtml(site.facility) : 'Facility not specified';
-
-                sitesHtml += `<li>
-                    <span class="facility-name">${facilityStr}</span>
-                    <span class="location-details">${escapeHtml(locationStr)}</span>
-                    <span class="badge ${site.geo_identification_method?.includes('High') ? 'badge-green' : site.geo_identification_method?.includes('Medium') ? 'badge-yellow' : 'badge-orange'}">${site.geo_identification_method || 'Unknown'}</span>
-                </li>`;
-            });
-
-            if (countrySites.length > 5) {
-                sitesHtml += `<li class="more-sites"><em>... and ${countrySites.length - 5} more sites</em></li>`;
-            }
-
-            sitesHtml += `</ul></div>`;
-        }
-
-        return `
-            <div class="detail-section">
-                <h5>Study Sites (${sites.length} total)</h5>
-                <p><strong>Overall Geo Identification:</strong> <span class="badge ${geoMethodClass}">${geoMethod}</span></p>
-                <div class="sites-container">
-                    ${sitesHtml}
-                </div>
-            </div>`;
-    }
-
-    // Fallback: just show countries (old format)
-    const countryList = countries.map(c => c.country).join(', ');
-    return `
-        <div class="detail-section">
-            <h5>Study Locations</h5>
-            <p><strong>Countries:</strong> ${escapeHtml(countryList) || 'Not specified'}</p>
-            <p><strong>Geo Identification:</strong> <span class="badge badge-orange">Low Precision (Country)</span></p>
-            <p class="note">Detailed site information not available for this study.</p>
-        </div>`;
+    const byCountry = new Map();
+    for (const site of sites) byCountry.set(site.country || '', [...(byCountry.get(site.country || '') || []), site]);
+    const number = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+    const precision = SITE_PRECISION[String(study.geo_identification_method || '').split(' ')[0]] || '';
+    // Open where the whole list is short, or one country's.
+    const open = sites.length <= 10 || byCountry.size === 1 ? ' open' : '';
+    return `<p class="tab-note">${number(sites.length, 'site', 'sites')} in ${number(byCountry.size, 'country', 'countries')}. ${precision}</p>` +
+        [...byCountry].map(([country, own]) => `<details class="fold"${open}><summary>${escapeHtml(country || 'Country not given')}<span>${number(own.length, 'site', 'sites')}</span></summary><div>` +
+            popupList(own.map(site => {
+                const place = [site.city, site.state, site.zip].filter(Boolean).join(', ');
+                return `${site.facility ? escapeHtml(site.facility) : 'Facility not named'}${place ? `<small>${escapeHtml(place)}</small>` : ''}`;
+            })) + '</div></details>').join('');
 }
 
 function closeStudyDetails() {
@@ -7320,39 +7021,6 @@ function closeStudyDetails() {
 
 window.showStudyDetails = showStudyDetails;
 window.closeStudyDetails = closeStudyDetails;
-
-function formatCountries(countries) {
-    if (!countries || !Array.isArray(countries) || countries.length === 0) {
-        return 'N/A';
-    }
-
-    // Extract country names from objects (each item is {country: "Country Name"})
-    const countryNames = countries.map(c => {
-        // If it's an object with a 'country' property, extract it
-        if (typeof c === 'object' && c !== null && c.country) {
-            return c.country;
-        }
-        // If it's already a string, use it
-        if (typeof c === 'string') {
-            return c;
-        }
-        // Otherwise, skip it
-        return null;
-    }).filter(name => name && typeof name === 'string');
-
-    // Remove duplicates
-    const uniqueCountries = [...new Set(countryNames)];
-
-    if (uniqueCountries.length === 0) {
-        return 'N/A';
-    }
-
-    // If more than 3 countries, show first 2 and "+X more"
-    if (uniqueCountries.length > 3) {
-        return uniqueCountries.slice(0, 2).join(', ') + ` +${uniqueCountries.length - 2} more`;
-    }
-    return uniqueCountries.join(', ');
-}
 
 // Chart rendering functions (keeping existing logic)
 // counted: the first view's counts per results year, as the engine counted
@@ -10036,7 +9704,7 @@ function sgBannerHtml(state) {
         return '<strong>Earlier counts.</strong> This snapshot was made before the current sex and gender counts, so these tabs show the earlier method. The two methods are never drawn on one chart.';
     }
     return '<strong>Sex and gender counts did not load.</strong> They could not be fetched just now, so these tabs show the earlier method for the moment. This does not mean the snapshot lacks them. ' +
-        '<button type="button" class="sg-badge-btn" onclick="return sgRetry()">Retry</button>';
+        '<button type="button" class="text-link" onclick="return sgRetry()">Retry</button>';
 }
 
 // Re-fetches the current snapshot's parser-v2 artifacts; nothing about a
@@ -10413,11 +10081,20 @@ function sgDimensionReported(study, field) {
     return field === 'sex' ? r.reported_sex === true : r.reported_gender === true;
 }
 
+// What each state of a trial that reported no sex or gender counts means.
+const SG_STATE_EXPLAINED = {
+    explicit_unknown_only: 'The registrant posted only an Unknown category with a count',
+    uninformative: 'A sex or gender table was posted but carries no usable count',
+    not_reported: 'No sex- or gender-titled baseline measure',
+    parse_error: 'The record could not be read'
+};
+function sgStateExplained(status, reason) {
+    return (SG_STATE_EXPLAINED[status] || '') + (reason ? `: ${SG_REASON_LABELS[reason] || reason}` : '');
+}
+
 function sgStatusBadge(status, reason) {
-    if (status === 'explicit_unknown_only') return `<span class="explicit-unknown-badge" title="The registrant posted only an Unknown category with a count">Explicit Unknown</span>`;
-    if (status === 'uninformative') return `<span class="sg-badge sg-badge-uninformative" title="A sex or gender table was posted but carries no usable count${reason ? ': ' + escapeHtml(SG_REASON_LABELS[reason] || reason) : ''}">Uninformative</span>`;
-    if (status === 'parse_error') return `<span class="sg-badge sg-badge-parse-error" title="The record could not be read">Parse error</span>`;
-    return '';
+    if (!['explicit_unknown_only', 'uninformative', 'parse_error'].includes(status)) return '';
+    return `<span title="${escapeHtml(sgStateExplained(status, reason))}">${SG_STATE_LABELS[status]}</span>`;
 }
 
 // sex_report_status is one state for the trial, covering both tables. Putting
@@ -10471,55 +10148,75 @@ function sgDemographicCell(study, field) {
     return `<button class="sg-badge-btn" type="button" onclick="${open}">${sgStatusBadge(st, r.uninformative_reason)}</button>`;
 }
 
+// The column that holds each bucket's participants. A blank one means that
+// the trial's table has no such row; a listed 0 is a 0.
+const SG_BUCKET_COLUMNS = {
+    female: 'n_female', male: 'n_male', gender_diverse: 'n_gender_diverse', ambiguous: 'n_ambiguous_gender', explicit_unknown: 'n_unknown'
+};
+
 function sgShowBreakdown(nctId, field) {
     const study = data.find(s => s.nct_id === nctId);
     const r = study && sgRow(study);
     if (!r) return;
-    const rows = [
-        ['Female', r.n_female], ['Male', r.n_male], ['Gender diverse', r.n_gender_diverse],
-        ['Cis/trans-qualified', r.n_ambiguous_gender], ['Explicit Unknown', r.n_unknown]
-    ];
+    const html = sgBreakdownHtml(study, r, field);
+    drawOverlay('breakdown-overlay', html, false);
+}
+
+function sgBreakdownHtml(study, r, field) {
+    const quote = (labels) => labels.map(label => `\u201c${label}\u201d`).join(', ');
+    // The colors of the tab the mark stands for.
+    const shades = field === 'gender' ? SG_GENDER_SHADES : Object.assign({}, SG_GENDER_SHADES, SG_SEX_SHADES);
+    const buckets = SG_BUCKETS.map(({ key, label }) => {
+        const trail = SG_LABEL_TRAILS.find(t => t.bucket === key);
+        const absent = key === 'explicit_unknown';
+        return {
+            label, value: r[SG_BUCKET_COLUMNS[key]], small: quote((trail && r[trail.key]) || []), trail: !!trail,
+            absent, texture: absent ? 'hatch' : 'solid', color: absent ? CHART_INK.absent : shades[key]
+        };
+    });
+    const listed = buckets.filter(b => b.value != null);
+    const blank = buckets.filter(b => b.value == null).map(b => b.label);
     // The engine publishes the parsed total; summing the five shown buckets
     // here would be a denominator of this page's own devising, and would drift
-    // the moment the parser adds a bucket. Where the column is not shipped —
-    // the compact rows on mobile — the shares are withheld instead.
-    const totalRaw = Number(r.n_total_parsed);
-    const total = (r.n_total_parsed != null && Number.isFinite(totalRaw)) ? totalRaw : null;
-    const cell = (v) => v == null ? '<span class="text-muted">—</span>' : Number(v).toLocaleString();
+    // the moment the parser adds a bucket. Where the column is not shipped (the
+    // compact rows on mobile) the shares are withheld instead.
+    const total = r.n_total_parsed != null && Number.isFinite(Number(r.n_total_parsed)) ? Number(r.n_total_parsed) : null;
+    // The values on a non-participant row can be percentages, means or counts
+    // of units such as eyes. Dividing them would manufacture a composition the
+    // trial never reported, so no share is computed.
     const isCount = r.is_participant_count !== false;
-    const unit = [r.param_type, r.unit_of_measure].filter(Boolean).join(' · ');
-    let html = `<div class="breakdown-modal"><h4>Sex/gender (parser v2) – ${escapeHtml(nctId)}</h4>` +
-        `<p class="modal-subtitle">Status: <strong>${escapeHtml(SG_STATE_LABELS[r.sex_report_status] || r.sex_report_status || '—')}</strong>` +
-        (r.uninformative_reason ? ` (${escapeHtml(SG_REASON_LABELS[r.uninformative_reason] || r.uninformative_reason)})` : '') +
-        (r.declared_not_collected ? ' &middot; declared not collected' : '') +
-        (r.is_participant_count === false ? ' &middot; not a participant count (excluded from composition)' : '') +
-        `</p><table class="breakdown-table"><thead><tr><th>Bucket</th><th>${isCount ? 'Participants' : 'Published value'}</th><th>Share of parsed</th></tr></thead><tbody>` +
-        rows.map(([l, v]) => `<tr><td>${l}</td><td>${cell(v)}</td><td>${(isCount && v != null && total > 0) ? (100 * Number(v) / total).toFixed(1) + '%' : '—'}</td></tr>`).join('') +
-        `</tbody></table>` +
-        (isCount && total == null ? `<p class="note">Shares need the parser's published total for this trial (<code>n_total_parsed</code>), which is not shipped to this view.</p>` : '') +
-        // The values on a non-participant row can be percentages, means or
-        // counts of units such as eyes. Dividing them would manufacture a
-        // composition the trial never reported, so no share is computed.
-        (isCount ? '' : `<p class="note">These are not participant counts${unit ? ` (${escapeHtml(unit)})` : ''}, so no share is computed from them: the published values may be percentages, means, or counts of units such as eyes. This trial is outside the composition and percent-female figures.</p>`);
-    const trails = SG_LABEL_TRAILS.filter(t => Array.isArray(r[t.key]) && r[t.key].length);
-    if (trails.length) {
-        html += `<h5 class="quarantine-header">Source labels</h5><table class="breakdown-table"><tbody>` +
-            trails.map(t => `<tr><td>${escapeHtml(SG_BUCKETS.find(b => b.key === t.bucket).label)}</td><td>${r[t.key].map(escapeHtml).join(', ')}</td></tr>`).join('') +
-            `</tbody></table>`;
-    } else if (dashboardSummary) {
-        // The compact rows carry no label arrays at all, so an empty drill-down
-        // here means "not shipped", never "this trial had no labels".
-        html += `<p class="note">Source labels are not shipped to this view. They are on the desktop site, which reads the parsed table.</p>`;
-    } else if (!sgTable) {
-        html += `<p class="note">Source labels need the parsed table, which did not load.</p>`;
+    const unit = [r.param_type, r.unit_of_measure].filter(Boolean).join(' \u00b7 ');
+    const notes = [];
+    let counts = '';
+    if (listed.length && isCount && total > 0) {
+        counts = `<div class="demo-rows">${demoRowsHtml(listed, { total })}</div>`;
+        notes.push(`Shares are of the ${total.toLocaleString()} participants counted in this trial's table.`);
+    } else if (listed.length) {
+        counts = factRows(listed.map(b => [b.label, Number(b.value).toLocaleString(), escapeHtml(b.small)]));
+        if (!isCount) notes.push(`These are not participant counts${unit ? ` (${escapeHtml(unit)})` : ''}, so no share is computed from them, and the trial is outside the composition and percent-female figures.`);
+        else if (total === null) notes.push('Shares need the trial\'s published total, which is not in this view.');
     }
-    html += sgAnalysisDetailHtml(study);
-    html += `<p class="modal-note">Parser rules: ${escapeHtml(r.parser_rules_version || sgRulesVersion() || '—')}. ` +
-        `Percent female for this trial: ${sgPercentFemale(r) != null ? sgPercentFemale(r).toFixed(1) + '%'
-            : (sgPercentFemaleMissing(r) ? 'in the denominator set, but the published figure did not load' : 'not in the denominator set')}. ` +
-        `<a href="#faq" onclick="return sgOpenMethods()">How sex and gender are counted</a>.</p>` +
-        `<button class="modal-close-btn" onclick="closeBreakdown()">Close</button></div>`;
-    drawOverlay('breakdown-overlay', html, false);
+    if (listed.some(b => b.small)) notes.push('In quotes: the label in the trial\'s own table.');
+    // A row that carries no label arrays says "not here", never "no labels".
+    else if (listed.some(b => b.trail)) {
+        if (dashboardSummary) notes.push('The labels in the trial\'s own table are not in this view; the desktop site has them.');
+        else if (!sgTable) notes.push('The labels in the trial\'s own table did not load.');
+    }
+    if (listed.length && blank.length) notes.push(`Not in the trial's table: ${blank.join(', ')}.`);
+
+    const status = r.sex_report_status;
+    const state = status === 'reported' ? '' : `<p><strong>${escapeHtml(SG_STATE_LABELS[status] || status || '\u2014')}.</strong> ` +
+        `${escapeHtml(sgStateExplained(status, r.uninformative_reason))}.</p>`;
+    const share = sgPercentFemale(r);
+    const how = factRows([
+        ['Percent female', share != null ? `${share.toFixed(1)}%`
+            : sgPercentFemaleMissing(r) ? 'The published figure did not load' : 'This trial is not in the percent-female figures'],
+        ['Declared not collected', r.declared_not_collected && 'Yes'],
+        ['Parser rules', escapeHtml(r.parser_rules_version || sgRulesVersion() || '\u2014')]
+    ]) + sgAnalysisDetailHtml(study) + '<p class="tab-note"><a href="#faq" onclick="return sgOpenMethods()">How sex and gender are counted</a></p>';
+    return popupHtml(`<h3>Sex and gender in ${escapeHtml(study.nct_id)}</h3>`, popupStudyLine(study) + state + counts +
+        (notes.length ? `<p class="tab-note">${notes.join(' ')}</p>` : '') +
+        `<details class="fold"><summary>How this trial was counted</summary><div>${how}</div></details>`, 'closeBreakdown()');
 }
 
 // Opens the FAQ entry "How are sex and gender counted?".
@@ -10600,15 +10297,18 @@ function sgAnalysis(study) {
 // One record's block, for the sex/gender pop-up.
 function sgAnalysisDetailHtml(study) {
     const b = sgAnalysis(study);
-    if (!b) return `<p class="note sg-analysis-detail"><strong>Newer analysis (${escapeHtml(SG_ANALYSIS_SCHEMA)}):</strong> unavailable for this record. It predates the analysis layer, or this view does not carry it; the states above are the parser's older definition and nothing is recomputed from them.</p>`;
-    const dim = SG_ANALYSIS_DIMENSION_LABELS[b.reporting_dimension] || b.reporting_dimension || '—';
-    const neither = b.neither_reason ? ` (${SG_ANALYSIS_NEITHER_LABELS[b.neither_reason] || b.neither_reason})` : '';
-    const tri = (v, yes, no) => v === true ? yes : (v === false ? no : '—');
-    const eu = tri(b.explicit_unknown_with_values, 'yes', 'no');
-    const comp = tri(b.composition_eligible, 'in the composition denominator', 'outside the composition denominator');
-    const ic = b.incomplete_composition_evaluated ? tri(b.incomplete_composition, 'yes', 'no') : 'not evaluated';
-    const open = (b.unresolved || []).length ? b.unresolved.join(', ') : 'none';
-    return `<p class="note sg-analysis-detail"><strong>Newer analysis (${escapeHtml(SG_ANALYSIS_SCHEMA)}, as run):</strong> reporting ${escapeHtml(dim)}${escapeHtml(neither)}; explicit Unknown beside reported values: ${eu}; ${comp}; incomplete composition: ${escapeHtml(ic)}; gender-identity categories: not shown until their vocabulary is checked (R-GC-05); rules left open on this record: ${escapeHtml(open)}.</p>`;
+    const heading = (more) => `<h5>Newer analysis (${escapeHtml(SG_ANALYSIS_SCHEMA)}${more})</h5>`;
+    if (!b) return heading('') + '<p>Unavailable for this record. It predates the analysis layer, or this view does not carry it; the counts above follow the parser\'s older definition, and nothing is recomputed from them.</p>';
+    const tri = (v, yes, no) => v === true ? yes : (v === false ? no : '\u2014');
+    return heading(', as run') + factRows([
+        ['Reporting', escapeHtml(SG_ANALYSIS_DIMENSION_LABELS[b.reporting_dimension] || b.reporting_dimension || '\u2014'),
+            b.neither_reason && escapeHtml(SG_ANALYSIS_NEITHER_LABELS[b.neither_reason] || b.neither_reason)],
+        ['Explicit Unknown beside reported values', tri(b.explicit_unknown_with_values, 'Yes', 'No')],
+        ['Composition', tri(b.composition_eligible, 'In the composition denominator', 'Outside the composition denominator')],
+        ['Incomplete composition', b.incomplete_composition_evaluated ? tri(b.incomplete_composition, 'Yes', 'No') : 'Not evaluated'],
+        ['Gender identity categories', 'Not shown until their vocabulary is checked (R-GC-05)'],
+        ['Rules left open', escapeHtml((b.unresolved || []).length ? b.unresolved.join(', ') : 'None')]
+    ]);
 }
 
 // ── end sg=v2 ────────────────────────────────────────────────────────────

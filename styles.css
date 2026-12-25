@@ -34,6 +34,7 @@
     --scale-even: #e9e9e4;     /* the middle of a two-sided color scale */
     --scale-count-low: #dfe3e0;    /* number of trials, fewest to most */
     --scale-count-high: #3f4a44;
+    --scrim: rgba(0, 0, 0, 0.5);   /* over the page, behind a pop-up */
     /* Older names for the same values. */
     --card-background: var(--background);
     --text-primary: var(--ink);
@@ -59,7 +60,7 @@
     --pad-panel: 1.25rem 1.5rem;   /* tier 2 — charts, tiles, tables */
     --pad-chrome: 0.75rem 1rem;    /* tier 3 — controls and pagination */
     /* The only shadow in the file. It is for things that genuinely float
-       above the page — the nav menu, the column picker — where the reader
+       above the page — the nav menu, the column picker, a message — where the reader
        has to see what is in front of what. Page content never uses it:
        depth on a static panel is decoration, and it is the thing that made
        the dashboard read as generated. */
@@ -1654,8 +1655,9 @@ main {
 }
 
 .detail-provenance {
-    margin: 0 0 1.5rem;
+    margin: 0 0 1.25rem;
     font-size: var(--fs-small);
+    color: var(--ink-2);
 }
 
 /* Tufte-style table design: maximize data-ink ratio */
@@ -1726,32 +1728,6 @@ main {
     word-wrap: break-word;
 }
 
-/* Publications list in detail modal */
-.publications-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-
-.publications-list li {
-    padding: 0.5rem 0;
-    border-bottom: 1px solid #f0f0f0;
-    line-height: 1.4;
-}
-
-.publications-list li:last-child {
-    border-bottom: none;
-}
-
-.publications-list a {
-    color: var(--primary-color);
-    text-decoration: none;
-}
-
-.publications-list a:hover {
-    text-decoration: underline;
-}
-
 .studies-table tbody tr {
     /* No zebra striping - rely on whitespace and subtle lines */
 }
@@ -1770,23 +1746,6 @@ main {
 
 .studies-table .nct-link:hover {
     text-decoration: underline;
-}
-
-/* Methodology disclaimer banner */
-.methodology-disclaimer {
-    background: #fff8e1;
-    border: 1px solid #ffe082;
-    border-left: 4px solid #ffa000;
-    border-radius: 6px;
-    padding: 0.75rem 1rem;
-    margin-bottom: 1.25rem;
-    font-size: var(--fs-body);
-    color: #5d4037;
-    line-height: 1.5;
-}
-
-.methodology-disclaimer p {
-    margin: 0;
 }
 
 .studies-table .text-center {
@@ -1865,14 +1824,14 @@ footer p {
     }
 }
 
-/* Modal overlay */
+/* ===== Pop-ups =====
+   Every pop-up is one box: a bar that stays in view with what it is about and
+   Close, over content that scrolls with the box (app.js popupHtml). The beta
+   gate's own pop-up shares only the overlay. */
 .modal-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
+    inset: 0;
+    background: var(--scrim);
     display: none;
     justify-content: center;
     align-items: center;
@@ -1889,24 +1848,6 @@ footer p {
     }
 }
 
-/* A pop-up redrawn in place, as what it waits for lands (app.js
-   drawOverlay), does not slide in again. */
-.modal-overlay.is-redrawn > * {
-    animation: none;
-}
-
-.breakdown-modal {
-    background: white;
-    padding: 2rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    max-width: 600px;
-    width: 90%;
-    max-height: 80vh;
-    overflow-y: auto;
-    animation: slideUp 0.3s ease-out;
-}
-
 @keyframes slideUp {
     from {
         transform: translateY(20px);
@@ -1918,378 +1859,70 @@ footer p {
     }
 }
 
-.breakdown-modal h4 {
-    color: var(--primary-color);
-    margin-bottom: 0.5rem;
-    font-size: var(--fs-lead);
+/* A pop-up redrawn in place, as what it waits for lands (app.js
+   drawOverlay), does not slide in again. */
+.modal-overlay.is-redrawn > * {
+    animation: none;
 }
 
-.modal-subtitle {
-    color: var(--text-secondary);
-    font-size: var(--fs-body);
-    margin-bottom: 1rem;
-}
-
-.breakdown-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 1rem 0;
-}
-
-.breakdown-table th,
-.breakdown-table td {
-    padding: 0.75rem;
-    text-align: left;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.breakdown-table th {
-    background: #f1f5f9;
-    font-weight: 600;
-    color: var(--text-primary);
-    position: sticky;
-    top: 0;
-}
-
-.breakdown-table tbody tr:hover {
-    background: #f8fafc;
-}
-
-.breakdown-table td:nth-child(2),
-.breakdown-table td:nth-child(3) {
-    text-align: right;
-}
-
-/* Visual percentage bar in last column */
-.breakdown-table td:last-child {
-    position: relative;
-}
-
-.breakdown-table td:last-child::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    background: var(--accent-color);
-    width: calc(var(--percent) * 1%);
-    border-radius: 2px;
-}
-
-/* Quarantined labels section */
-.quarantine-section {
-    margin-top: 1.5rem;
-    padding: 1rem;
-    background: transparent;
-    border: 1px solid #cfc09a;
-    border-radius: var(--radius-md);
-}
-
-.quarantine-header {
-    color: #8a6d3b;
-    margin: 0 0 0.5rem 0;
-    font-size: var(--fs-title);
-}
-
-.quarantine-note {
-    color: #78350f;
-    font-size: var(--fs-small);
-    margin-bottom: 0.75rem;
-}
-
-.quarantine-table {
-    background: white;
-    border-radius: 4px;
-}
-
-.modal-close-btn {
-    background: var(--primary-color);
-    color: white;
-    border: none;
-    padding: 0.5rem 1.5rem;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: var(--fs-title);
-    margin-top: 1rem;
-    transition: background 0.2s;
-}
-
-.modal-close-btn:hover {
-    background: var(--primary-light);
-}
-
-.modal-close-btn:active {
-    transform: scale(0.98);
-}
-
-/* Mobile responsive modal */
-@media (max-width: 768px) {
-    .breakdown-modal {
-        width: 95%;
-        padding: 1.5rem;
-        max-height: 90vh;
-    }
-
-    .breakdown-modal h4 {
-        font-size: var(--fs-title);
-    }
-
-    .breakdown-table th,
-    .breakdown-table td {
-        padding: 0.5rem;
-        font-size: var(--fs-body);
-    }
-}
-
-/* A small screen: the five-column breakdown (category, original label, match
-   quality, count, percent) is 323px at its narrowest, so the pop-up's own
-   padding and the cells' side padding give way before the table would. */
-@media (max-width: 480px) {
-    .breakdown-modal {
-        padding: 1rem;
-    }
-
-    .breakdown-table th,
-    .breakdown-table td {
-        padding: 0.4rem 0.25rem;
-    }
-}
-
-@media (max-width: 400px) {
-    .breakdown-modal {
-        padding: 0.75rem;
-    }
-}
-
-/* Study Details Modal */
-.study-details-modal {
-    background: white;
-    padding: 0;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    max-width: 900px;
-    width: 90%;
+.popup {
+    width: min(46rem, 90%);
     max-height: 90vh;
     overflow-y: auto;
+    line-height: 1.45;
+    font-variant-numeric: lining-nums tabular-nums;
+    background: var(--background);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
     animation: slideUp 0.3s ease-out;
 }
-
-.study-details-modal .modal-header {
-    background: var(--primary-color);
-    color: white;
-    padding: 1.5rem 2rem;
-    border-radius: 8px 8px 0 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.popup-wide { width: min(56.25rem, 90%); }
+.popup-bar {
     position: sticky;
     top: 0;
-    z-index: 10;
-}
-
-.study-details-modal .modal-header h3 {
-    margin: 0;
-    font-size: var(--fs-lead);
-    font-weight: 600;
-}
-
-.study-details-modal .close-btn {
-    background: rgba(255, 255, 255, 0.2);
-    border: none;
-    color: white;
-    font-size: var(--fs-xl);
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    cursor: pointer;
-    transition: background 0.2s;
+    z-index: 1;
     display: flex;
     align-items: center;
-    justify-content: center;
-}
-
-.study-details-modal .close-btn:hover {
-    background: rgba(255, 255, 255, 0.3);
-}
-
-.study-details-modal .modal-body {
-    padding: 2rem;
-}
-
-.detail-section {
-    margin-bottom: 2rem;
-    padding-bottom: 1.5rem;
-    border-bottom: 1px solid #e5e7eb;
-}
-
-.detail-section:last-child {
-    border-bottom: none;
-}
-
-.detail-section h5 {
-    color: var(--primary-color);
-    font-size: var(--fs-title);
-    margin-bottom: 1rem;
-    font-weight: 600;
-}
-
-.detail-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    justify-content: space-between;
     gap: 1rem;
+    padding: 0.625rem 1.75rem;
+    background: var(--background);
+    border-bottom: 1px solid var(--rule);
 }
+.popup-bar .close-btn { flex: none; }
+.popup-body { padding: 1.125rem 1.75rem 1.75rem; overflow-wrap: anywhere; }
+.popup h3 { font-size: var(--fs-lead); line-height: 1.3; letter-spacing: 0; }
+.popup-study { margin-bottom: 1rem; color: var(--ink-2); }
+.popup a { color: var(--primary-color); text-underline-offset: 2px; }
+.popup a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.popup small { display: block; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-2); }
 
-.detail-grid div {
-    padding: 0.5rem 0;
+/* A section: its name over a dark rule, as a table's head, then labeled rows, text or a list. */
+.popup section { margin-top: 1.5rem; }
+.popup h4 { padding-bottom: 0.375rem; font-size: var(--fs-body); line-height: 1.4; letter-spacing: 0; border-bottom: 1px solid var(--ink); }
+.popup h5 { margin: 1.25rem 0 0.25rem; font-size: var(--fs-body); }
+.popup section > p { margin-top: 0.5rem; }
+.popup-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3rem; }
+.fact-rows > div { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); column-gap: 1rem; padding: 0.4375rem 0; border-bottom: 1px solid var(--rule-row); }
+.fact-rows dt { color: var(--ink-2); }
+.popup .popup-list { max-width: none; padding: 0; list-style: none; }
+.popup .popup-list > li { margin: 0; padding: 0.4375rem 0; border-bottom: 1px solid var(--rule-row); }
+.popup .fact-rows .popup-list > li { padding: 0; border-bottom: 0; }
+.popup .fact-rows .popup-list > li + li { padding-top: 0.25rem; }
+.popup .fold > div { padding-bottom: 0.75rem; }
+.popup .fold > div > .popup-list > li:last-child { border-bottom: 0; }
+.popup .fold > summary > span { margin-left: auto; font-weight: 400; color: var(--ink-2); }
+.popup .demo-rows + .tab-note { margin-top: 0.625rem; }
+
+/* A window too narrow for two columns of labeled rows, then a phone. */
+@media (max-width: 56.25em) {
+    .popup-columns { grid-template-columns: minmax(0, 1fr); }
 }
-
-.detail-row {
-    margin-bottom: 1.5rem;
-    padding-bottom: 1rem;
-    border-bottom: 2px solid #e5e7eb;
-}
-
-.description {
-    background: #f9fafb;
-    padding: 1rem;
-    border-radius: 4px;
-    margin-top: 0.75rem;
-    font-size: var(--fs-body);
-    line-height: 1.6;
-}
-
-.collaborators-list,
-.outcomes-list {
-    list-style: none;
-    padding: 0;
-    margin: 0.5rem 0;
-}
-
-.collaborators-list li,
-.outcomes-list li {
-    padding: 0.75rem;
-    margin-bottom: 0.5rem;
-    background: #f9fafb;
-    border-radius: 4px;
-    border-left: 3px solid var(--primary-color);
-}
-
-.badge {
-    display: inline-block;
-    background: var(--primary-color);
-    color: white;
-    padding: 0.25rem 0.5rem;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 600;
-    margin-left: 0.5rem;
-}
-
-.alert {
-    background: #fef2f2;
-    border-left: 4px solid #ef4444;
-    padding: 1rem;
-    border-radius: 4px;
-    margin-top: 1rem;
-    color: #991b1b;
-}
-
-/* Responsive adjustments for study details */
-@media (max-width: 768px) {
-    .study-details-modal {
-        width: 95%;
-        max-height: 95vh;
-    }
-
-    .study-details-modal .modal-header {
-        padding: 1rem;
-    }
-
-    .study-details-modal .modal-header h3 {
-        font-size: var(--fs-title);
-    }
-
-    .study-details-modal .modal-body {
-        padding: 1rem;
-    }
-
-    .detail-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* Match Quality Badges in Breakdown Modal */
-.match-high {
-    color: #10b981;
-    font-weight: 600;
-}
-
-.match-medium {
-    color: #f59e0b;
-    font-weight: 600;
-}
-
-.match-low {
-    color: #ef4444;
-    font-weight: 600;
-}
-
-.match-na {
-    color: #9ca3af;
-}
-
-.original-label {
-    font-style: italic;
-    color: #6b7280;
-}
-
-/* Categories not included in the study's reporting structure */
-.not-reported-row {
-    opacity: 0.5;
-}
-.not-reported-row .original-label {
-    color: #9ca3af;
-}
-
-.modal-note {
-    margin-top: 1rem;
-    padding: 0.75rem;
-    background: #f3f4f6;
-    border-left: 3px solid var(--primary-color);
-    font-size: var(--fs-body);
-    line-height: 1.5;
-}
-
-.modal-note-custom {
-    border-left-color: #cfc09a;
-    background: transparent;
-}
-
-.modal-subtitle {
-    color: #6b7280;
-    font-size: var(--fs-body);
-    margin: 0.5rem 0 1rem 0;
-}
-
-/* Wider breakdown modal for new columns */
-.breakdown-modal {
-    max-width: 800px !important;
-}
-
-/* Room for the category and its original label on a wide screen. Below
-   769px these floors pushed a three-column table (category, count,
-   percent) past a 369px pop-up (#291), so there the columns size to their
-   text and the headers wrap. */
-@media (min-width: 769px) {
-    .breakdown-table th:nth-child(1),
-    .breakdown-table td:nth-child(1) {
-        min-width: 150px;
-    }
-
-    .breakdown-table th:nth-child(2),
-    .breakdown-table td:nth-child(2) {
-        min-width: 150px;
-    }
+@media (max-width: 45em) {
+    .popup, .popup-wide { width: 95%; }
+    .popup-bar { padding: 0.5rem 1rem; }
+    .popup-body { padding: 1rem 1rem 1.5rem; }
+    .fact-rows > div { grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: 0.75rem; }
 }
 
 /* FAQ: the groups at the left, their questions at the right. */
@@ -2378,102 +2011,10 @@ footer p {
     color: var(--on-primary);
 }
 
-/* ===== Study Sites Display Styles ===== */
-.sites-container {
-    margin-top: 0.75rem;
-}
-
-.country-sites {
-    margin-bottom: 1rem;
-    padding: 0.75rem;
-    background: #f9fafb;
-    border-radius: 6px;
-}
-
-.country-sites > strong {
-    font-size: var(--fs-body);
-    color: var(--text-primary);
-}
-
-.sites-list {
-    list-style: none;
-    padding: 0;
-    margin: 0.5rem 0 0 0;
-}
-
-.sites-list li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.sites-list li:last-child {
-    border-bottom: none;
-}
-
-.sites-list .facility-name {
-    font-weight: 500;
-    flex: 1 1 100%;
-}
-
-.sites-list .location-details {
-    color: var(--text-secondary);
-    font-size: var(--fs-body);
-    flex: 1;
-}
-
-.sites-list .more-sites {
-    color: var(--text-secondary);
-    font-style: italic;
-    padding-top: 0.5rem;
-}
-
-/* Geo identification badges — flat bordered, theme families */
-.badge-green {
-    background: transparent;
-    border: 1px solid #9dbfae;
-    color: #1b4332;
-}
-
-.badge-yellow {
-    background: transparent;
-    border: 1px solid #cfc09a;
-    color: #8a6d3b;
-}
-
-.badge-orange {
-    background: transparent;
-    border: 1px solid #d9aebf;
-    color: #a34e70;
-}
-
-.badge-gray {
-    background: transparent;
-    border: 1px solid var(--border-color);
-    color: var(--text-secondary);
-}
-
 @media (max-width: 600px) {
     .geography-view-toggle {
         flex-wrap: wrap;
     }
-}
-
-/* Explicit Unknown badge — the researchers stated "Unknown" with a count.
-   Distinct from Not Reported (yellow) so reviewers can tell "measured and
-   unknown" from "not measured". */
-.explicit-unknown-badge {
-    display: inline-block;
-    background: #ede9fe;
-    color: #5b21b6;
-    border: 1px solid #c4b5fd;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
 }
 
 /* AI demographic extraction (beta), device_pilot.js: one row per device of the pilot. */
@@ -2503,41 +2044,39 @@ footer p {
 }
 
 /* ===== Toast Notifications ===== */
+/* Low in the window, over the strip that says what is still loading: at the
+   top a message lay on a pop-up's Close. */
 .toast-container {
     position: fixed;
-    top: 1.5rem;
-    right: 1.5rem;
+    bottom: 3.5rem;
+    left: 1rem;
+    right: 1rem;
     z-index: 10000;
     display: flex;
     flex-direction: column;
+    align-items: flex-end;
     gap: 0.5rem;
     pointer-events: none;
 }
 
 .toast {
     pointer-events: auto;
-    max-width: 380px;
-    padding: 0.85rem 1.25rem;
-    border-radius: 0.5rem;
+    max-width: min(380px, 100%);
+    padding: 0.75rem 1rem;
     font-size: var(--fs-body);
     line-height: 1.4;
+    color: var(--ink);
+    background: var(--background);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--elev-overlay);
     animation: toast-in 0.3s ease-out;
     display: flex;
     align-items: flex-start;
     gap: 0.5rem;
 }
 
-.toast-error {
-    background: #fef2f2;
-    border: 1px solid #fca5a5;
-    color: #991b1b;
-}
-
-.toast-info {
-    background: #f0fdf4;
-    border: 1px solid #86efac;
-    color: #166534;
-}
+.toast-error { color: var(--failure); }
 
 .toast-icon {
     flex-shrink: 0;
@@ -3352,7 +2891,7 @@ footer p {
 .demo-badge:hover { background: var(--tint); }
 .demo-disabled { color: var(--ink-muted); }
 /* A state of its own (Uninformative, Explicit Unknown): words that open the details. */
-.study-list .sg-badge-btn > span { padding: 0; font-weight: 400; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; }
+.study-list .sg-badge-btn { font-size: var(--fs-small); color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .col-race { --mark: var(--series-race); }
 .col-ethnicity { --mark: var(--series-ethnicity); }
 .col-sex { --mark: var(--series-sex); }
@@ -3473,14 +3012,15 @@ footer p {
    attribute: .chart-row sets display:grid, which would outrank [hidden]. */
 .sg-hidden { display: none !important; }
 
-.sg-banner {
-    border: 1px solid var(--border-color);
-    border-left: 4px solid #C77A0A;
-    border-radius: var(--radius-md);
-    padding: 0.75rem 1rem;
-    margin: 0 0 1.25rem;
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
+/* A notice over a tab's charts: which method they show, or what did not load. */
+.sg-banner,
+.methodology-disclaimer {
+    margin-bottom: 1.25rem;
+    padding: 0.625rem 0;
+    line-height: 1.5;
+    color: var(--ink-2);
+    border: solid var(--rule);
+    border-width: 1px 0;
 }
 
 .sg-swatch {
@@ -3497,18 +3037,6 @@ footer p {
     /* Eight-digit participant counts still fit in the two-column tile row. */
     .sg-tile .stat-value { font-size: var(--fs-xl); }
 }
-.sg-badge {
-    display: inline-block;
-    background: transparent;
-    border: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
-}
-.sg-badge-uninformative { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
-.sg-badge-parse-error { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
 .sg-badge-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
 .sg-cell-muted { color: var(--text-secondary); font-size: var(--fs-small); }
 
@@ -3676,7 +3204,6 @@ footer p {
 .demo-ink .demo-footnote { margin: 0.25rem 0 1.5rem; max-width: 88ch; }
 .demo-ink .demo-footnote a,
 .demo-ink .sg-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.demo-ink .methodology-disclaimer { font-family: inherit; }
 
 /* Sex and Gender tabs, as on the canvas: one line under the tiles saying
    what the counts are over, a second heading inside a panel, and the label
@@ -3755,6 +3282,8 @@ footer p {
 .demo-label-noted:hover ~ .demo-note,
 .demo-label-noted:focus ~ .demo-note,
 .demo-note:hover { display: block; }
+/* A line under the row that is always in view: a trial's own labels, in its pop-up. */
+.demo-small { grid-column: 1 / -1; margin: -2px 0 6px; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
 .demo-pct { font-size: var(--fs-body); text-align: right; }
 .demo-n { font-size: var(--fs-small); color: var(--ink-muted); text-align: right; white-space: nowrap; }
 .demo-empty { font-size: var(--fs-body); font-style: italic; color: var(--ink-2); margin: 0.6rem 0; }
@@ -3808,6 +3337,7 @@ footer p {
         padding: 6px 0;
     }
     .demo-row .demo-bar { grid-column: 1 / -1; grid-row: 2; }
+    .demo-small { margin-top: 3px; }
     .demo-label, .demo-pct { font-size: var(--fs-body); }
     .demo-list-row { grid-template-columns: minmax(0, 1fr) 70px 40px; }
 }
