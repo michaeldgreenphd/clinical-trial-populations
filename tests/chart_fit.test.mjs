@@ -20,6 +20,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { chartColorSource } from './chart_colors.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
@@ -148,7 +149,7 @@ function eventChart({ px, left = 60, right = 560, top = 40, above = false, label
 
 test('an event caption goes right of its line, else left, else is left out, and above the plot never goes left', () => {
     const { run, ctx } = context({ CHART_EVENT_LINES: {} });
-    run(objSource('const civicEventLinesPlugin = {') + 'globalThis.civicEventLinesPlugin = civicEventLinesPlugin;');
+    run(chartColorSource(app) + objSource('const civicEventLinesPlugin = {') + 'globalThis.civicEventLinesPlugin = civicEventLinesPlugin;');
     const plugin = ctx.civicEventLinesPlugin;
     const label = 'FDAAA Final Rule effective';   // 26 characters: 182px
     const right = eventChart({ px: 200 });

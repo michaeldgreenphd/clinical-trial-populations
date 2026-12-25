@@ -279,6 +279,10 @@ controls are reachable and operable from the keyboard and keep a visible
 focus ring. Layouts hold from 390px up — wide content scrolls inside its own
 container rather than making the page scroll sideways. Any new palette is
 checked for contrast and for colour-vision separation before it ships.
+Colours, corners, shadows and textures are named once, in `:root` of
+`styles.css`, and a chart takes its colours from the constants at the top of
+`app.js`, which hold the same values; `tests/shared_tokens.test.mjs` keeps a
+colour of its own out of every other rule, script and page element.
 
 ## Pull request requirements
 

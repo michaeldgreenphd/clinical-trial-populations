@@ -138,16 +138,29 @@ async function snapshotStage(percent, statusText) {
 // Assigned by ENTITY, in this fixed order, so a filter that drops a series
 // never repaints the survivors. The brand green #1b4332 stays on chrome:
 // as a chart mark it falls under the chroma floor and reads dark grey, so
-// data gets its chart-grade sibling --c1 instead.
+// data gets its chart-grade sibling c1 instead.
+//
+// A canvas cannot read a stylesheet, so these are copies of the tokens in
+// styles.css (--series-*, --mark-absent, the inks and rules).
+// tests/shared_tokens.test.mjs holds the two files to the same values and
+// keeps color literals out of the rest of this file.
 const CHART_COLORS = {
     c1: '#0F7A4F',   // green — same hue family as the brand, chart-grade chroma
     c2: '#C2477E',   // rose
-    c3: '#2E6FB7',   // blue
+    c3: '#2E6DB4',   // blue
     c4: '#C77A0A',   // amber
     c5: '#7A4FCF',   // violet
     // Absence, not a series. Deliberately below the chroma floor: "not
     // reported" should read as grey and never compete with a real category.
     notReported: '#8A968F'
+};
+
+// What is not data in a chart: text, axis numbers, gridlines, markers, the
+// ground under a texture, and a failure.
+const CHART_INK = {
+    ink: '#1d2420', ink2: '#4b5650', muted: '#6b756f',
+    rule: '#e4e7e3', ruleStrong: '#9aa39d', paper: '#ffffff',
+    absent: CHART_COLORS.notReported, failure: '#991b1b'
 };
 
 // Race has seven categories plus "unknown", more than any categorical palette
@@ -841,8 +854,8 @@ const civicWatermarkPlugin = {
     afterDraw(chart) {
         const ctx = chart.ctx;
         ctx.save();
-        ctx.font = "12px 'DM Sans', sans-serif";
-        ctx.fillStyle = 'rgba(108, 117, 125, 0.55)';
+        ctx.font = "14px 'DM Sans', sans-serif";
+        ctx.fillStyle = CHART_INK.muted;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'bottom';
         ctx.fillText('civicsample.com' + (window.__dataExtractedAt ? ' · data ' + window.__dataExtractedAt : ''),
@@ -936,10 +949,10 @@ const donutCentreFindingPlugin = {
         const cy = arc.y !== undefined ? arc.y : y;
         ctx.textBaseline = 'alphabetic';
         ctx.font = `700 ${big}px ${Chart.defaults.font.family}`;
-        ctx.fillStyle = '#212529';
+        ctx.fillStyle = CHART_INK.ink;
         ctx.fillText(f.value, cx, cy + big * 0.1);
         ctx.font = `500 ${small}px ${Chart.defaults.font.family}`;
-        ctx.fillStyle = '#6c757d';
+        ctx.fillStyle = CHART_INK.muted;
         ctx.fillText(f.label, cx, cy + big * 0.1 + small * 1.35);
         ctx.restore();
     }
@@ -1103,26 +1116,21 @@ function raceMenaControls(known, apart, white, mena) {
 // draws a composition as labelled rows instead of a doughnut. No figure is
 // added, dropped or recomputed here.
 const DEMO_FONT = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif";
-const DEMO_INK = {
-    ink: '#1d2420', ink2: '#4b5650', muted: '#6b756f',
-    rule: '#e4e7e3', ruleStrong: '#9aa39d', paper: '#fcfbf8',
-    absent: CHART_COLORS.notReported
-};
 // Sex and Gender each have their own pink and blue, so the two tabs read as
 // related but are never mistaken for one another (the investigator's choice
 // on the canvas). Race keeps its one-hue ramp, Ethnicity its amber.
 const DEMO_COLORS = {
     race: { white: RACE_RAMP[0], black: RACE_RAMP[2], asian: RACE_RAMP[4], other: RACE_RAMP[6], bars: RACE_RAMP[2] },
-    ethnicity: { hispanic: '#C77A0A', notHispanic: '#8A5206', bars: '#C77A0A' },
-    sex: { female: '#C2477E', male: '#2E6DB4', bars: '#C2477E' },
-    gender: { female: '#A8346A', male: '#2A88B8', diverse: '#7A4FCF', diverse2: '#9C7BDD', diverse3: '#5B3A9E', bars: '#7A4FCF' }
+    ethnicity: { hispanic: CHART_COLORS.c4, notHispanic: '#8A5206', bars: CHART_COLORS.c4 },
+    sex: { female: CHART_COLORS.c2, male: CHART_COLORS.c3, bars: CHART_COLORS.c2 },
+    gender: { female: '#A8346A', male: '#2A88B8', diverse: CHART_COLORS.c5, diverse2: '#8F6AD9', diverse3: '#5B3A9E', bars: CHART_COLORS.c5 }
 };
 
 // Absence keeps one grey and is told apart by texture, never by hue:
 // Explicit Unknown is diagonal hatching, Uninformative is dots, Not Reported
 // (Missing) is a grid. The same three textures are CSS classes on the rows.
 function demoPattern(canvas, kind, color) {
-    const ink = color || DEMO_INK.absent;
+    const ink = color || CHART_INK.absent;
     if (!kind || kind === 'solid') return ink;
     try {
         const target = canvas && canvas.getContext && canvas.getContext('2d');
@@ -1130,7 +1138,7 @@ function demoPattern(canvas, kind, color) {
         tile.width = tile.height = 6;
         const g = tile.getContext('2d');
         if (!target || !g) return ink;
-        g.fillStyle = DEMO_INK.paper;
+        g.fillStyle = CHART_INK.paper;
         g.fillRect(0, 0, 6, 6);
         g.strokeStyle = ink;
         g.fillStyle = ink;
@@ -1186,7 +1194,7 @@ const demoInkPlugin = {
         g.save();
         if (opts.yTitle) {
             g.font = `${opts.small ? 14 : 16}px ${DEMO_FONT}`;
-            g.fillStyle = DEMO_INK.muted;
+            g.fillStyle = CHART_INK.muted;
             g.textAlign = 'left';
             g.textBaseline = 'bottom';
             g.fillText(opts.yTitle, area.left, area.top - 8);
@@ -1213,10 +1221,10 @@ const demoInkPlugin = {
             g.textBaseline = 'middle';
             g.font = `16px ${DEMO_FONT}`;
             for (const it of items) {
-                g.fillStyle = DEMO_INK.ink;
+                g.fillStyle = CHART_INK.ink;
                 g.fillText(it.name, area.right + 10, it.y);
                 const w = g.measureText(`${it.name} `).width;
-                g.fillStyle = DEMO_INK.muted;
+                g.fillStyle = CHART_INK.muted;
                 g.fillText(it.value, area.right + 10 + w, it.y);
             }
         }
@@ -1232,7 +1240,7 @@ const demoInkPlugin = {
             g.textAlign = 'center';
             g.textBaseline = 'bottom';
             g.font = `${opts.small ? 14 : 16}px ${DEMO_FONT}`;
-            g.fillStyle = DEMO_INK.ink;
+            g.fillStyle = CHART_INK.ink;
             for (const j of marks) {
                 const pt = pts[j];
                 if (pt && Number.isFinite(vals[j])) g.fillText(demoCompact(vals[j]), pt.x, pt.y - 4);
@@ -1280,10 +1288,10 @@ function demoConfig(config, spec = {}) {
                 borderColor: c, backgroundColor: c, tension: 0, borderWidth: 2, fill: false,
                 borderDash: (spec.dashes && spec.dashes[d.label]) || [],
                 pointRadius: (p) => (p.dataIndex === last ? 4 : 0), pointHoverRadius: 4,
-                pointStyle: 'circle', pointBorderColor: '#ffffff', pointBorderWidth: 1.5
+                pointStyle: 'circle', pointBorderColor: CHART_INK.paper, pointBorderWidth: 1.5
             });
         } else if (tex) {
-            Object.assign(d, { backgroundColor: demoPattern(spec.canvas, tex), borderColor: DEMO_INK.absent, borderWidth: 0.6 });
+            Object.assign(d, { backgroundColor: demoPattern(spec.canvas, tex), borderColor: CHART_INK.absent, borderWidth: 0.6 });
         } else if (color) {
             Object.assign(d, { backgroundColor: color, borderColor: color, borderWidth: 0 });
         }
@@ -1291,8 +1299,8 @@ function demoConfig(config, spec = {}) {
     o.scales = o.scales || {};
     for (const key of ['x', 'y']) {
         const s = o.scales[key] || (o.scales[key] = {});
-        s.ticks = Object.assign({}, s.ticks, { font, color: DEMO_INK.muted });
-        s.grid = Object.assign({}, s.grid, key === 'x' ? { display: false } : { color: DEMO_INK.rule });
+        s.ticks = Object.assign({}, s.ticks, { font, color: CHART_INK.muted });
+        s.grid = Object.assign({}, s.grid, key === 'x' ? { display: false } : { color: CHART_INK.rule });
         if (key === 'x') Object.assign(s.ticks, { maxRotation: 0, autoSkipPadding: 18 });
         // The y title is drawn above the plot; the x axis is years and says so.
         s.title = Object.assign({}, s.title, { display: false });
@@ -1315,11 +1323,11 @@ function demoConfig(config, spec = {}) {
     // Above the plot the title would sit under a legend, so with a legend
     // it goes back to the axis, turned.
     const titleAbove = !!spec.yTitle && !legendOn;
-    if (spec.yTitle && !titleAbove) y.title = { display: true, text: spec.yTitle, short: spec.yTitleShort, font, color: DEMO_INK.muted };
+    if (spec.yTitle && !titleAbove) y.title = { display: true, text: spec.yTitle, short: spec.yTitleShort, font, color: CHART_INK.muted };
     o.plugins.legend = {
         display: legendOn,
         position: 'top', align: 'start',
-        labels: Object.assign({ font, color: DEMO_INK.ink2, boxWidth: 14, boxHeight: 10, padding: 10, usePointStyle: false,
+        labels: Object.assign({ font, color: CHART_INK.ink2, boxWidth: 14, boxHeight: 10, padding: 10, usePointStyle: false,
             // A legend entry cannot wrap, so one wider than the chart was cut
             // off at its edge (the percent-female series on a phone). Where
             // spec.names gives a series a shorter name, that stands in.
@@ -1447,7 +1455,7 @@ function demoRowsHtml(rows, opts = {}) {
 function demoRowsFromTotals(totals, colors) {
     return Object.entries(totals).filter(([, value]) => Number(value) > 0).map(([label, value]) => {
         const absent = DONUT_ABSENT_LABELS.has(label);
-        return { label, value, absent, texture: absent ? 'hatch' : 'solid', color: absent ? DEMO_INK.absent : (colors[label] || colors.default) };
+        return { label, value, absent, texture: absent ? 'hatch' : 'solid', color: absent ? CHART_INK.absent : (colors[label] || colors.default) };
     });
 }
 
@@ -1509,7 +1517,7 @@ function donutConfig(totals, colors, noun) {
 
     return {
         type: 'doughnut',
-        data: { labels, datasets: [{ data: values, backgroundColor, borderColor: '#ffffff', borderWidth: 2 }] },
+        data: { labels, datasets: [{ data: values, backgroundColor, borderColor: CHART_INK.paper, borderWidth: 2 }] },
         options: {
             responsive: true,
             maintainAspectRatio: true,
@@ -1542,7 +1550,7 @@ function donutConfig(totals, colors, noun) {
                     },
                     anchor: 'end', align: 'end', offset: 7, clamp: true,
                     textAlign: 'center',
-                    color: '#212529',
+                    color: CHART_INK.ink,
                     font: { size: 14, weight: '500', lineHeight: 1.25 }
                 },
                 tooltip: {
@@ -1593,8 +1601,8 @@ const civicEventLinesPlugin = {
             const px = xs.getPixelForValue(idx);
             if (px < chartArea.left || px > chartArea.right) return;
             ctx.save();
-            ctx.strokeStyle = 'rgba(107, 114, 128, 0.5)';
-            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = CHART_INK.ruleStrong;
+            ctx.setLineDash([3, 4]);
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(px, chartArea.top);
@@ -1602,7 +1610,7 @@ const civicEventLinesPlugin = {
             ctx.stroke();
             ctx.setLineDash([]);
             if (!ev.label) { ctx.restore(); return; }
-            ctx.fillStyle = '#6b7280';
+            ctx.fillStyle = CHART_INK.muted;
             // ev.above: the label sits in the chart's top padding, clear of
             // a series that runs along the top (the Overview's sex line at
             // about 99%), when the chart leaves room for it there and shows
@@ -1610,7 +1618,7 @@ const civicEventLinesPlugin = {
             const above = ev.above && chartArea.top >= 22 && chart.options.plugins?.legend?.display === false;
             // Inside the plot, such a label drops below the top line.
             const y = above ? chartArea.top - 10 : chartArea.top + (ev.above ? 22 : 9) + i * 11;
-            ctx.font = (above && ev.font) || "12px 'DM Sans', sans-serif";
+            ctx.font = (above && ev.font) || "14px 'DM Sans', sans-serif";
             // The caption goes right of its line, else left, and only where it
             // stays inside the plot's width. Above the plot it never goes
             // left, where a chart's y title sits (the Overview's "% of
@@ -1625,7 +1633,7 @@ const civicEventLinesPlugin = {
             const dir = fitsRight ? 1 : -1;
             // Leader arrow from the label to its line — with several
             // staggered labels the pointer says which line is which.
-            ctx.strokeStyle = '#6b7280';
+            ctx.strokeStyle = CHART_INK.muted;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(px + dir * 13, y - 3);
@@ -2206,12 +2214,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             Chart.defaults.font.size = 14;
             Chart.defaults.font.lineHeight = 1.4;
             redrawChartsWhenFontsArrive();
-            Chart.defaults.color = '#6c757d';
+            Chart.defaults.color = CHART_INK.muted;
             // Tufte pass: category axes drop their gridlines entirely, value
             // axes fade to a whisper, and axis border boxes disappear.
             // (Direct property writes only — Chart.defaults are proxy-backed
             // and cloning them with Object.assign creates cyclic options.)
-            Chart.defaults.scale.grid.color = 'rgba(27, 67, 50, 0.07)';
+            Chart.defaults.scale.grid.color = CHART_INK.rule;
             Chart.defaults.layout.padding = { top: 0, right: 0, bottom: 18, left: 0 };
             if (Chart.defaults.scale.border) Chart.defaults.scale.border.display = false;
             const catDefaults = Chart.defaults.scales && Chart.defaults.scales.category;
@@ -2357,7 +2365,7 @@ function startupFailed(err, retry) {
     const status = document.getElementById('loading-status');
     if (status) {
         status.textContent = retry ? `Loading stopped: ${err.message}.` : `Error: ${err.message}. Please refresh the page.`;
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--failure)';
     }
     const again = document.getElementById('loading-retry');
     if (again) offerRetry(again, retry);
@@ -6042,12 +6050,12 @@ function publicationsHtml(study, tab, redraw) {
         const source = ref.source === 'pubmed' ? 'PubMed' : 'ClinicalTrials.gov';
 
         html += `
-            <div style="margin-bottom: 1rem; padding: 0.75rem; background: #f9fafb; border-radius: 0.25rem;">
+            <div style="margin-bottom: 1rem; padding: 0.75rem; background: var(--tint); border-radius: var(--radius-sm);">
                 <div style="font-weight: 600; margin-bottom: 0.25rem;">
                     <a href="${url}" target="_blank" style="color: var(--primary-color);">
                         ${escapeHtml(pubLabel(ref, idx))}
                     </a>
-                    <span style="font-size: var(--fs-small); color: #6b7280; margin-left: 0.5rem;">(${source}${ref.pmid ? ' \u2022 PMID ' + ref.pmid : ''})</span>
+                    <span style="font-size: var(--fs-small); color: var(--ink-2); margin-left: 0.5rem;">(${source}${ref.pmid ? ' \u2022 PMID ' + ref.pmid : ''})</span>
                 </div>
             </div>
         `;
@@ -7446,6 +7454,10 @@ function renderReportingTrends(filtered, counted) {
     // the next resize then drew it, putting the chart back at that size.
     const redesign = !!previous && previous.civicNarrow !== undefined && previous.civicNarrow !== narrow;
     const chartFont = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif";
+    // The engine's weekly check (scripts/first_view_parity.mjs) runs this
+    // function without the constants at the top of the file, so it has its
+    // own copy of CHART_INK's values (tests/shared_tokens.test.mjs).
+    const INK = { ink: '#1d2420', muted: '#6b756f', rule: '#e4e7e3', paper: '#ffffff' };
     // On a narrow canvas the lines are named by a key above the chart, not
     // at their ends, so each line also has its own dash (and its key the
     // same dash): no series is told apart by colour alone. Wide canvases name
@@ -7455,7 +7467,7 @@ function renderReportingTrends(filtered, counted) {
         label, data, borderColor: color, backgroundColor: color, borderWidth: 2, tension: 0, fill: false,
         borderDash: narrow ? DASH[label] : [],
         pointRadius: (c) => (c.dataIndex === data.length - 1 ? 4 : 0), pointHoverRadius: 4,
-        pointBorderColor: '#ffffff', pointBorderWidth: 1.5
+        pointBorderColor: INK.paper, pointBorderWidth: 1.5
     });
     const datasets = [
         line('Race', race, COLORS.reporting.race),
@@ -7492,14 +7504,14 @@ function renderReportingTrends(filtered, counted) {
             g.textBaseline = 'middle';
             for (const it of items) {
                 g.font = `16px ${chartFont}`;
-                g.fillStyle = '#1d2420';
+                g.fillStyle = INK.ink;
                 g.fillText(it.label, area.right + 12, it.y);
                 const w = g.measureText(`${it.label} `).width;
-                g.fillStyle = '#6b756f';
+                g.fillStyle = INK.muted;
                 g.fillText(it.value, area.right + 12 + w, it.y);
             }
             g.font = `14px ${chartFont}`;
-            g.fillStyle = '#6b756f';
+            g.fillStyle = INK.muted;
             g.textBaseline = 'bottom';
             g.fillText('% of Studies', area.left, area.top - 8);
             g.restore();
@@ -7526,12 +7538,12 @@ function renderReportingTrends(filtered, counted) {
             layout: { padding: narrow ? { top: 4, right: 4 } : { top: 28, right: 200 } },
             interaction: { mode: 'index', intersect: false },
             scales: {
-                x: { ticks: { font: tickFont, color: '#6b756f', maxRotation: 0, autoSkipPadding: 18 } },
+                x: { ticks: { font: tickFont, color: INK.muted, maxRotation: 0, autoSkipPadding: 18 } },
                 y: {
                     beginAtZero: true,
                     max: 100,
-                    ticks: { font: tickFont, color: '#6b756f', stepSize: 25, callback: (v) => (v === 100 ? '100%' : v) },
-                    grid: { color: '#e8ebe7' },
+                    ticks: { font: tickFont, color: INK.muted, stepSize: 25, callback: (v) => (v === 100 ? '100%' : v) },
+                    grid: { color: INK.rule },
                     title: { display: narrow, text: '% of Studies', font: tickFont }
                 }
             },
@@ -8084,13 +8096,10 @@ function renderRaceFullDistribution(filtered) {
                     borderColor: COLORS.race.other,
                     borderWidth: 1
                 },
-                // 3. Explicitly Unknown (solid grey)
+                // 3. Explicitly Unknown (grey, set by demoConfig below)
                 {
                     label: 'Explicitly Unknown',
-                    data: explicitUnknownData,
-                    backgroundColor: '#9ca3af',
-                    borderColor: '#6b7280',
-                    borderWidth: 1
+                    data: explicitUnknownData
                 },
                 // 4. Black/African American
                 {
@@ -8108,13 +8117,10 @@ function renderRaceFullDistribution(filtered) {
                     borderColor: COLORS.race.white,
                     borderWidth: 1
                 },
-                // 6. Not Reported/Missing (top layer - light translucent grey)
+                // 6. Not Reported/Missing (top layer; hatched by demoConfig below)
                 {
                     label: 'Not Reported (Missing)',
-                    data: notReportedData,
-                    backgroundColor: 'rgba(229, 231, 235, 0.7)',
-                    borderColor: 'rgba(209, 213, 219, 0.8)',
-                    borderWidth: 1
+                    data: notReportedData
                 }
             ]
         },
@@ -8156,7 +8162,7 @@ function renderRaceFullDistribution(filtered) {
                 intersect: false
             }
         }
-    }, { canvas: ctx, colors: { 'White': DEMO_COLORS.race.white, 'Black/African American': DEMO_COLORS.race.black, 'Asian': DEMO_COLORS.race.asian, 'Other Races': DEMO_COLORS.race.other, 'Explicitly Unknown': DEMO_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['White', 'Black/African American', 'Asian', 'Other Races', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'White': DEMO_COLORS.race.white, 'Black/African American': DEMO_COLORS.race.black, 'Asian': DEMO_COLORS.race.asian, 'Other Races': DEMO_COLORS.race.other, 'Explicitly Unknown': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['White', 'Black/African American', 'Asian', 'Other Races', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 /**
@@ -8305,13 +8311,10 @@ function renderEthnicityFullDistribution(filtered) {
             labels: years,
             datasets: [
                 // Order: smallest to largest categories (bottom to top)
-                // 1. Explicitly Unknown (bottom - solid grey)
+                // 1. Explicitly Unknown (bottom; grey, set by demoConfig below)
                 {
                     label: 'Explicitly Unknown',
-                    data: explicitUnknownData,
-                    backgroundColor: '#9ca3af',
-                    borderColor: '#6b7280',
-                    borderWidth: 1
+                    data: explicitUnknownData
                 },
                 // 2. Hispanic/Latino
                 {
@@ -8329,13 +8332,10 @@ function renderEthnicityFullDistribution(filtered) {
                     borderColor: COLORS.ethnicity.not_hispanic_latino,
                     borderWidth: 1
                 },
-                // 4. Not Reported/Missing (top layer - light translucent grey)
+                // 4. Not Reported/Missing (top layer; hatched by demoConfig below)
                 {
                     label: 'Not Reported (Missing)',
-                    data: notReportedData,
-                    backgroundColor: 'rgba(229, 231, 235, 0.7)',
-                    borderColor: 'rgba(209, 213, 219, 0.8)',
-                    borderWidth: 1
+                    data: notReportedData
                 }
             ]
         },
@@ -8377,7 +8377,7 @@ function renderEthnicityFullDistribution(filtered) {
                 intersect: false
             }
         }
-    }, { canvas: ctx, colors: { 'Hispanic/Latino': DEMO_COLORS.ethnicity.hispanic, 'Not Hispanic/Latino': DEMO_COLORS.ethnicity.notHispanic, 'Explicitly Unknown': DEMO_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Hispanic/Latino', 'Not Hispanic/Latino', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'Hispanic/Latino': DEMO_COLORS.ethnicity.hispanic, 'Not Hispanic/Latino': DEMO_COLORS.ethnicity.notHispanic, 'Explicitly Unknown': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Hispanic/Latino', 'Not Hispanic/Latino', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 function renderSexDistribution(filtered) {
@@ -8604,8 +8604,8 @@ function renderSexFullDistribution(filtered) {
             datasets: [
                 { label: 'Female', data: femaleData, backgroundColor: COLORS.sex.female, borderColor: COLORS.sex.female, borderWidth: 1 },
                 { label: 'Male', data: maleData, backgroundColor: COLORS.sex.male, borderColor: COLORS.sex.male, borderWidth: 1 },
-                { label: 'Explicitly Unknown', data: unknownData, backgroundColor: '#9ca3af', borderColor: '#6b7280', borderWidth: 1 },
-                { label: 'Not Reported (Missing)', data: notReportedData, backgroundColor: 'rgba(229, 231, 235, 0.7)', borderColor: 'rgba(209, 213, 219, 0.8)', borderWidth: 1 }
+                { label: 'Explicitly Unknown', data: unknownData },
+                { label: 'Not Reported (Missing)', data: notReportedData }
             ]
         },
         options: {
@@ -8628,7 +8628,7 @@ function renderSexFullDistribution(filtered) {
             },
             interaction: { mode: 'index', intersect: false }
         }
-    }, { canvas: ctx, colors: { 'Female': DEMO_COLORS.sex.female, 'Male': DEMO_COLORS.sex.male, 'Explicitly Unknown': DEMO_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Female', 'Male', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'Female': DEMO_COLORS.sex.female, 'Male': DEMO_COLORS.sex.male, 'Explicitly Unknown': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Female', 'Male', 'Explicitly Unknown', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 /**
@@ -8759,8 +8759,8 @@ function renderGenderFullDistribution(filtered) {
                 { label: 'Non-binary', data: nbData, backgroundColor: COLORS.gender.nonbinary, borderColor: COLORS.gender.nonbinary, borderWidth: 1 },
                 { label: 'Transgender', data: transData, backgroundColor: COLORS.gender.transgender, borderColor: COLORS.gender.transgender, borderWidth: 1 },
                 { label: 'Other', data: otherData, backgroundColor: COLORS.gender.other, borderColor: COLORS.gender.other, borderWidth: 1 },
-                { label: 'Unknown or Not Reported', data: unknownData, backgroundColor: '#9ca3af', borderColor: '#6b7280', borderWidth: 1 },
-                { label: 'Not Reported (Missing)', data: notReportedData, backgroundColor: 'rgba(229, 231, 235, 0.7)', borderColor: 'rgba(209, 213, 219, 0.8)', borderWidth: 1 }
+                { label: 'Unknown or Not Reported', data: unknownData },
+                { label: 'Not Reported (Missing)', data: notReportedData }
             ]
         },
         options: {
@@ -8783,7 +8783,7 @@ function renderGenderFullDistribution(filtered) {
             },
             interaction: { mode: 'index', intersect: false }
         }
-    }, { canvas: ctx, colors: { 'Woman': DEMO_COLORS.gender.female, 'Man': DEMO_COLORS.gender.male, 'Non-binary': DEMO_COLORS.gender.diverse, 'Transgender': DEMO_COLORS.gender.diverse2, 'Other': DEMO_COLORS.gender.diverse3, 'Unknown or Not Reported': DEMO_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Woman', 'Man', 'Non-binary', 'Transgender', 'Other', 'Unknown or Not Reported', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
+    }, { canvas: ctx, colors: { 'Woman': DEMO_COLORS.gender.female, 'Man': DEMO_COLORS.gender.male, 'Non-binary': DEMO_COLORS.gender.diverse, 'Transgender': DEMO_COLORS.gender.diverse2, 'Other': DEMO_COLORS.gender.diverse3, 'Unknown or Not Reported': CHART_INK.absent }, textures: { 'Not Reported (Missing)': 'hatch' }, order: ['Woman', 'Man', 'Non-binary', 'Transgender', 'Other', 'Unknown or Not Reported', 'Not Reported (Missing)'], names: { 'Explicitly Unknown': 'Explicit unknown', 'Unknown or Not Reported': 'Explicit unknown', 'Not Reported (Missing)': 'Not reported' }, endLabels: true, format: (v) => `${Math.round(v)}%`, endPad: 190, yTitle: '% of enrollment', yTicks: 'pct' }));
 }
 
 /**
@@ -9444,7 +9444,7 @@ const SG_STATE_COLORS = {
     explicit_unknown_only: CHART_COLORS.notReported,
     uninformative: CHART_COLORS.notReported,
     not_reported: CHART_COLORS.notReported,
-    parse_error: '#b91c1c'
+    parse_error: CHART_INK.failure
 };
 const SG_REASON_LABELS = {
     no_measurements: 'empty template, no measurements posted',
@@ -9487,7 +9487,7 @@ function sgTexture(canvas, color, kind) {
         const g = tile.getContext('2d');
         if (!target || !g) return color;
         // Ink on paper: the marks carry the colour, the ground is the page.
-        g.fillStyle = '#fcfbf8';
+        g.fillStyle = CHART_INK.paper;
         g.fillRect(0, 0, 8, 8);
         g.strokeStyle = color;
         g.fillStyle = color;
@@ -10147,7 +10147,7 @@ function sgSexYearShares(filtered) {
 // only thing telling two apart.
 const SG_SEX_YEAR_LEAD = [
     { key: 'reported_sex', label: 'Reported sex', color: SG_STATE_COLORS.reported, texture: SG_STATE_TEXTURES.reported },
-    { key: 'gender_only', label: 'Gender only, no sex counts', color: '#8F6AD9', texture: 'horizontal' }
+    { key: 'gender_only', label: 'Gender only, no sex counts', color: DEMO_COLORS.gender.diverse2, texture: 'horizontal' }
 ];
 function sgRenderQualityByYear(filtered) {
     const years = sgSexYearShares(filtered);
@@ -10184,7 +10184,7 @@ function sgShareChart(chartKey, canvasId, years, series, opts = {}) {
             datasets: series.map(x => ({
                 label: x.label, data: labels.map(y => pct(y, x.key)),
                 backgroundColor: x.texture && x.texture !== 'solid' ? sgTexture(ctx, x.color, x.texture) : x.color,
-                borderColor: x.outline || '#ffffff', borderWidth: x.outline ? 1 : 0.5
+                borderColor: x.outline || CHART_INK.paper, borderWidth: x.outline ? 1 : 0.5
             }))
         },
         options: {
@@ -10288,8 +10288,11 @@ function sgBucketRows(agg, keys, shades) {
         texture: t.key === 'explicit_unknown' ? 'hatch' : 'solid'
     }));
 }
-const SG_SEX_SHADES = { female: '#C2477E', male: '#2E6DB4' };
-const SG_GENDER_SHADES = { female: '#A8346A', male: '#2A88B8', gender_diverse: '#7A4FCF', ambiguous: '#7A4FCF' };
+const SG_SEX_SHADES = { female: DEMO_COLORS.sex.female, male: DEMO_COLORS.sex.male };
+const SG_GENDER_SHADES = {
+    female: DEMO_COLORS.gender.female, male: DEMO_COLORS.gender.male,
+    gender_diverse: DEMO_COLORS.gender.diverse, ambiguous: DEMO_COLORS.gender.diverse
+};
 
 function sgRenderSexDonut(agg) {
     const box = document.getElementById('sg-sex-donut');
@@ -10333,10 +10336,10 @@ function sgDimensionsByYear(filtered) {
 // Each series carries its own mark as well as its colour (solid, stripes,
 // dots, an empty outline), so the four read apart without colour.
 const SG_DIMENSION_SERIES = [
-    { key: 'sex_only', label: 'Sex only', color: '#C2477E', texture: 'solid' },
-    { key: 'both', label: 'Both sex and gender', color: '#7A4FCF', texture: 'diagonal' },
-    { key: 'gender_only', label: 'Gender only', color: '#8F6AD9', texture: 'dots' },
-    { key: 'neither', label: 'Neither', color: '#ffffff', outline: '#8A968F' }
+    { key: 'sex_only', label: 'Sex only', color: DEMO_COLORS.sex.female, texture: 'solid' },
+    { key: 'both', label: 'Both sex and gender', color: DEMO_COLORS.gender.diverse, texture: 'diagonal' },
+    { key: 'gender_only', label: 'Gender only', color: DEMO_COLORS.gender.diverse2, texture: 'dots' },
+    { key: 'neither', label: 'Neither', color: CHART_INK.paper, outline: CHART_INK.absent }
 ];
 
 function sgRenderGenderTrend(years) {
@@ -11137,7 +11140,7 @@ const industryTrendEndLabels = {
             ctx.beginPath();
             ctx.arc(x + 3.5, it.y, 3.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = opts.textColor || '#212529';
+            ctx.fillStyle = opts.textColor || CHART_INK.ink;
             ctx.fillText(industryFitText(ctx, it.text, width - 12), x + 12, it.y);
         });
         ctx.restore();

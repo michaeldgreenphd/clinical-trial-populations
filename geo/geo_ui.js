@@ -320,8 +320,8 @@
      * same step. Pink is the lighter of the two and is taken a tenth further.
      */
     function shareColor(reach) {
-        const toMale = d3.interpolateRgb(token('--geo-even'), token('--series-male'));
-        const toFemale = d3.interpolateRgb(token('--geo-even'), token('--series-female'));
+        const toMale = d3.interpolateRgb(token('--scale-even'), token('--series-male'));
+        const toFemale = d3.interpolateRgb(token('--scale-even'), token('--series-female'));
         return function (v) {
             const t = (v - 50) / reach;
             const depth = Math.pow(Math.min(1, Math.abs(t) * (t > 0 ? 1.1 : 1)), 0.85);
@@ -332,7 +332,7 @@
     /** Trial counts are one grey from light to dark. One country has most of the
      *  trials, so the world map steps by multiples; its legend says so. */
     function countColor(lo, hi, log) {
-        const ramp = d3.interpolateRgb(token('--geo-count-low'), token('--geo-count-high'));
+        const ramp = d3.interpolateRgb(token('--scale-count-low'), token('--scale-count-high'));
         return (log ? d3.scaleSequentialLog(ramp) : d3.scaleSequential(ramp)).domain([lo, hi]);
     }
 

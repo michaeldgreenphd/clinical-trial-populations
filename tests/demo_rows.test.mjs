@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { chartColorSource } from './chart_colors.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const fnAt = (sig) => {
@@ -27,9 +28,8 @@ const lineAt = (sig) => {
 function harness() {
     const context = vm.createContext({
         escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;'),
-        DEMO_INK: { absent: '#8A968F' },
     });
-    vm.runInContext(lineAt('const DONUT_ABSENT_LABELS =') + fnAt('function demoScale(maxPct)')
+    vm.runInContext(chartColorSource(app) + lineAt('const DONUT_ABSENT_LABELS =') + fnAt('function demoScale(maxPct)')
         + fnAt('function demoRowsHtml(rows, opts = {})') + fnAt('function demoRowsFromTotals(totals, colors)'), context);
     return (src) => vm.runInContext(src, context);
 }
@@ -76,7 +76,7 @@ test('a single series named by its end label keeps a legend on a narrow panel', 
         const context = vm.createContext({
             demoNarrow: () => narrow, demoPattern: () => '#000', demoCompact: (v) => String(v), demoInkPlugin: {},
         });
-        vm.runInContext(lineAt('const DEMO_FONT =') + 'const DEMO_INK = { muted: "#666", rule: "#ddd", ink2: "#333", absent: "#999" };\n'
+        vm.runInContext(chartColorSource(app) + lineAt('const DEMO_FONT =')
             + fnAt('function demoConfig(config, spec = {})'), context);
         context.cfg = { type: 'line', data: { datasets: Array.from({ length: n }, (_, i) => ({ label: 'S' + i, data: [1, 2] })) }, options: {} };
         context.spec = spec;
@@ -95,7 +95,7 @@ test('a stacked series with an empty last bar is named in the legend', () => {
         const context = vm.createContext({
             demoNarrow: () => false, demoPattern: () => '#000', demoCompact: (v) => String(v), demoInkPlugin: {},
         });
-        vm.runInContext(lineAt('const DEMO_FONT =') + 'const DEMO_INK = { muted: "#666", rule: "#ddd", ink2: "#333", absent: "#999" };\n'
+        vm.runInContext(chartColorSource(app) + lineAt('const DEMO_FONT =')
             + fnAt('function demoConfig(config, spec = {})'), context);
         context.cfg = { type: 'bar', data: { datasets: sets.map(([label, data]) => ({ label, data })) }, options: {} };
         const legend = vm.runInContext('demoConfig(cfg, { endLabels: true }).options.plugins.legend', context);

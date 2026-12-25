@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
+import { chartColorSource } from './chart_colors.mjs';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -55,7 +56,6 @@ function harness(opts = {}) {
         window: {}, setTimeout: () => 0,
         document: { getElementById: el, querySelector: () => null, querySelectorAll: () => [], body: { classList: { toggle() {} } } },
         escapeHtml: (t) => String(t).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
-        CHART_COLORS: { c1: '#0F7A4F', c2: '#C2477E', c3: '#2E6FB7', c4: '#C77A0A', c5: '#7A4FCF', notReported: '#8A968F' },
         CHART_ASPECT_RATIO: undefined, CHART_LEGEND_POSITION: 'right', isMobileDevice: false,
         DATA_CACHE_VERSION: 'test', hasDecompressionStream: false, ensurePako: async () => {},
         fetch: opts.fetch || (async () => ({ ok: false, status: 404 })),
@@ -67,7 +67,7 @@ function harness(opts = {}) {
     });
     // keyedFetch and fetchChecked are tests/data_cache_key.test.mjs's; here
     // they only add the key, through the stub fetch.
-    vm.runInContext("async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + marksSrc + block, context);
+    vm.runInContext(chartColorSource(app) + "async function keyedFetch(path, init) { return fetch(`${path}?v=${DATA_CACHE_VERSION}`, init); }\nasync function fetchChecked(path) { return keyedFetch(path); }\n" + datasetBaseSrc + marksSrc + block, context);
     // Values cross the vm realm boundary as plain JSON, so deepEqual compares
     // structure rather than realm-specific prototypes.
     const run = (src) => {
