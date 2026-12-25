@@ -65,7 +65,6 @@ const where = (tok) => [...(backticked().get(tok) ?? [])].join(', ') || 'neither
 // cannot silently outlive the wording that needed it.
 const PATH_EXEMPTIONS = {
   'civicsample.com': 'a domain, asserted by the CNAME test',
-  '@babel/standalone': 'an npm package loaded from a CDN, asserted by the React island test',
   '/#race': 'an example of the root-absolute redirect target, asserted by the stubs test',
   '/data/...': 'an example of the forbidden root-absolute pattern, asserted by the relative-paths test',
   '/app.js': 'an example of the forbidden root-absolute pattern, asserted by the relative-paths test',
@@ -128,8 +127,6 @@ test('the app never follows geo_rep_LATEST.txt, which the docs say must stay unf
 // still be backticked in a document, so the map cannot outlive the wording.
 const longTable = join(runDir, pin.long_table);
 const IDENTIFIERS = {
-  '_loadScriptOnce': ['app.js'],
-  '#approval-queue-root': ['app.js', 'index.html'],
   'plugins:': ['app.js'],
   'fetch()': ['app.js'],
   '?v=': ['index.html'],
@@ -148,7 +145,6 @@ const IDENTIFIERS = {
 // `npm test` is a command whose token in package.json is the script key.
 const NEEDLE = {
   'npm test': '"test":',
-  '#approval-queue-root': 'approval-queue-root', // the id attribute in index.html has no '#'
   'fetch()': 'fetch(',
   "'not_applicable'": 'not_applicable',
   "'true'": ',true,',
@@ -208,7 +204,7 @@ test('the geo/ scripts index.html loads are cache-keyed too', () => {
 // (GITHUB_BASE_REF, with fetch-depth 0) or when a developer sets
 // DOCS_WIRING_BASE to the verified PR-base SHA locally (see verify.md).
 // Anywhere else it skips and says why, rather than passing vacuously.
-const KEYED_ASSETS = ['styles.css', 'app.js', 'industry_outcomes.js', 'census_benchmarks.js', 'device_list.js', 'device_links.js', 'geo/geo_reader.js', 'geo/geo_render.js', 'geo/geo_data.js', 'geo/geo_ui.js', 'industry_comparison.js', 'device_pilot.js', 'paper_pilot.js'];
+const KEYED_ASSETS = ['styles.css', 'app.js', 'industry_outcomes.js', 'census_benchmarks.js', 'device_list.js', 'device_links.js', 'geo/geo_reader.js', 'geo/geo_render.js', 'geo/geo_data.js', 'geo/geo_ui.js', 'industry_comparison.js', 'device_pilot.js', 'paper_pilot.js', 'approval_queue.js'];
 
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 
@@ -366,23 +362,13 @@ test('there is no deployment workflow and no build step', () => {
 // 9. The CDN runtime claims in AGENTS.md §1
 // ---------------------------------------------------------------------------
 
-test('the React island loads what AGENTS.md says it loads, scoped how it says', () => {
-  const app = read('app.js');
-  const claims = [
-    [/function _loadScriptOnce\(/, 'defines _loadScriptOnce'],
-    [/cdn\.tailwindcss\.com/, 'loads the Tailwind Play CDN'],
-    [/react@18\/umd\/react\.production\.min\.js/, 'loads React 18'],
-    [/react-dom@18\/umd\/react-dom\.production\.min\.js/, 'loads ReactDOM 18'],
-    [/@babel\/standalone/, 'loads @babel/standalone'],
-    [/corePlugins:\s*\{\s*preflight:\s*false\s*\}/, "disables Tailwind's preflight reset"],
-    [/important:\s*'#approval-queue-root'/, 'scopes Tailwind utilities to #approval-queue-root'],
-    [/fetch\('beta\/approval-queue\.jsx/, 'fetches beta/approval-queue.jsx over a relative path'],
-  ];
-  for (const [re, what] of claims) {
-    matches(app, re, `AGENTS.md says app.js ${what}; it no longer does`);
+test('no framework, and nothing compiled in the browser, as AGENTS.md says', () => {
+  const scripts = git('ls-files', '*.js', '*.html').split('\n').filter((f) => f && !/^(data|snapshots|tests)\//.test(f));
+  assert.ok(scripts.includes('app.js') && scripts.includes('index.html'));
+  for (const f of scripts) {
+    assert.doesNotMatch(read(f), /@babel\/standalone|cdn\.tailwindcss\.com|npm\/react(?:-dom)?@|Babel\.transform|type="text\/babel"/, `${f} loads a framework or a compiler`);
   }
-  assert.ok(exists('beta/approval-queue.jsx'), 'beta/approval-queue.jsx is missing');
-  matches(read('index.html'), /id="approval-queue-root"/, 'index.html has no #approval-queue-root mount point');
+  assert.deepEqual(git('ls-files', '*.jsx', '*.tsx', '*.ts').split('\n').filter(Boolean), [], 'a source that needs compiling');
 });
 
 test('charting libraries come from CDN and datalabels is passed per chart, not registered globally', () => {

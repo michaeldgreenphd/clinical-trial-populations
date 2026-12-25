@@ -41,8 +41,8 @@ linked companion, not a substitute for the effective Codex instructions.
 | `device_list.js` | AI Devices tab's Device list pane: FDA's list as served here (`data/ai-ml-enabled-devices-enriched.csv`, else the raw CSV), counted line by line for the routes by year, the panels and the table. A line is an entry, never a device. The numbers of submissions and product families are the device-linkage build's, and are shown only when that build was made from the very file the page drew (same number of entries, same sha256). `LIST_DATE` is the date in the raw file's name. `tests/device_list.test.mjs` checks the counts, the date and that rule. |
 | `device_links.js`, `tests/fixtures/devices/` | AI Devices tab's Study links pane, and the counts of submissions and product families in its Device list pane: reads `data/devices/`, the export the engine writes by hand from a device-linkage build (never scheduled; the weekly publish does not touch it). It computes no aggregate: every count comes from the build's summary. List rows, submissions and candidate families are different units and are never called devices. A link is an evidence record, not a finding; a name match is a family-level candidate and never a submission-level link; no status is worded beyond what its field says. Review controls make drafts in the browser and export rows for the engine's reviews file; they never change a published status or count. `tests/device_links.test.mjs` checks the consumer contract, the seven coverage labels, the draft export and that the published files match their manifest. |
 | `device_pilot.js` | AI Demographic Extraction tab (beta): the pilot in which three models each read one FDA document per device (`data/fda_demographics_extracted.json`, `data/fda_token_metrics.json`, `data/lit_ses_extracted.json`). `data/devices/documents.json` says which kind of document each address holds. An empty answer is a fact about the document that was read, never about the device |
-| `beta/approval-queue.jsx` | Isolated React review UI; its ledger is in-memory, not a backend write |
 | `paper_pilot.js` | Paper Data Extraction tab (beta): the pilot in which three models each read published papers matched to registered trials (`data/trials_lit_extracted.json`, `data/trials_lit_token_metrics.json`). A paper is compared with a trial's registry record only when a model found that trial's own number in it. A percentage is said to be a percentage, never a missing value, and a group the registry does not report is absent, never zero |
+| `approval_queue.js`, `tests/approval_queue.test.mjs` | Approval Queue tab (beta): reads the two `*_extracted_latest.csv` files, one record per document, and finds each trial paper's PDF and matched trial in the paper pilot's JSON. A record with no answer about people is listed but not up for approval; a paper that an approximate search matched is never called an explicit match. Decisions are held in the page's memory and nothing reads them; the tab says so, and any change that keeps or uses them must change that sentence |
 | `data/`, `snapshots/`, `history.json`, `condition_ontology.json` | Engine-published inputs; historical readers remain a compatibility obligation |
 | [tests/record_contract.json](tests/record_contract.json), [tests/data_budget.json](tests/data_budget.json) | Site-owned field/layout contract and size budgets consumed by the engine; split layout is an explicit owner switch |
 | `tests/`, `.github/workflows/geo-contract-tests.yml`, `package.json` | Executable checks and CI gate; the suite covers more than geography |
@@ -201,14 +201,8 @@ executes is JavaScript.
 * **Core stack:** static HTML, CSS and vanilla JavaScript. There is no build
   step: nothing is compiled ahead of time, and what is committed is what
   ships.
-* **One framework, deliberately contained.** The beta Approval Queue tab is a
-  React island. Opening it lazy-loads React 18, ReactDOM, the Tailwind Play
-  CDN and `@babel/standalone`, then transpiles `beta/approval-queue.jsx` in
-  the browser (`app.js`, the `_loadScriptOnce` block). Tailwind's preflight
-  reset is disabled before its first build and its utilities are scoped to
-  `#approval-queue-root`, so it cannot bleed into the vanilla-CSS dashboard.
-  A change to that tab is React work with CDN runtime dependencies and should
-  be reviewed as such; nothing else in the repository is.
+* **No framework.** Every tab is plain JavaScript that runs as committed.
+  Nothing is compiled in the browser.
 * **Charting:** Chart.js v4 with chartjs-plugin-datalabels v2, and D3 with
   TopoJSON for the maps, all from CDN. The datalabels plugin is **not**
   auto-registered; a chart that wants it must pass it in `plugins:`.

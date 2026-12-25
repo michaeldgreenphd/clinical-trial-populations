@@ -895,13 +895,9 @@
             <div id="paper-pilot"><p class="tab-lead" role="status">Loading the pilot&hellip;</p></div>
         </section>
 
-        <!-- (Beta) Approval Queue Tab — unified triage inbox (React + Tailwind island, lazy-mounted by app.js) -->
+        <!-- (Beta) Approval Queue Tab: approval_queue.js draws it on the first visit. -->
         <section id="approval-queue" class="tab-content">
-            <div class="chart-container">
-                <h2>(Beta) Approval Queue</h2>
-                <p class="note">The last gate before AI-extracted values reach the public dashboard. Records produced by the two extraction pipelines &mdash; FDA summary-PDF demographics and manuscript comparisons &mdash; land here for a curator to approve or reject one by one; nothing extracted by a model is published without a human decision. Decisions are recorded in a local, in-session ledger &mdash; the source extraction files are never modified.</p>
-                <div id="approval-queue-root"></div>
-            </div>
+            <div id="approval-queue-root"><p class="tab-lead" role="status">Loading the queue&hellip;</p></div>
         </section>
 
         <!-- (Gated) Industry Sponsor Representation — Tools › Industry Sponsors,
@@ -1453,6 +1449,7 @@
     <script defer src="device_links.js?v=20261225-all-tabs"></script>
     <script defer src="device_pilot.js?v=20261225-all-tabs"></script>
     <script defer src="paper_pilot.js?v=20261225-all-tabs"></script>
+    <script defer src="approval_queue.js?v=20261225-all-tabs"></script>
     <script defer src="app.js?v=20261225-all-tabs"></script>
 </body>
 </html>
