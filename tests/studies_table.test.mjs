@@ -230,8 +230,15 @@ test('the columns a reader chose come back on the next visit, even when they put
 });
 
 test('the publications cell shows all of three or fewer, and a button for more', () => {
-    const papers = vm.createContext({ READY: { state: 'ready' }, stateCell: () => 'state', escapeHtml: (t) => String(t).replaceAll('"', '&quot;') });
-    vm.runInContext(fn('function pubLabel(ref, index)') + fn('function renderPublications(study, tab = READY)'), papers);
+    // The page's own escapeHtml, on a div that gives its text back as a browser
+    // does: quotation marks untouched.
+    const div = () => ({
+        set textContent(t) { this.text = String(t); },
+        get innerHTML() { return this.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    });
+    const papers = vm.createContext({ READY: { state: 'ready' }, stateCell: () => 'state', document: { createElement: div } });
+    vm.runInContext(fn('function escapeHtml(text)') + fn('function pubLabel(ref, index)')
+        + fn('function renderPublications(study, tab = READY)'), papers);
     const refs = (n) => Array.from({ length: n }, (_, i) => ({ pmid: String(900 + i), title: `Paper "${i}"`, journal: 'J' }));
     const cell = (study) => papers.renderPublications({ nct_id: 'NCT1', ...study });
     assert.equal(cell({ references: [] }), 'None');
@@ -240,6 +247,11 @@ test('the publications cell shows all of three or fewer, and a button for more',
     assert.equal(cell({ references: refs(9) }).match(/<a /g).length, 2);
     assert.match(cell({ references: refs(9) }), /onclick="showPublications\('NCT1'\)">All 9 publications<\/button>$/);
     assert.match(cell({ references: [{ citation: 'No number' }] }), /^<span class="study-paper" title="No number">No number<\/span>$/, 'a paper without a PubMed number links to nothing');
+    // Real titles hold quotation marks. One must not end the tooltip, or add to the tag.
+    const quoted = '"Off-label" use" onmouseover="alert(1)';
+    const safe = quoted.replaceAll('"', '&quot;');
+    assert.equal(cell({ references: [{ citation: quoted }] }), `<span class="study-paper" title="${safe}">${safe}</span>`);
+    assert.match(cell({ references: [{ pmid: '900', title: quoted }] }), new RegExp(`title="${safe.replace(/[()]/g, '\\$&')}">`));
     // A phone's row has their number alone.
     assert.match(cell({ reference_count: 4 }), /^<span title="[^"]+">4<\/span>$/);
     assert.equal(cell({ reference_count: 0 }), 'None');

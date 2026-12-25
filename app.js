@@ -6377,10 +6377,12 @@ function goToPage(page) {
 }
 // ── end Studies table ────────────────────────────────────────────────────
 
+// Safe between tags and inside a quoted attribute. Reading innerHTML back leaves
+// quotation marks alone, and one in a paper's title would end title="..." early.
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function truncateText(text, maxLength) {
