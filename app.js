@@ -5,7 +5,7 @@ let data = null;
 // pop-up details (makeReader): set in the same step as data.
 let datasetReader = null;
 let charts = {};
-let currentSort = { field: null, direction: 'asc' };
+let currentSort = { field: 'results_date', direction: 'desc' };   // the Studies table: newest results first
 let currentPage = 0;
 let studiesPageSize = 15;   // rows per page (15 default, selectable 25/50)
 
@@ -2263,20 +2263,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!summaryMode) {
             // Full desktop mode: initialize filters, table, geography
             initFilters();
-            initTable();
             initGeographyTab();
             populatePrimaryConditionDropdown();
         } else {
             // Mobile summary mode: disable filters, show "desktop only" on heavy tabs
             disableFiltersForMobile();
         }
-        // Rows-per-page applies in both desktop and mobile summary modes
-        // (initTable is desktop-only; wireRowsControl guards double-wiring).
-        wireRowsControl('studies-rows', n => {
-            studiesPageSize = n;
-            currentPage = 0;
-            renderStudiesTable();
-        });
+        initTable();
         initSubcategoryButtons();
         initFilterSummary();
         updateLoadingProgress(90, 'Drawing charts');
@@ -4684,18 +4677,6 @@ function disableFiltersForMobile() {
 
     // The Geography tab renders from the small frozen contract CSVs in
     // data/geo/ and works on mobile; no desktop-only placeholder needed.
-
-    // Add a note above the Studies table explaining the recent-N limit.
-    const readyContent = document.getElementById('studies-ready-content');
-    if (readyContent && !readyContent.querySelector('.mobile-studies-note')) {
-        const total = dashboardSummary?.totalStudies || 0;
-        const shown = (dashboardSummary?.recentStudies || []).length;
-        const note = document.createElement('p');
-        note.className = 'mobile-studies-note note';
-        note.style.cssText = 'background:#eff6ff;border-left:3px solid #3b82f6;padding:0.5rem 0.75rem;margin:0 0 0.75rem;font-size:var(--fs-small);color:#1e40af;';
-        note.textContent = `Showing ${shown.toLocaleString()} most recent studies (of ${total.toLocaleString()} total). Full table with search and filters available on desktop.`;
-        readyContent.prepend(note);
-    }
 }
 
 // ── The Year Range window ──
@@ -5281,36 +5262,36 @@ function renderSimplePager(containerId, total, page, pageSize, goFnName) {
         <button class="page-btn" ${page >= totalPages - 1 ? 'disabled' : ''} onclick="${goFnName}(${page + 1})">Next &#8594;</button>`;
 }
 
+// The Studies table's controls, on a computer and on a phone. initTable runs
+// again after a late start-up, so it wires them once.
 function initTable() {
-    // Table search
-    const tableSearch = document.getElementById('study-table-search');
-    if (tableSearch) {
-        tableSearch.addEventListener('input', () => {
-            currentPage = 0;
-            renderStudiesTable();
-        });
-    }
-
-    wireRowsControl('studies-rows', n => {
-        studiesPageSize = n;
+    const search = document.getElementById('study-table-search');
+    if (!search || search.dataset.wired) return;
+    search.dataset.wired = '1';
+    search.addEventListener('input', () => {
         currentPage = 0;
         renderStudiesTable();
     });
 
-    // Sortable headers
-    document.querySelectorAll('.studies-table th.sortable').forEach(th => {
-        th.addEventListener('click', () => {
-            const field = th.dataset.sort;
-            if (currentSort.field === field) {
-                currentSort.direction = currentSort.direction === 'asc' ? 'desc' : 'asc';
-            } else {
-                currentSort.field = field;
-                currentSort.direction = 'asc';
-            }
-            currentPage = 0;
-            renderStudiesTable();
-        });
-    });
+    const rows = document.querySelectorAll('#studies-rows button');
+    rows.forEach(button => button.addEventListener('click', () => {
+        rows.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+        studiesPageSize = Number(button.dataset.rows);
+        currentPage = 0;
+        renderStudiesTable();
+    }));
+
+    document.querySelectorAll('#studies-table th[data-sort] button').forEach(button => button.addEventListener('click', () => {
+        const field = button.closest('th').dataset.sort;
+        const first = STUDY_SORTS_UP.includes(field) ? 'asc' : 'desc';
+        const other = currentSort.direction === 'asc' ? 'desc' : 'asc';
+        sortStudiesBy(field, currentSort.field === field ? other : first);
+    }));
+    document.getElementById('studies-sort').addEventListener('change', (e) => sortStudiesBy(...e.target.value.split(':')));
+
+    document.getElementById('studies-previous').addEventListener('click', () => goToPage(currentPage - 1));
+    document.getElementById('studies-next').addEventListener('click', () => goToPage(currentPage + 1));
+    window.addEventListener('resize', markWideStudiesTable);
 }
 
 function getFilteredData() {
@@ -5362,7 +5343,8 @@ function getFilteredData() {
         if (interventionModel !== 'all' && study.intervention_model !== interventionModel) return false;
         if (masking !== 'all' && study.masking !== masking) return false;
         if (primaryPurpose !== 'all' && study.primary_purpose !== primaryPurpose) return false;
-        if (enrollmentType !== 'all' && study.enrollment_type !== enrollmentType) return false;
+        // "Anticipated/Estimated" is one choice: the registry's word was ANTICIPATED and is now ESTIMATED.
+        if (enrollmentType !== 'all' && (study.enrollment_type === 'ESTIMATED' ? 'ANTICIPATED' : study.enrollment_type) !== enrollmentType) return false;
         if (healthyVolunteers !== 'all') {
             const acceptsHealthy = study.healthy_volunteers === true;
             if (healthyVolunteers === 'true' && !acceptsHealthy) return false;
@@ -6001,66 +5983,6 @@ function getTimeToReport(study) {
 }
 
 /**
- * Render sparkline for time-to-report metric
- * Tufte principle: Small multiples allow micro/macro reading
- */
-function renderSparkline(days) {
-    if (days === null || days === undefined) {
-        return '<span class="text-muted">N/A</span>';
-    }
-
-    const maxDays = 730;
-
-    if (days === 0) {
-        // Zero: neutral dot at center
-        return `
-            <div class="sparkline-cell sparkline-bidirectional">
-                <div class="sparkline-left"></div>
-                <div class="sparkline-center"></div>
-                <div class="sparkline-right"></div>
-                <span class="sparkline-value">0d</span>
-            </div>
-        `;
-    }
-
-    if (days < 0) {
-        // Early reporting: blue bar growing left from center
-        const absDays = Math.abs(days);
-        const widthPercent = Math.min((absDays / maxDays) * 100, 100);
-        return `
-            <div class="sparkline-cell sparkline-bidirectional">
-                <div class="sparkline-left">
-                    <div class="sparkline-bar early" style="width: ${widthPercent}px" title="${days} days (early)"></div>
-                </div>
-                <div class="sparkline-center"></div>
-                <div class="sparkline-right"></div>
-                <span class="sparkline-value">${days}d</span>
-            </div>
-        `;
-    }
-
-    // Late reporting: bar growing right from center
-    const widthPercent = Math.min((days / maxDays) * 100, 100);
-    let colorClass = 'fast';
-    if (days > 365) {
-        colorClass = 'slow';
-    } else if (days > 180) {
-        colorClass = 'medium';
-    }
-
-    return `
-        <div class="sparkline-cell sparkline-bidirectional">
-            <div class="sparkline-left"></div>
-            <div class="sparkline-center"></div>
-            <div class="sparkline-right">
-                <div class="sparkline-bar ${colorClass}" style="width: ${widthPercent}px" title="${days} days"></div>
-            </div>
-            <span class="sparkline-value">${days}d</span>
-        </div>
-    `;
-}
-
-/**
  * Build the display label for a single publication reference.
  * Priority: "(Journal) Title" → citation → "Publication N"
  */
@@ -6078,35 +6000,28 @@ function pubLabel(ref, index) {
 }
 
 /**
- * Render an inline vertical list of publication links for a table cell.
- * `tab` is where the row's Studies-tab extras stand (classState): until a
- * row's references are here, the cell shows that, never the '-' of none. A
- * summary row's own reference_count is a count, so it shows as before.
+ * The publications a study's record lists, as links to PubMed: all of three
+ * or fewer, or the first two and a button for the rest. `tab` is where the
+ * row's Studies-tab extras stand (classState): until a row's references are
+ * here, the cell shows that, never "None". A summary row (a phone) carries
+ * only their number.
  */
 function renderPublications(study, tab = READY) {
     if (!('references' in study) && tab.state !== 'ready' && typeof study.reference_count !== 'number') {
         return stateCell(tab, 'publications');
     }
     const refs = study.references || [];
-    if (refs.length === 0) {
-        // Mobile-slim data: show count badge if available
-        if (study.reference_count > 0) {
-            return `<span class="text-muted" title="${study.reference_count} publication(s) — open full view for details">${study.reference_count} pub${study.reference_count > 1 ? 's' : ''}</span>`;
-        }
-        return '<span class="text-muted">-</span>';
-    }
-
-    const items = refs.map((ref, i) => {
-        const url = ref.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${ref.pmid}/` : '#';
-        return `<a href="${url}" target="_blank" class="pub-list-link">${escapeHtml(pubLabel(ref, i))}</a>`;
+    if (!refs.length) return study.reference_count > 0 ? `<span title="The links are not in this list">${study.reference_count}</span>` : 'None';
+    const papers = refs.slice(0, refs.length > 3 ? 2 : 3).map((ref, i) => {
+        const label = escapeHtml(pubLabel(ref, i));
+        return ref.pmid
+            ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${ref.pmid}/" target="_blank" rel="noopener" class="study-paper" title="${label}">${label}</a>`
+            : `<span class="study-paper" title="${label}">${label}</span>`;
     });
-
-    const showAll = refs.length > 3
-        ? `<a href="#" class="pub-list-more" onclick="showPublications('${study.nct_id}'); return false;">${refs.length} total &rarr;</a>`
-        : '';
-
-    return `<div class="pub-list">${items.join('')}</div>${showAll}`;
+    const all = `<button type="button" class="text-link" aria-haspopup="dialog" onclick="showPublications('${study.nct_id}')">All ${refs.length} publications</button>`;
+    return papers.join('') + (refs.length > 3 ? all : '');
 }
+
 
 /**
  * Show full publications modal (used when the cell list is truncated
@@ -6197,67 +6112,126 @@ function prepareStudiesTab() {
     renderExtrasStatus();
 }
 
+// ── The Studies table: one row for each study ────────────────────────────
+
+// How a record's phase, enrollment and dates read, here and in the study
+// pop-up. An answer the record does not hold is said so, never shown as 0.
+const STUDY_PHASES = {
+    EARLY_PHASE1: 'Early 1', PHASE1: '1', 'PHASE1, PHASE2': '1/2', PHASE2: '2',
+    'PHASE2, PHASE3': '2/3', PHASE3: '3', PHASE4: '4', NA: 'Not applicable'
+};
+
+function studyPhase(study) {
+    return STUDY_PHASES[study.phase] || study.phase || 'None';
+}
+
+// The registry marks a planned number ESTIMATED (ANTICIPATED in older
+// records). With no number at all, the pipeline writes 0 and the type N/A.
+function studyEnrollment(study) {
+    const n = study.enrollment;
+    if (n === null || n === undefined || (n === 0 && study.enrollment_type === 'N/A')) return 'Not given';
+    const planned = study.enrollment_type === 'ESTIMATED' || study.enrollment_type === 'ANTICIPATED';
+    return n.toLocaleString() + (planned ? ' planned' : '');
+}
+
+// "2026-12-18" as 18 Dec 2026. Many older dates are a month alone
+// ("2009-10"), which stays a month: Oct 2009.
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function dayMonthYear(iso) {
+    const [year, month, day] = String(iso || '').split('-');
+    if (!year) return 'Not given';
+    return [day && String(Number(day)), MONTHS_SHORT[Number(month) - 1], year].filter(Boolean).join(' ');
+}
+
+// The day the last participant was seen for the main outcome. A record that
+// lacks it (69 did on 20 December 2026) can still hold the day the whole study ended.
+function studyCompletion(study) {
+    if (study.primary_completion_date || !study.completion_date) return dayMonthYear(study.primary_completion_date);
+    return `${dayMonthYear(study.completion_date)} (study completion)`;
+}
+
+function studyDaysText(days) {
+    if (days === null || days === undefined) return 'Not given';
+    return `${days.toLocaleString().replace('-', '\u2212')} ${Math.abs(days) === 1 ? 'day' : 'days'}`;
+}
+
+// The search box looks in the title, the NCT number and the conditions. A
+// summary row (a phone, an aggregate archive) carries no conditions, and the
+// box's label then leaves them out.
+function studyMatches(study, words) {
+    return [study.nct_id, study.brief_title, ...(study.conditions || [])]
+        .some(text => text && text.toLowerCase().includes(words));
+}
+
+// What a sortable column goes by. ISO dates compare as text.
+const STUDY_SORT_VALUES = {
+    brief_title: study => (study.brief_title || '').toLowerCase(),
+    phase: study => (study.phase in STUDY_PHASES ? Object.keys(STUDY_PHASES).indexOf(study.phase) : null),
+    enrollment: study => (studyEnrollment(study) === 'Not given' ? null : study.enrollment),
+    primary_completion_date: study => study.primary_completion_date || study.completion_date,
+    completion_to_report_days: study => getTimeToReport(study)
+};
+// Names and phases read upward first; dates, counts and answers read down.
+const STUDY_SORTS_UP = ['brief_title', 'phase'];
+
+// A study without the value comes last whichever way the column runs, and
+// equal studies keep the order of the file.
+function sortStudies(studies, { field, direction }) {
+    const value = STUDY_SORT_VALUES[field] || (study => study[field]);
+    const sign = direction === 'asc' ? 1 : -1;
+    const none = (v) => v === null || v === undefined || v === '';
+    return studies.map(study => [value(study), study]).sort(([a], [b]) => {
+        if (none(a) || none(b)) return none(a) - none(b);
+        return a < b ? -sign : a > b ? sign : 0;
+    }).map(([, study]) => study);
+}
+
+function sortStudiesBy(field, direction) {
+    currentSort = { field, direction };
+    currentPage = 0;
+    renderStudiesTable();
+}
+
+// The tab's headline: how many studies the filters and the search leave, and
+// which ones they are when the list holds only the newest.
+function studiesHeadline(found, listed, search) {
+    const studies = (n) => `${n.toLocaleString()} ${n === 1 ? 'study' : 'studies'}`;
+    const summary = dashboardSummary;
+    // A summary without a study list (2026-03-29): there are no rows to
+    // find, so "No studies found" would say the wrong thing.
+    if (summary && !Array.isArray(summary.recentStudies)) return ARCHIVE_NO_STUDY_LIST;
+    const part = summary && summary.totalStudies > listed;
+    if (search) {
+        const verb = found === 1 ? 'matches' : 'match';
+        const from = part ? ` of the ${listed.toLocaleString()} newest studies` : '';
+        return found
+            ? `${part ? found.toLocaleString() : studies(found)}${from} ${verb} \u201c${search}\u201d`
+            : `None${from || ' of these studies'} match \u201c${search}\u201d`;
+    }
+    if (!found) return 'No studies found';
+    return part ? `The ${listed.toLocaleString()} newest of ${studies(summary.totalStudies)}` : `${studies(found)} with posted results`;
+}
+
 function renderStudiesTable() {
-    const tbody = document.getElementById('studies-table-body');
-    const countSpan = document.getElementById('study-count');
+    const el = (id) => document.getElementById(id);
+    const tbody = el('studies-table-body');
     if (!tbody) return;
 
-    let filtered = getFilteredData();
+    const listed = getFilteredData();
+    const search = (el('study-table-search')?.value || '').trim();
+    const words = search.toLowerCase();
+    const found = sortStudies(words ? listed.filter(study => studyMatches(study, words)) : listed, currentSort);
 
-    // Apply table-specific search
-    const tableSearch = document.getElementById('study-table-search')?.value?.toLowerCase().trim();
-    if (tableSearch) {
-        filtered = filtered.filter(s => {
-            return (s.nct_id?.toLowerCase().includes(tableSearch)) ||
-                   (s.brief_title?.toLowerCase().includes(tableSearch));
-        });
-    }
-
-    // Apply sorting
-    if (currentSort.field) {
-        filtered.sort((a, b) => {
-            let aVal = a[currentSort.field];
-            let bVal = b[currentSort.field];
-
-            // Handle numeric fields
-            if (currentSort.field === 'enrollment' ||
-                currentSort.field === 'completion_to_report_days' ||
-                currentSort.field === 'start_to_report_days') {
-                // Treat null/undefined as very large numbers for sorting (put at end)
-                aVal = (aVal === null || aVal === undefined) ? 999999 : parseInt(aVal) || 0;
-                bVal = (bVal === null || bVal === undefined) ? 999999 : parseInt(bVal) || 0;
-            }
-
-            // Handle string comparison
-            if (typeof aVal === 'string') aVal = aVal.toLowerCase();
-            if (typeof bVal === 'string') bVal = bVal.toLowerCase();
-
-            if (aVal < bVal) return currentSort.direction === 'asc' ? -1 : 1;
-            if (aVal > bVal) return currentSort.direction === 'asc' ? 1 : -1;
-            return 0;
-        });
-    }
-
-    // Update sort indicators
-    document.querySelectorAll('.studies-table th.sortable').forEach(th => {
-        th.classList.remove('sorted-asc', 'sorted-desc');
-        if (th.dataset.sort === currentSort.field) {
-            th.classList.add(`sorted-${currentSort.direction}`);
-        }
-    });
-
-    // Paginate
-    const totalCount = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(totalCount / studiesPageSize));
-    currentPage = Math.max(0, Math.min(currentPage, totalPages - 1));
+    currentPage = Math.max(0, Math.min(currentPage, Math.ceil(found.length / studiesPageSize) - 1));
     const pageStart = currentPage * studiesPageSize;
-    const pageData = filtered.slice(pageStart, pageStart + studiesPageSize);
+    const pageData = found.slice(pageStart, pageStart + studiesPageSize);
 
-    // Render rows for current page only: each row with its Studies-tab
-    // extras laid over it once they are here. The cells that read them
-    // (publications, the category-label tooltips) say where they stand until
-    // then; every other cell, the filters, search and sort read core fields.
+    // Each row with its Studies-tab extras laid over it once they are here.
+    // The cells that read them (publications, the category-label tooltips)
+    // say where they stand until then; every other cell, the filters, search
+    // and sort read core fields.
     const reader = datasetReader;
+    const cell = (key, label, content, place = '') => `<td role="cell" class="${place}col-${key}" data-label="${label}">${content}</td>`;
     tbody.innerHTML = pageData.map(row => {
         const { study, states } = studyView(reader, row, ['core', 'studies_tab']);
         const tab = states.studies_tab;
@@ -6266,235 +6240,101 @@ function renderStudiesTable() {
         // neither list. One whose summary carries the engine's
         // lists_locations is marked from it, as its full record would be
         // (studyHasGeography); any other says where geography stands (not
-        // included, loading, did not load), never "No geography data".
+        // included, loading, did not load), never "Not reported".
         const geography = 'study_sites' in study || 'countries' in study || states.core.state === 'ready'
             || summaryListsLocations(study) !== null ? null : states.core;
-
-        // Format enrollment with type indicator
-        const enrollmentText = `${(study.enrollment || 0).toLocaleString()}`;
-        const enrollmentBadge = study.enrollment_type === 'ANTICIPATED' ?
-            `<span class="enrollment-badge" title="Anticipated enrollment">${enrollmentText}*</span>` : enrollmentText;
-
-        const startDate = study.start_date ? study.start_date : '<span class="text-muted">\u2014</span>';
-        const endDate = (study.primary_completion_date || study.completion_date) ? (study.primary_completion_date || study.completion_date) : '<span class="text-muted">\u2014</span>';
-        const resultsDate = study.results_date ? study.results_date : '<span class="text-muted">\u2014</span>';
-
-        return `
-        <tr>
-            <td class="col-nct">
-                <a href="https://clinicaltrials.gov/study/${study.nct_id}"
-                   target="_blank"
-                   class="nct-link">${study.nct_id}</a>
-            </td>
-            <td class="col-title">${escapeHtml(study.brief_title || 'Untitled')}</td>
-            <td class="col-results-date">${resultsDate}</td>
-            <td class="text-center col-reported">${renderReportedCell(study, geography ? { geography: stateNote(geography) } : {})}</td>
-            <td class="col-time-to-report">${renderSparkline(getTimeToReport(study))}</td>
-            <td class="text-center col-details">
-                <button class="details-btn" onclick="showStudyDetails('${study.nct_id}')" title="View full study details">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M8 4.5a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4.5z"/>
-                    </svg>
-                </button>
-            </td>
-            <td class="text-center col-race">${renderDemographicCell(study, 'race', tab)}</td>
-            <td class="text-center col-ethnicity">${renderDemographicCell(study, 'ethnicity', tab)}</td>
-            <td class="text-center col-sex">${renderDemographicCell(study, 'sex', tab)}</td>
-            <td class="text-center col-gender">${renderDemographicCell(study, 'gender', tab)}</td>
-            <td class="text-center col-geography">${geography ? stateCell(geography, 'sites') : renderGeographyCell(study)}</td>
-            <td class="text-right col-enrollment">${enrollmentBadge}</td>
-            <td class="col-start">${startDate}</td>
-            <td class="col-end">${endDate}</td>
-            <td class="col-phase"><span class="phase-badge">${study.phase || '\u2014'}</span></td>
-            <td class="text-center col-fda-drug">${renderFdaCell(study.is_fda_regulated_drug, 'Yes: FDA Regulated Drug')}</td>
-            <td class="text-center col-fda-device">${renderFdaCell(study.is_fda_regulated_device, 'Yes: FDA Regulated Device')}</td>
-            <td class="text-center col-unapproved">${renderFdaCell(study.is_unapproved_device, 'Yes: Unapproved Device')}</td>
-            <td class="col-publications">${renderPublications(study, tab)}</td>
-        </tr>
-        `;
+        const marks = REPORTED_DIMENSIONS.map(({ field, label }) => cell(field, label,
+            field !== 'geography' ? renderDemographicCell(study, field, tab)
+                : geography ? stateCell(geography, 'sites') : renderGeographyCell(study), 'text-center '));
+        return `<tr role="row">
+            <th role="rowheader" scope="row" class="col-title">
+                <button type="button" class="study-title" aria-haspopup="dialog" onclick="showStudyDetails('${study.nct_id}')">${escapeHtml(study.brief_title || 'Untitled')}</button>
+                <a href="https://clinicaltrials.gov/study/${study.nct_id}" target="_blank" rel="noopener" class="nct-link">${study.nct_id}</a>
+            </th>${marks.join('')}${[
+            cell('results-date', 'Results posted', dayMonthYear(study.results_date)),
+            cell('enrollment', 'Enrolled', studyEnrollment(study), 'num '),
+            cell('phase', 'Phase', studyPhase(study)),
+            cell('start', 'Started', dayMonthYear(study.start_date)),
+            cell('end', 'Primary completion', studyCompletion(study)),
+            cell('time-to-report', 'Completion to results', studyDaysText(getTimeToReport(study))),
+            cell('fda-drug', 'FDA-regulated drug', renderFdaCell(study.is_fda_regulated_drug)),
+            cell('fda-device', 'FDA-regulated device', renderFdaCell(study.is_fda_regulated_device)),
+            cell('unapproved', 'Device not yet approved', renderFdaCell(study.is_unapproved_device)),
+            cell('publications', 'Publications', renderPublications(study, tab))
+        ].join('')}</tr>`;
     }).join('');
+    el('studies-fm-note').hidden = !tbody.innerHTML.includes('F/M only');
 
-    // Update count
-    if (countSpan) {
-        if (dashboardSummary && !Array.isArray(dashboardSummary.recentStudies)) {
-            // A summary without a study list (2026-03-29): there are no rows
-            // to find, so "No studies found" would say the wrong thing.
-            countSpan.textContent = ARCHIVE_NO_STUDY_LIST;
-        } else if (totalCount === 0) {
-            countSpan.textContent = 'No studies found';
-        } else {
-            const end = Math.min(pageStart + studiesPageSize, totalCount);
-            countSpan.textContent = `Showing ${(pageStart + 1).toLocaleString()}\u2013${end.toLocaleString()} of ${totalCount.toLocaleString()} studies`;
-        }
-    }
-
-    renderPagination(totalCount);
-
-    // Force horizontal scroll on the table wrapper
-    fixTableScroll();
-}
-
-/**
- * Set up table horizontal scrolling:
- * - Left/right arrow buttons that scroll on click (and hold)
- * - Drag-to-scroll (click and drag the table horizontally)
- * - Arrow visibility updates based on scroll position
- */
-function initTableScroll() {
-    const wrapper = document.getElementById('studies-table-wrapper');
-    const btnLeft = document.getElementById('table-scroll-left');
-    const btnRight = document.getElementById('table-scroll-right');
-    if (!wrapper || !btnLeft || !btnRight) return;
-
-    const SCROLL_AMOUNT = 300; // pixels per click
-
-    // -- Update arrow visibility based on scroll position --
-    // With the curated column set the table usually fits, so the whole scroll
-    // apparatus — arrows and the drag bar — hides itself when there is
-    // nothing to scroll. An affordance for an action you cannot take is worse
-    // than no affordance.
-    function updateArrows() {
-        const maxScroll = wrapper.scrollWidth - wrapper.clientWidth;
-        const scrollable = maxScroll > 1;
-        const dragBar = document.getElementById('table-drag-bar');
-        if (dragBar) dragBar.hidden = !scrollable;
-        btnLeft.classList.toggle('hidden', !scrollable || wrapper.scrollLeft <= 0);
-        btnRight.classList.toggle('hidden', !scrollable || wrapper.scrollLeft >= maxScroll - 1);
-    }
-    // The column picker changes the table's width, so re-check after it does.
-    document.addEventListener('civicsample:columnschanged', updateArrows);
-
-    wrapper.addEventListener('scroll', updateArrows);
-    // Also update on resize
-    window.addEventListener('resize', updateArrows);
-
-    // -- Click to scroll --
-    btnLeft.addEventListener('click', function () {
-        wrapper.scrollBy({ left: -SCROLL_AMOUNT, behavior: 'smooth' });
+    el('studies-headline').textContent = studiesHeadline(found.length, listed.length, search);
+    // A summary lists its newest studies alone: the phone view's does, and an archive's.
+    el('studies-limit').textContent = !listed.length || !(dashboardSummary?.totalStudies > listed.length) ? ''
+        : datasetReader?.absentText === ABSENT_PHONE ? 'A phone lists only the newest. A computer can search and filter every study.'
+        : 'This archive lists only its newest.';
+    el('study-search-label').textContent = listed.length && !('conditions' in listed[0])
+        ? 'Search by title or NCT number' : 'Search by title, NCT number or condition';
+    el('studies-date').textContent = window.__dataExtractedAt ? `Data of ${dayMonthYear(window.__dataExtractedAt.slice(0, 10))}` : '';
+    document.querySelectorAll('#studies-table th[data-sort]').forEach(th => {
+        if (th.dataset.sort === currentSort.field) th.setAttribute('aria-sort', currentSort.direction === 'asc' ? 'ascending' : 'descending');
+        else th.removeAttribute('aria-sort');
     });
-    btnRight.addEventListener('click', function () {
-        wrapper.scrollBy({ left: SCROLL_AMOUNT, behavior: 'smooth' });
-    });
-
-    // -- Hold-to-scroll (continuous scroll while button is held) --
-    let holdInterval = null;
-    function startHold(direction) {
-        holdInterval = setInterval(function () {
-            wrapper.scrollBy({ left: direction * 4 });
-        }, 16);
-    }
-    function stopHold() {
-        if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
-    }
-
-    btnLeft.addEventListener('mousedown', function () { startHold(-1); });
-    btnRight.addEventListener('mousedown', function () { startHold(1); });
-    document.addEventListener('mouseup', stopHold);
-
-    // -- Drag to scroll on the drag bar only --
-    const dragBar = document.getElementById('table-drag-bar');
-    if (dragBar) {
-        let isDragging = false;
-        let startX = 0;
-        let scrollStart = 0;
-
-        dragBar.addEventListener('mousedown', function (e) {
-            isDragging = true;
-            startX = e.pageX;
-            scrollStart = wrapper.scrollLeft;
-            dragBar.style.cursor = 'grabbing';
-            e.preventDefault();
-        });
-
-        document.addEventListener('mousemove', function (e) {
-            if (!isDragging) return;
-            const dx = e.pageX - startX;
-            wrapper.scrollLeft = scrollStart - dx;
-        });
-
-        document.addEventListener('mouseup', function () {
-            if (isDragging) {
-                isDragging = false;
-                dragBar.style.cursor = 'grab';
-            }
-        });
-    }
-
-    // Initial arrow state. Measured once now and again after the browser has
-    // laid the table out: on the first render the wrapper is measured before
-    // the table picks up its --studies-min-width, so the first reading says
-    // "scrollable" for a table that then fits, and nothing re-measured until
-    // the next scroll or column change.
-    _updateTableArrows = updateArrows;
-    updateArrows();
-    requestAnimationFrame(() => requestAnimationFrame(updateArrows));
+    if (el('studies-sort')) el('studies-sort').value = `${currentSort.field}:${currentSort.direction}`;
+    renderPagination(found.length);
+    markWideStudiesTable();
 }
 
-// Backward compat — old call sites invoke fixTableScroll()
-let _tableScrollInitialized = false;
-// Set by initTableScroll so the re-render path runs the same function rather
-// than a second copy of the logic. The copy that used to live below had not
-// learned to hide the drag bar, so on the first render of the Studies tab the
-// bar appeared over a table that does not scroll.
-let _updateTableArrows = null;
-function fixTableScroll() {
-    if (!_tableScrollInitialized) {
-        _tableScrollInitialized = true;
-        initTableScroll();
-    } else if (_updateTableArrows) {
-        _updateTableArrows();
-    }
+// Says so when the chosen columns run past the page. The table then scrolls
+// inside its own box, which takes the focus so that the arrow keys move it.
+function markWideStudiesTable() {
+    const box = document.getElementById('studies-table-wrapper');
+    const note = document.getElementById('studies-wide-note');
+    if (!box || !note) return;
+    const wide = box.scrollWidth > box.clientWidth + 1;
+    note.hidden = !wide;
+    if (wide) box.setAttribute('tabindex', '0');
+    else box.removeAttribute('tabindex');
 }
 
+// What this page of the table holds, and the buttons for the pages around
+// it, which stay in the document so that a reader who pages with the
+// keyboard keeps their place. The first and the last page have one button,
+// and focus goes to it rather than nowhere.
+const STUDY_ORDERS = {
+    'results_date:desc': 'newest results first', 'results_date:asc': 'oldest results first',
+    'brief_title:asc': 'by title, A to Z', 'brief_title:desc': 'by title, Z to A',
+    'enrollment:desc': 'largest first', 'enrollment:asc': 'smallest first'
+};
 function renderPagination(total) {
-    const container = document.getElementById('pagination');
-    if (!container) return;
-
-    const totalPages = Math.max(1, Math.ceil(total / studiesPageSize));
-    if (totalPages <= 1) {
-        container.innerHTML = '';
-        return;
-    }
-
-    let html = '<div class="pagination-controls">';
-    html += `<button class="page-btn" ${currentPage === 0 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})">Prev</button>`;
-
-    // Show page numbers with ellipsis for large ranges
-    const pages = [];
-    for (let i = 0; i < totalPages; i++) {
-        if (i === 0 || i === totalPages - 1 || Math.abs(i - currentPage) <= 2) {
-            pages.push(i);
-        }
-    }
-
-    let lastPage = -1;
-    for (const p of pages) {
-        if (lastPage !== -1 && p - lastPage > 1) {
-            html += '<span class="page-ellipsis">...</span>';
-        }
-        html += `<button class="page-btn ${p === currentPage ? 'active' : ''}" onclick="goToPage(${p})">${p + 1}</button>`;
-        lastPage = p;
-    }
-
-    html += `<button class="page-btn" ${currentPage === totalPages - 1 ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})">Next</button>`;
-    html += '</div>';
-    container.innerHTML = html;
+    const pager = document.getElementById('pagination');
+    if (!pager) return;
+    pager.hidden = total === 0;
+    const start = currentPage * studiesPageSize;
+    const end = Math.min(start + studiesPageSize, total);
+    const order = STUDY_ORDERS[`${currentSort.field}:${currentSort.direction}`];
+    document.getElementById('study-count').textContent =
+        `${(start + 1).toLocaleString()} to ${end.toLocaleString()} of ${total.toLocaleString()}${order ? `, ${order}` : ''}`;
+    const [previous, next] = ['studies-previous', 'studies-next'].map(id => document.getElementById(id));
+    const focused = document.activeElement;
+    previous.hidden = start === 0;
+    previous.textContent = `Previous ${studiesPageSize}`;
+    next.hidden = end >= total;
+    next.textContent = `Next ${Math.min(studiesPageSize, total - end)}`;
+    if (focused === next && next.hidden) previous.focus({ preventScroll: true });
+    if (focused === previous && previous.hidden) next.focus({ preventScroll: true });
 }
 
 function goToPage(page) {
     currentPage = page;
     renderStudiesTable();
-    document.getElementById('studies-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('studies-table-wrapper')?.scrollIntoView({ block: 'start' });
 }
+// ── end Studies table ────────────────────────────────────────────────────
 
-window.goToPage = goToPage;
-
-
-
+// Safe between tags and inside a quoted attribute. Reading innerHTML back leaves
+// quotation marks alone, and one in a paper's title would end title="..." early.
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function truncateText(text, maxLength) {
@@ -6503,52 +6343,32 @@ function truncateText(text, maxLength) {
     return text.substring(0, maxLength - 3) + '...';
 }
 
-function renderFdaCell(value, tooltipText) {
-    if (value === true) {
-        return `<span title="${tooltipText || 'Yes'}"><svg width="16" height="16" viewBox="0 0 16 16" fill="#10b981"><path d="M13.485 3.929a.75.75 0 0 1 .086 1.056l-6 7a.75.75 0 0 1-1.1.043l-3-3a.75.75 0 1 1 1.06-1.06l2.419 2.418 5.48-6.371a.75.75 0 0 1 1.055-.086z"/></svg></span>`;
-    }
-    if (value === false) {
-        return '<span class="text-muted" title="Sponsor reported No">No</span>';
-    }
-    return '<span class="text-muted" title="Oversight status not reported">\u2014</span>';
+// The answer to one of the registry's FDA questions.
+function renderFdaCell(value) {
+    return value === true ? 'Yes' : value === false ? 'No' : 'No answer';
 }
 
-// ── The Studies table's optional columns ─────────────────────────────────
-// The table carried 18 columns, five of them near-identical yes/no icons for
-// race, ethnicity, sex, gender and geography. Those five collapse into one
-// "Reported" cell of five pips; the rest of the detail moves behind a picker.
-// Every column stays in the DOM and is hidden by class, so sorting, the
-// data-sort bindings and every existing cell renderer are untouched.
+// The table's columns after the study itself and the five marks, which
+// always show. Every column stays in the DOM and is hidden by class, so
+// sorting works on a hidden one too. `w` is the width in px that a column
+// needs: past the sum of the ones that show, the table scrolls in its box.
 const STUDY_COLUMNS = [
-    // `w` is the width this column needs; the table's min-width is the sum of
-    // the visible ones, so the default view fits and a wide selection scrolls.
-    { key: 'reported', label: 'Reported', on: true, fixed: true, w: 120 },
-    { key: 'nct', label: 'NCT ID', on: true, fixed: true, w: 130 },
-    { key: 'title', label: 'Title', on: true, fixed: true, w: 400 },
-    { key: 'results-date', label: 'Results reported', on: true, w: 140 },
-    { key: 'details', label: 'Details', on: true, w: 80 },
-    { key: 'enrollment', label: 'Participants', on: true, w: 120 },
-    { key: 'phase', label: 'Phase', on: true, w: 100 },
-    { key: 'race', label: 'Race', on: false, w: 90 },
-    { key: 'ethnicity', label: 'Ethnicity', on: false, w: 100 },
-    { key: 'sex', label: 'Sex', on: false, w: 80 },
-    { key: 'gender', label: 'Gender', on: false, w: 90 },
-    { key: 'geography', label: 'Geography', on: false, w: 110 },
-    { key: 'time-to-report', label: 'Time to report', on: false, w: 140 },
-    { key: 'start', label: 'Study start date', on: false, w: 140 },
-    { key: 'end', label: 'Study end date', on: false, w: 140 },
-    { key: 'fda-drug', label: 'FDA drug', on: false, w: 110 },
-    { key: 'fda-device', label: 'FDA device', on: false, w: 120 },
-    { key: 'unapproved', label: 'Unapproved device', on: false, w: 160 },
-    { key: 'publications', label: 'Publications', on: false, w: 160 }
+    { key: 'results-date', label: 'Results posted', on: true, w: 118 },
+    { key: 'enrollment', label: 'Enrolled', on: true, w: 90 },
+    { key: 'phase', label: 'Phase', on: true, w: 112 },
+    { key: 'start', label: 'Started', on: false, w: 115 },
+    { key: 'end', label: 'Primary completion', on: false, w: 125 },
+    { key: 'time-to-report', label: 'Completion to results', on: false, w: 125 },
+    { key: 'fda-drug', label: 'FDA-regulated drug', on: false, w: 115 },
+    { key: 'fda-device', label: 'FDA-regulated device', on: false, w: 115 },
+    { key: 'unapproved', label: 'Device not yet approved', on: false, w: 125 },
+    { key: 'publications', label: 'Publications', on: false, w: 240 }
 ];
+const STUDY_FIXED_WIDTH = 240 + 5 * 78;   // the study, and the five marks
 const STUDY_COLUMNS_KEY = 'civicsample.studyColumns';
 
-// The five dimensions, in a fixed order, as pips. A filled pip is reported;
-// a hollow one is not; an outlined one is a dimension the row does not carry
-// (the geography of a summary row published without lists_locations), left
-// out of the count. The same five columns
-// are still available singly.
+// What a study can report about the people in it and where it ran, in the
+// order of the table's five marks.
 const REPORTED_DIMENSIONS = [
     { field: 'race', label: 'Race' },
     { field: 'ethnicity', label: 'Ethnicity' },
@@ -6557,18 +6377,28 @@ const REPORTED_DIMENSIONS = [
     { field: 'geography', label: 'Geography' }
 ];
 
-// The Geography column counts a study as having geography when EITHER source
-// is present (renderGeographyCell), so the pip has to use the same test or the
-// summary cell and the detail column could contradict each other. In today's
-// data every record with sites also has countries, so this is a latent
-// disagreement rather than a visible one — which is exactly when it is
-// cheapest to remove.
+// A check, in the measure's own color, when the study reported it. It opens
+// the counts behind it.
+function reportedMark(field, open, tip) {
+    const { label } = REPORTED_DIMENSIONS.find(d => d.field === field);
+    return `<button class="demo-badge" type="button" onclick="${open}" title="${escapeHtml(tip)}" aria-label="${label} reported. See the details.">` +
+        '<span class="demo-badge-check" aria-hidden="true">\u2713</span></button>';
+}
+
+// A dash when it did not, or when the row does not say (`words`, for a
+// screen reader). The tooltip has the reason.
+function notReportedMark(tip = 'Not reported', words = 'Not reported') {
+    return `<span class="demo-disabled" title="${escapeHtml(tip)}"><span aria-hidden="true">\u2013</span><span class="sr-only">${words}</span></span>`;
+}
+
+// A study has geography when EITHER source is present: its sites or its
+// countries.
 //
 // A summary row (phone, aggregate archive) carries neither list. The engine
 // adds lists_locations to each one (2026-10): whether its full record lists
 // at least one study site or country, by this same rule. A study with either
 // list answers from it; one with neither answers from the flag when it has
-// one (a row without it is outlined instead: renderStudiesTable).
+// one (a row without it says where geography stands: renderStudiesTable).
 function studyHasGeography(study) {
     if (!('study_sites' in study) && !('countries' in study)) {
         const flag = summaryListsLocations(study);
@@ -6587,44 +6417,22 @@ function summaryListsLocations(study) {
 
 function studyReportsDimension(study, field) {
     if (field === 'geography') return studyHasGeography(study);
-    // ?sg=v2: each pip is the parser's own per-dimension flag, reported_sex
+    // ?sg=v2: each mark is the parser's own per-dimension flag, reported_sex
     // and the category-based reported_gender.
     if ((field === 'sex' || field === 'gender') && sgActive()) return sgDimensionReported(study, field);
     return !!study[field]?.reported;
-}
-
-// notHere names the dimensions the row does not carry, each with what to say
-// for it ("not included in the phone view", "loading", ...): those pips are
-// outlined and left out of the count, which then reads "n of 4", never a
-// "not reported" the row cannot know. A summary row with lists_locations
-// carries its geography: nothing is named, and the count is out of 5.
-function renderReportedCell(study, notHere = {}) {
-    const flags = REPORTED_DIMENSIONS.map(d => (d.field in notHere
-        ? { ...d, note: notHere[d.field] }
-        : { ...d, on: studyReportsDimension(study, d.field) }));
-    const known = flags.filter(f => !f.note);
-    const n = known.filter(f => f.on).length;
-    const pips = flags.map(f =>
-        `<span class="pip ${f.note ? 'pip-na' : f.on ? 'pip-on' : 'pip-off'}" aria-hidden="true"></span>`).join('');
-    const title = flags.map(f => `${f.label}: ${f.note || (f.on ? 'reported' : 'not reported')}`).join(', ');
-    return `<span class="reported-cell" title="${escapeHtml(title)}">` +
-        `<span class="pips">${pips}</span>` +
-        `<span class="pip-count">${n} of ${known.length}</span>` +
-        `<span class="sr-only">${escapeHtml(title)}</span></span>`;
 }
 
 function loadStudyColumns() {
     const on = new Set(STUDY_COLUMNS.filter(c => c.on).map(c => c.key));
     try {
         const saved = JSON.parse(localStorage.getItem(STUDY_COLUMNS_KEY) || 'null');
+        // An empty list is a choice too: every optional column put away. A
+        // name this table no longer offers (from a choice saved before the
+        // five marks were always shown) is passed over.
         if (Array.isArray(saved)) {
-            const valid = new Set(STUDY_COLUMNS.map(c => c.key));
-            const restored = saved.filter(k => valid.has(k));
-            if (restored.length) {
-                on.clear();
-                restored.forEach(k => on.add(k));
-                STUDY_COLUMNS.filter(c => c.fixed).forEach(c => on.add(c.key));
-            }
+            on.clear();
+            STUDY_COLUMNS.filter(c => saved.includes(c.key)).forEach(c => on.add(c.key));
         }
     } catch (e) { /* a blocked or corrupt store just means the defaults */ }
     return on;
@@ -6634,9 +6442,9 @@ function applyStudyColumns(on) {
     const table = document.getElementById('studies-table');
     if (!table) return;
     STUDY_COLUMNS.forEach(c => table.classList.toggle('hide-' + c.key, !on.has(c.key)));
-    const width = STUDY_COLUMNS.filter(c => on.has(c.key)).reduce((a, c) => a + (c.w || 100), 0);
+    const width = STUDY_COLUMNS.filter(c => on.has(c.key)).reduce((a, c) => a + c.w, STUDY_FIXED_WIDTH);
     table.style.setProperty('--studies-min-width', width + 'px');
-    document.dispatchEvent(new CustomEvent('civicsample:columnschanged'));
+    markWideStudiesTable();
     try {
         localStorage.setItem(STUDY_COLUMNS_KEY, JSON.stringify([...on]));
     } catch (e) { /* the choice just does not persist */ }
@@ -6647,13 +6455,11 @@ function initColumnPicker() {
     if (!menu || menu.dataset.wired) return;
     menu.dataset.wired = '1';
     const on = loadStudyColumns();
-    menu.innerHTML = STUDY_COLUMNS.filter(c => !c.fixed).map(c =>
+    menu.innerHTML = STUDY_COLUMNS.map(c =>
         `<label class="column-option"><input type="checkbox" value="${c.key}"` +
         `${on.has(c.key) ? ' checked' : ''}> ${escapeHtml(c.label)}</label>`).join('');
     menu.addEventListener('change', () => {
-        const chosen = new Set([...menu.querySelectorAll('input:checked')].map(i => i.value));
-        STUDY_COLUMNS.filter(c => c.fixed).forEach(c => chosen.add(c.key));
-        applyStudyColumns(chosen);
+        applyStudyColumns(new Set([...menu.querySelectorAll('input:checked')].map(i => i.value)));
     });
     document.addEventListener('click', (e) => {
         const picker = document.getElementById('column-picker');
@@ -6712,10 +6518,8 @@ function placeColumnPicker() {
 function renderDemographicCell(study, field, tab = READY) {
     // ?sg=v2: Sex and Gender cells carry the parser's state badges (N6).
     if ((field === 'sex' || field === 'gender') && sgActive()) return sgDemographicCell(study, field);
+    if (!studyReportsDimension(study, field)) return notReportedMark();
     const fieldData = study[field];
-    if (!fieldData?.reported) {
-        return '<span class="demo-disabled" title="No data reported">✗</span>';
-    }
 
     // Get raw categories for tooltip. The check mark is core; the labels are
     // Studies-tab extras, so until they arrive the tooltip says so.
@@ -6741,15 +6545,7 @@ function renderDemographicCell(study, field, tab = READY) {
         tooltipText = `Raw data: ${summaries}${moreCount}. Click to view breakdown.`;
     }
 
-    return `<button class="demo-badge"
-                    onclick="showBreakdown('${study.nct_id}', '${field}')"
-                    title="${escapeHtml(tooltipText)}">
-                <span class="demo-badge-check">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M20 6L9 17L4 12" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </span>
-            </button>`;
+    return reportedMark(field, `showBreakdown('${study.nct_id}', '${field}')`, tooltipText);
 }
 
 function renderGeographyCell(study) {
@@ -6757,7 +6553,7 @@ function renderGeographyCell(study) {
     const countries = study.countries || [];
 
     if (!studyHasGeography(study)) {
-        return '<span class="demo-disabled" title="No geography data">✗</span>';
+        return notReportedMark('No study site or country listed');
     }
 
     const countryCount = sites.length > 0
@@ -6770,15 +6566,7 @@ function renderGeographyCell(study) {
         ? 'Lists at least one study site or country. Click to view details.'
         : `${siteCount} site${siteCount !== 1 ? 's' : ''} in ${countryCount} countr${countryCount !== 1 ? 'ies' : 'y'}. Click to view details.`;
 
-    return `<button class="demo-badge"
-                    onclick="showGeographyBreakdown('${study.nct_id}')"
-                    title="${escapeHtml(tooltipText)}">
-                <span class="demo-badge-check">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M20 6L9 17L4 12" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </span>
-            </button>`;
+    return reportedMark('geography', `showGeographyBreakdown('${study.nct_id}')`, tooltipText);
 }
 
 // The geography pop-up opens at once; its sites list (detail) follows from
@@ -7391,7 +7179,7 @@ function studyDetailsHtml(fullStudy, states) {
                     <h5>Study Design</h5>
                     <div class="detail-grid">
                         ${has('design', 'study_type', 'core') ? `<div><strong>Type:</strong> ${fullStudy.study_type || 'N/A'}</div>` : ''}
-                        ${has('design', 'phase', 'core') ? `<div><strong>Phase:</strong> ${fullStudy.phase || 'N/A'}</div>` : ''}
+                        ${has('design', 'phase', 'core') ? `<div><strong>Phase:</strong> ${studyPhase(fullStudy)}</div>` : ''}
                         ${has('design', 'allocation', 'detail') ? `<div><strong>Allocation:</strong> ${fullStudy.allocation || 'N/A'}</div>` : ''}
                         ${model !== null ? `<div><strong>Model:</strong> ${model}</div>` : ''}
                         ${has('design', 'masking', 'core') ? `<div><strong>Masking:</strong> ${fullStudy.masking || 'N/A'}${maskingDetails}</div>` : ''}
@@ -7414,7 +7202,7 @@ function studyDetailsHtml(fullStudy, states) {
                 <div class="detail-section">
                     <h5>Enrollment & Eligibility</h5>
                     <div class="detail-grid">
-                        ${has('eligibility', 'enrollment', 'core') ? `<div><strong>Enrollment:</strong> ${(fullStudy.enrollment || 0).toLocaleString()} ${fullStudy.enrollment_type === 'ANTICIPATED' ? '(Anticipated)' : '(Actual)'}</div>` : ''}
+                        ${has('eligibility', 'enrollment', 'core') ? `<div><strong>Enrollment:</strong> ${studyEnrollment(fullStudy)}</div>` : ''}
                         ${has('eligibility', 'min_age', 'core') ? `<div><strong>Age Range:</strong> ${fullStudy.min_age || 'N/A'} to ${fullStudy.max_age || 'N/A'}</div>` : ''}
                         ${population ? `<div><strong>Population:</strong> ${population}</div>` : ''}
                         ${has('eligibility', 'gender', 'core') ? `<div><strong>Gender:</strong> ${formatGenderDisplay(fullStudy)}</div>` : ''}
@@ -12072,11 +11860,11 @@ function sgRenderGenderTab(filtered) {
     }
 }
 
-// ── Studies table: pips, cells, breakdown ────────────────────────────────
-// Each pip answers for its own dimension from the parser's own field.
-// reported_any is "reported sex OR gender", so it lights the Sex pip for a
+// ── Studies table: marks, breakdown ──────────────────────────────────────
+// Each mark answers for its own dimension from the parser's own field.
+// reported_any is "reported sex OR gender", so it would check Sex for a
 // trial that posted only a gender-diverse category: 51 such rows ship in the
-// 2026-09-15 table, and they light the Gender pip as well. reported_sex and
+// 2026-09-15 table, and they are checked for Gender as well. reported_sex and
 // reported_gender are both in the lean row, so this needs no derivation.
 function sgDimensionReported(study, field) {
     const r = sgRow(study);
@@ -12106,40 +11894,40 @@ function sgTablePresence(row, field) {
 function sgNoTableCell(field, known) {
     const what = field === 'sex' ? 'sex' : 'gender';
     return known
-        ? `<span class="sg-cell-muted" title="No ${what}-titled baseline measure; the trial's reporting state is about its other table">—</span>`
-        : `<span class="sg-cell-muted" title="Which table this trial's reporting state describes is not shipped to this view">—</span>`;
+        ? notReportedMark(`No ${what}-titled baseline measure; the trial's reporting state is about its other table`)
+        : notReportedMark(`Which table this trial's reporting state describes is not shipped to this view`, 'Not known');
 }
 
 function sgDemographicCell(study, field) {
     const r = sgRow(study);
-    if (!r) return '<span class="demo-disabled" title="No parser row">✗</span>';
+    if (!r) return notReportedMark('No parser row');
     const st = r.sex_report_status;
-    const open = `onclick="showBreakdown('${study.nct_id}', '${field}')"`;
+    const open = `showBreakdown('${study.nct_id}', '${field}')`;
     const present = sgTablePresence(r, field);
     if (field === 'sex') {
-        if (r.reported_sex === true) return `<button class="demo-badge" ${open} title="Reported; click for the parser’s buckets"><span class="demo-badge-check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 6L9 17L4 12" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>`;
-        if (st === 'not_reported') return '<span class="demo-disabled" title="No sex- or gender-titled baseline measure">✗</span>';
+        if (r.reported_sex === true) return reportedMark('sex', open, 'Reported; click for the parser’s buckets');
+        if (st === 'not_reported') return notReportedMark('No sex- or gender-titled baseline measure');
         if (present !== true) return sgNoTableCell('sex', present === false);
         // A sex table exists and the trial's overall state is "reported", but
         // it did not report sex: its gender table carries the reporting. Four
         // such rows ship in the 2026-09-15 table. sgStatusBadge() has no badge
         // for "reported", so without this the cell was an empty button.
-        if (st === 'reported') return `<span class="sg-cell-muted" title="A sex-titled table was posted but carries no Female, Male or Unknown count; this trial's reporting is its gender table">—</span>`;
-        return `<button class="sg-badge-btn" ${open}>${sgStatusBadge(st, r.uninformative_reason)}</button>`;
+        if (st === 'reported') return notReportedMark("A sex-titled table was posted but carries no Female, Male or Unknown count; this trial's reporting is its gender table");
+        return `<button class="sg-badge-btn" type="button" onclick="${open}">${sgStatusBadge(st, r.uninformative_reason)}</button>`;
     }
-    if (r.reported_gender === true) return `<button class="demo-badge" ${open} title="Reports gender; click for the buckets"><span class="demo-badge-check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 6L9 17L4 12" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>`;
+    if (r.reported_gender === true) return reportedMark('gender', open, 'Reports gender; click for the buckets');
     if (st === 'reported') {
         // gender_labeled_binary_only is a CSV column the lean rows do not
         // carry. Unavailable is not false: reading it as false would drop the
         // "F/M only" label from all 2,955 such trials whenever the join fails.
         const glb = r.gender_labeled_binary_only;
         if (glb === true) return `<span class="sg-cell-muted" title="Gender-titled table with only Female/Male: counted as sex">F/M only</span>`;
-        if (glb === false) return `<span class="sg-cell-muted" title="Sex reported; no gender-diverse or cis/trans-qualified category">—</span>`;
-        return `<span class="sg-cell-muted" title="Whether this trial's sex data came from a gender-titled table is not shipped to this view">—</span>`;
+        if (glb === false) return notReportedMark('Sex reported; no gender-diverse or cis/trans-qualified category');
+        return notReportedMark("Whether this trial's sex data came from a gender-titled table is not shipped to this view");
     }
-    if (st === 'not_reported') return '<span class="demo-disabled" title="No sex- or gender-titled baseline measure">✗</span>';
+    if (st === 'not_reported') return notReportedMark('No sex- or gender-titled baseline measure');
     if (present !== true) return sgNoTableCell('gender', present === false);
-    return `<button class="sg-badge-btn" ${open}>${sgStatusBadge(st, r.uninformative_reason)}</button>`;
+    return `<button class="sg-badge-btn" type="button" onclick="${open}">${sgStatusBadge(st, r.uninformative_reason)}</button>`;
 }
 
 function sgShowBreakdown(nctId, field) {

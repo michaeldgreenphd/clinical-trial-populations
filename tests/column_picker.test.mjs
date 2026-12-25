@@ -2,7 +2,7 @@
  * The Studies tab's column menu stays on screen and closes on Escape (app.js
  * placeColumnPicker, columnPickerKeydown, initColumnPicker; issue #290).
  *
- * The menu opened right-aligned with its "Add columns" button. Below about
+ * The menu opened right-aligned with its "Choose columns" button. Below about
  * 780px the table controls wrap and the button sits at the page's left edge,
  * so the menu opened 193px off the screen, its options untappable. The
  * placement code is app.js's own, run in a vm against stub boxes.
@@ -13,7 +13,7 @@
  * is left alone; and the stylesheet keeps it no wider than the window.
  *
  * Escape closes the open menu, as it does the nav menus. Focus goes back to
- * the "Add columns" button when it was in the menu or nowhere, and stays put
+ * the "Choose columns" button when it was in the menu or nowhere, and stays put
  * when it was elsewhere on the page. An Escape a pop-up already handled does
  * not also close the menu.
  */
@@ -184,6 +184,5 @@ test('the menu is placed on each opening and on a resize, and is never wider tha
     const rule = css.match(/\.column-picker-menu \{[^}]*\}/)?.[0] || '';
     assert.match(rule, /max-width: calc\(100vw - 16px\);/, 'the menu can be wider than the window');
     assert.match(rule, /box-sizing: border-box;/, 'the max-width does not include the padding and border');
-    assert.match(css, /@media \(max-width: 359px\) \{\s*\.column-picker-menu \{ grid-template-columns: 1fr; \}/,
-        "the options' two columns do not fit the narrowest screens");
+    assert.doesNotMatch(rule, /grid-template-columns/, 'in two columns the longer names run into each other');
 });

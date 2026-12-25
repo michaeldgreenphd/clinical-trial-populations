@@ -62,14 +62,15 @@ const SOURCES = [
     fnSource('function publicationsHtml(study, tab, redraw)'),
     fnSource('function prepareStudiesTab()'),
     fnSource('function refreshStudiesTab()'),
-    fnSource('function renderStudiesTable()'),
-    fnSource('function renderFdaCell(value, tooltipText)'),
+    slice('// ── The Studies table: one row for each study', '// ── end Studies table'),
+    fnSource('function renderFdaCell(value)'),
     fnSource('function renderDemographicCell(study, field, tab = READY)'),
     fnSource('function studyHasGeography(study)'),
     fnSource('function summaryListsLocations(study)'),
     slice('const REPORTED_DIMENSIONS = [', '];'),
     fnSource('function studyReportsDimension(study, field)'),
-    slice('function renderReportedCell(', '\n}\n'),
+    fnSource('function reportedMark(field, open, tip)'),
+    fnSource("function notReportedMark(tip = 'Not reported', words = 'Not reported')"),
     slice('function renderGeographyCell(', '\n}\n'),
     fnSource('function showGeographyBreakdown(nctId)'),
     fnSource('function showBreakdown(nctId, categoryName)'),
@@ -90,7 +91,7 @@ const SOURCES = [
 ].join('\n');
 
 // What the dashboard around these functions provides, reduced to what they
-// call. The table's own filters, sort cells and pagination are not under test.
+// call. The table's search, sort and pager are tests/studies_table.test.mjs's.
 const SCAFFOLD = `
 let data = null; let datasetReader = null; let dashboardSummary = null; let studiesTabReady = false;
 let currentPage = 0; let studiesPageSize = 15; let currentSort = { field: null, direction: 'asc' };
@@ -104,10 +105,7 @@ ${fnSource('function servedFromData(date)')}
 function getFilteredData() { tableRenders++; return data ? [...data] : []; }
 function initColumnPicker() {}
 function sgDimensionReported() { return false; }
-function renderSparkline() { return ''; }
 function getTimeToReport() { return null; }
-function renderPagination() {}
-function fixTableScroll() {}
 function sgActive() { return false; }
 function sgShowBreakdown() {}
 function sgDemographicCell() { return ''; }
@@ -191,6 +189,7 @@ function element(id, doc, markup = null) {
             if (lost) doc.activeElement = doc.body;
         },
         setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; },
         getAttribute(k) {
             if (markup === null) return k in this.attrs ? this.attrs[k] : null;
             const m = new RegExp(`^\\s*<[a-z0-9]+\\b[^>]*\\s${k}="([^"]*)"`).exec(html);
@@ -494,7 +493,7 @@ test('a split Studies tab draws at once, fetches its extras once, and fills the 
     const before = h.el('studies-table-body').innerHTML;
     assert.match(before, new RegExp(IDS[0]));
     assert.match(before, /class="cell-pending" role="img" aria-label="Loading publications"/, 'a waiting publications cell is not marked pending');
-    assert.doesNotMatch(before, /<td class="col-publications"><span class="text-muted">-<\/span>/, "a waiting publications cell shows the '-' of none");
+    assert.doesNotMatch(before, /class="col-publications"[^>]*>None</, "a waiting publications cell says None");
     assert.match(before, /Category labels are loading/);
     const status = h.status();
     assert.equal(status.hidden, false);
@@ -545,7 +544,7 @@ test("a split pop-up opens at once with the hairline meter and redraws when its 
     assert.equal(h.el('study-details-overlay').style.display, 'flex', 'the pop-up waited for its shard to open');
     assert.match(pending, /<div class="loading-meter is-indeterminate" role="progressbar" aria-label="Loading sites">/);
     assert.match(pending, /aria-busy="true"/);
-    for (const needle of ['<strong>Type:</strong> INTERVENTIONAL', '<strong>Phase:</strong> PHASE2', '<strong>Masking:</strong> DOUBLE', 'Change in FEV1', '<strong>Healthy Volunteers:</strong> No']) {
+    for (const needle of ['<strong>Type:</strong> INTERVENTIONAL', '<strong>Phase:</strong> 2', '<strong>Masking:</strong> DOUBLE', 'Change in FEV1', '<strong>Healthy Volunteers:</strong> No']) {
         assert.ok(pending.includes(needle), `the core field ${needle} waited for the shard`);
     }
     assert.deepEqual(claims(pending).filter((c) => c !== 'Healthy Volunteers:</strong> No'), [], 'the pending pop-up stated values it does not have');
@@ -1075,7 +1074,7 @@ test("the status row's Try again keeps focus in the row while the extras load, t
     assert.equal(h.status().shown, false);
     assert.equal(h.doc.activeElement, h.el('studies-table'), 'focus fell to the page with the hidden row');
     assert.match(html, /<p class="extras-status-line" tabindex="-1">/, 'the status line cannot take focus');
-    assert.match(html, /<table id="studies-table" class="studies-table" tabindex="-1">/, 'the table cannot take focus');
+    assert.match(html, /<table id="studies-table"[^>]* tabindex="-1">/, 'the table cannot take focus');
 });
 
 test('after a part of the extras fails, a later call fetches only what failed, never a part already on its way', T, async () => {
@@ -1381,13 +1380,13 @@ test('a phone on a split dataset never fetches the Studies-tab extras, and says 
     h.run('prepareStudiesTab()');
     await h.flush();
     const body = h.el('studies-table-body').innerHTML;
-    const pubs = [...body.matchAll(/<td class="col-publications">([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+    const pubs = [...body.matchAll(/<td [^>]*class="col-publications"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
     assert.equal(pubs.length, 15);
     for (const cell of pubs) {
         assert.equal(cell, '<span class="cell-na" title="Not included in the phone view">not included</span>', 'a phone publications cell does not say it is not included');
     }
     assert.doesNotMatch(body, /cell-pending|cell-failed|Category labels are loading|did not load/, 'a phone table waits on extras it never fetches');
-    const tips = [...body.matchAll(/<td class="text-center col-(?:race|ethnicity|sex|gender)">\s*<button class="demo-badge"[^>]*title="([^"]*)"/g)].map((m) => m[1]);
+    const tips = [...body.matchAll(/<td [^>]*class="text-center col-(?:race|ethnicity|sex|gender)"[^>]*>\s*<button class="demo-badge"[^>]*title="([^"]*)"/g)].map((m) => m[1]);
     assert.ok(tips.length >= 15, 'the table drew no demographic badges');
     for (const tip of tips) assert.equal(tip, 'Not included in the phone view: category labels. Click to view the breakdown.');
     assert.equal(h.status().hidden, true, 'the phone showed the extras status row');
@@ -1467,7 +1466,7 @@ test('the phone view says what its summary rows do not carry', T, async () => {
     const breakdown = h.overlay('breakdown-overlay');
     assert.match(breakdown, /Not included in the phone view: original labels, match quality and quarantined labels\./);
     assert.doesNotMatch(breakdown, /Original Label|Not reported<\/td>/);
-    assert.match(h.el('studies-table-body').innerHTML, /pubs?<\/span>|<span class="text-muted">-<\/span>/, 'the table lost the rows\' reference counts');
+    assert.match(h.el('studies-table-body').innerHTML, /class="col-publications"[^>]*>(?:<span [^>]*>\d+<\/span>|None)<\/td>/, 'the table lost the rows\' reference counts');
     // A reported dimension's badge says its labels are left out (decision 7b, in 18a's words).
     assert.match(h.el('studies-table-body').innerHTML, /<button class="demo-badge"[^>]*title="Not included in the phone view: category labels\. Click to view the breakdown\."/);
 });
@@ -1697,14 +1696,15 @@ test('a phone never reads the March files: the 2026-02-22 archive says what it d
     assert.match(own.overlay(), /Harbor Clinic/);
 });
 
-test("the table's geography cell and pip say what a row does not carry, never none", T, async () => {
+// A row's Geography cell, and whether it is a check, a dash or a word.
+const geo = (row) => (row.match(/<td [^>]*class="text-center col-geography"[^>]*>([\s\S]*?)<\/td>/) || [])[1].trim();
+const NO_PLACE = '<span class="demo-disabled" title="No study site or country listed"><span aria-hidden="true">–</span><span class="sr-only">Not reported</span></span>';
+
+test("the table's geography cell says what a row does not carry, never none", T, async () => {
     // Summary rows (phone, archives) carry neither study_sites nor countries:
-    // the Geography cell read "No geography data" and the Reported pips
-    // "Geography: not reported", counted out of 5. An archive with its own
-    // file flipped both once the file landed.
-    const geo = (body) => (body.match(/<td class="text-center col-geography">([\s\S]*?)<\/td>/) || [])[1].trim();
-    const reported = (body) => (body.match(/<td class="text-center col-reported">([\s\S]*?)<\/td>/) || [])[1];
-    const none = /No geography data|Geography: not reported/;
+    // the Geography cell read "No geography data". An archive with its own
+    // file flipped it once the file landed.
+    const none = new RegExp(NO_PLACE);
     // The phone view.
     const phone = harness({ mobile: true, summary: { extracted_at: STAMP, recentStudies: ARCHIVE_ROWS.slice(0, 1) } });
     await phone.run('loadData()');
@@ -1712,8 +1712,6 @@ test("the table's geography cell and pip say what a row does not carry, never no
     const row = phone.el('studies-table-body').innerHTML;
     assert.doesNotMatch(row, none);
     assert.equal(geo(row), '<span class="cell-na" title="Not included in the phone view">not included</span>');
-    assert.match(reported(row), /Geography: not included in the phone view/);
-    assert.match(reported(row), /<span class="pip pip-na" aria-hidden="true"><\/span><\/span><span class="pip-count">3 of 4<\/span>/, 'the count still treats geography as not reported');
     // An aggregate archive without a file of its own.
     const later = harness({ files: { 'snapshots/2026-04-26/dashboard-summary.json': archiveSummary('2026-04-26') }, history: { dates: ['2026-04-26'] } });
     await later.run("loadData('2026-04-26')");
@@ -1736,32 +1734,25 @@ test("the table's geography cell and pip say what a row does not carry, never no
     const pending = archive.el('studies-table-body').innerHTML;
     assert.doesNotMatch(pending, none);
     assert.match(geo(pending), /class="cell-pending" role="img" aria-label="Loading sites"/);
-    assert.match(reported(pending), /Geography: loading/);
     await archive.release();
     const loaded = archive.el('studies-table-body').innerHTML;
     assert.match(geo(loaded), /onclick="showGeographyBreakdown\('NCT/);
-    assert.match(reported(loaded), /Geography: reported/);
-    assert.match(reported(loaded), /<span class="pip-count">4 of 5<\/span>/);
-    // A split dataset's core carries the countries: the cell and pips as always.
+    // A split dataset's core carries the countries: the cell as always.
     const h = harness({ files: split() });
     await h.run('loadData()');
     h.hold();
     h.run('prepareStudiesTab()');
     const body = h.el('studies-table-body').innerHTML;
     assert.match(geo(body), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(reported(body), /Geography: reported/);
-    assert.match(reported(body), /4 of 5/);
     await h.release();
 });
 
 test("a summary row's lists_locations marks its geography as a full record's lists would, and no key changes nothing", T, async () => {
     // The engine adds lists_locations to each summary row (true or false,
     // worked out from the full record with studyHasGeography's rule). A row
-    // that has it is marked from it and counted out of 5; a row without it
-    // (every summary published before) keeps the outlined pip and "of 4".
-    const rowsOf = (body) => body.split('<tr>').slice(1);
-    const geo = (tr) => (tr.match(/<td class="text-center col-geography">([\s\S]*?)<\/td>/) || [])[1].trim();
-    const reported = (tr) => (tr.match(/<td class="text-center col-reported">([\s\S]*?)<\/td>/) || [])[1];
+    // that has it is marked from it; a row without it (every summary
+    // published before) says that it is not included.
+    const rowsOf = (body) => body.split('<tr role="row">').slice(1);
     const flagged = [
         { ...ARCHIVE_ROWS[0], lists_locations: true },
         { ...ARCHIVE_ROWS[1], lists_locations: false },
@@ -1772,22 +1763,15 @@ test("a summary row's lists_locations marks its geography as a full record's lis
     assert.equal(phone.run('datasetReader.mode'), 'summary');
     phone.run('prepareStudiesTab()');
     const [yes, no, absent] = rowsOf(phone.el('studies-table-body').innerHTML);
-    // true: reported, a filled pip, 4 of 5; the cell is the check mark.
-    assert.match(reported(yes), /Geography: reported/);
-    assert.match(reported(yes), /<span class="pip pip-on" aria-hidden="true"><\/span><\/span><span class="pip-count">4 of 5<\/span>/);
-    assert.match(geo(yes), /class="demo-badge"/);
+    // true: the check, named for a screen reader.
+    assert.match(geo(yes), /class="demo-badge"[^>]* aria-label="Geography reported\. See the details\."/);
     assert.match(geo(yes), new RegExp(`onclick="showGeographyBreakdown\\('${flagged[0].nct_id}'\\)"`));
     assert.match(geo(yes), /title="Lists at least one study site or country\. Click to view details\."/);
     assert.doesNotMatch(geo(yes), /0 sites|0 countr/);
-    // false: not reported, a hollow pip, 3 of 5; the cell is a full record's cross.
-    assert.match(reported(no), /Geography: not reported/);
-    assert.match(reported(no), /<span class="pip pip-off" aria-hidden="true"><\/span><\/span><span class="pip-count">3 of 5<\/span>/);
-    assert.equal(geo(no), '<span class="demo-disabled" title="No geography data">✗</span>');
-    // No key: as before, outlined, out of 4, and never "No geography data".
-    assert.match(reported(absent), /Geography: not included in the phone view/);
-    assert.match(reported(absent), /<span class="pip pip-na" aria-hidden="true"><\/span><\/span><span class="pip-count">3 of 4<\/span>/);
+    // false: a full record's dash.
+    assert.equal(geo(no), NO_PLACE);
+    // No key: the words, never the dash.
     assert.equal(geo(absent), '<span class="cell-na" title="Not included in the phone view">not included</span>');
-    assert.doesNotMatch(absent, /No geography data|Geography: not reported/);
     // The check's pop-up says the list is not in the phone view; it names no sites.
     phone.run(`showGeographyBreakdown('${flagged[0].nct_id}')`);
     await phone.flush();
@@ -1812,16 +1796,14 @@ test("a summary row's lists_locations marks its geography as a full record's lis
     archive.hold();
     archive.run('prepareStudiesTab()');
     const pending = rowsOf(archive.el('studies-table-body').innerHTML);
-    assert.match(reported(pending[0]), /Geography: reported.*4 of 5/s);
-    assert.match(reported(pending[1]), /Geography: not reported.*3 of 5/s);
+    assert.match(geo(pending[0]), /class="demo-badge"/);
+    assert.equal(geo(pending[1]), NO_PLACE);
     assert.match(geo(pending[2]), /class="cell-pending" role="img" aria-label="Loading sites"/);
-    assert.match(reported(pending[2]), /Geography: loading.*3 of 4/s);
     await archive.release();
     const loaded = rowsOf(archive.el('studies-table-body').innerHTML);
     assert.match(geo(loaded[0]), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(geo(loaded[1]), /title="No geography data"/);
+    assert.equal(geo(loaded[1]), NO_PLACE);
     assert.match(geo(loaded[2]), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(reported(loaded[2]), /Geography: reported.*4 of 5/s);
 
     // Full records: unchanged, whatever a stray key says.
     const h = harness({ files: split() });
@@ -1830,7 +1812,6 @@ test("a summary row's lists_locations marks its geography as a full record's lis
     h.run('prepareStudiesTab()');
     const full = rowsOf(h.el('studies-table-body').innerHTML)[0];
     assert.match(geo(full), /title="2 sites in 2 countries\. Click to view details\."/);
-    assert.match(reported(full), /Geography: reported.*4 of 5/s);
     await h.release();
     assert.equal(h.run(`studyHasGeography({ countries: [], study_sites: [], lists_locations: true })`), false);
     assert.equal(h.run(`studyHasGeography({ countries: [{ country: 'Canada' }], lists_locations: false })`), true);
@@ -2054,7 +2035,7 @@ test('no pending, failed, missing or not-included view states a value the record
         const found = claims(text).filter((c) => !(c === 'Healthy Volunteers:</strong> No' && /pop-up/.test(label)));
         assert.deepEqual(found, [], `${label} states values it does not have`);
         if (/table/.test(label)) {
-            assert.doesNotMatch(text, /<td class="col-publications"><span class="text-muted">-<\/span><\/td>/, `${label}: a publications cell that is not here reads as none`);
+            assert.doesNotMatch(text, /class="col-publications"[^>]*>None</, `${label}: a publications cell that is not here reads as none`);
         }
     }
     assert.match(seen['pending breakdown'], /<th>NIH\/OMB Category<\/th><th>Count<\/th><th>Percent<\/th>/);
