@@ -9122,7 +9122,7 @@ const SG_REASON_LABELS = {
     other: 'other'
 };
 // The five buckets. Female and Male keep the sex hues; the two gender buckets
-// and Explicit Unknown are their own colours. No row is named after a single
+// and Explicit Unknown are their own colours. No tile is named after a single
 // source label (Transgender, Non-binary): those appear on drill-down only.
 const SG_BUCKETS = [
     { key: 'female',          label: 'Female',              color: CHART_COLORS.c2 },
@@ -9131,7 +9131,7 @@ const SG_BUCKETS = [
     { key: 'ambiguous',       label: 'Cis/trans-qualified', color: CHART_COLORS.c1 },
     { key: 'explicit_unknown', label: 'Explicit Unknown',   color: CHART_COLORS.notReported }
 ];
-const SG_SEX_KEYS = ['female', 'male', 'explicit_unknown'];
+const SG_SEX_TILE_KEYS = ['female', 'male', 'explicit_unknown'];
 const SG_LABEL_TRAILS = [
     { key: 'gender_diverse_labels', bucket: 'gender_diverse', summaryKey: 'gender_diverse', heading: 'Gender diverse' },
     { key: 'ambiguous_labels',      bucket: 'ambiguous',      summaryKey: 'ambiguous',      heading: 'Cis/trans-qualified' },
@@ -9526,6 +9526,25 @@ function sgQualityRows(statusCounts) {
     }));
 }
 
+function sgTiles(agg, keys) {
+    const present = agg.totalsPresent || {};
+    return SG_BUCKETS.filter(b => keys.includes(b.key)).map(b => ({
+        key: b.key, label: b.label, color: b.color, value: Number(agg.totals[b.key] || 0),
+        present: present[b.key] !== false, note: ''
+    }));
+}
+
+function sgTileHtml(tile, extraSub) {
+    const absent = tile.present === false;
+    const note = absent
+        ? 'No trial in the current selection posted this category, so there is no count to show. That is not a reported zero.'
+        : tile.note;
+    return `<div class="stat-card sg-tile" data-bucket="${tile.key}"${absent ? ' data-absent="true"' : ''}>` +
+        `<h3><span class="sg-swatch" style="background:${tile.color}"></span>${escapeHtml(tile.label)}</h3>` +
+        `<p class="stat-value${absent ? ' sg-absent' : ''}">${absent ? '&mdash;' : Math.round(tile.value).toLocaleString()}</p>` +
+        (note || extraSub ? `<p class="stat-sub">${escapeHtml(note)}${extraSub || ''}</p>` : '') + `</div>`;
+}
+
 // Percent-female series. Desktop: per study, per results-posted year,
 // keeping the largest trial for series (b)'s hover.
 function sgYearSeries(studies) {
@@ -9707,6 +9726,10 @@ window.sgRetry = sgRetry;
 function sgRenderSexTab(filtered) {
     if (!sgActive()) return;
     const agg = dashboardSummary ? sgAggregateFromSummary(dashboardSummary.sexGender) : sgAggregate(filtered);
+    const tiles = document.getElementById('sg-sex-tiles');
+    if (tiles) {
+        tiles.innerHTML = sgTiles(agg, SG_SEX_TILE_KEYS).map(t => Object.assign(t, { color: SG_SEX_SHADES[t.key] || t.color })).map(t => sgTileHtml(t, '')).join('');
+    }
     sgRenderQuality(agg, filtered);
     sgRenderPercentFemale(filtered);
     sgRenderSexDonut(agg);
@@ -9923,27 +9946,26 @@ function sgRenderPercentFemale(filtered) {
 }
 
 // Composition rows, in one tab's shades. A bucket no trial in the selection
-// published has no row, because a zero would say that a trial reported one;
-// sgCompositionHtml names it in words. Each share is over the buckets shown.
-// One sponsor posts fractions of a person, so a count is rounded. The rows
-// name every bucket, so colour is never the only thing telling two apart;
-// Explicit Unknown is the absence grey with hatching.
+// published is left out, because a zero would say that a trial reported one:
+// on the Sex tab its tile says so, on the Gender tab sgAbsentNote does. Each
+// share is over the buckets shown. The rows name every bucket, so colour is
+// never the only thing telling two apart; Explicit Unknown is the absence grey
+// with hatching.
 function sgBucketRows(agg, keys, shades) {
-    const present = agg.totalsPresent || {};
-    return SG_BUCKETS.filter(b => keys.includes(b.key) && present[b.key] !== false).map(b => ({
-        label: b.label, value: Math.round(Number(agg.totals[b.key] || 0)),
-        color: shades[b.key] || b.color,
-        absent: b.key === 'explicit_unknown',
-        texture: b.key === 'explicit_unknown' ? 'hatch' : 'solid'
+    return sgTiles(agg, keys).filter(t => t.present !== false).map(t => ({
+        label: t.label, value: Math.round(t.value),
+        color: shades[t.key] || t.color,
+        absent: t.key === 'explicit_unknown',
+        texture: t.key === 'explicit_unknown' ? 'hatch' : 'solid'
     }));
 }
 
-/** The rows, and under them the buckets that no trial in the selection published. */
-function sgCompositionHtml(agg, keys, shades) {
-    const rows = sgBucketRows(agg, keys, shades);
-    const absent = SG_BUCKETS.filter(b => keys.includes(b.key) && (agg.totalsPresent || {})[b.key] === false).map(b => b.label);
+/** One line that names the buckets no trial in the selection published. */
+function sgAbsentNote(agg, keys) {
+    const absent = sgTiles(agg, keys).filter(t => t.present === false).map(t => t.label);
+    if (!absent.length || absent.length === keys.length) return '';
     const names = new Intl.ListFormat('en-US', { type: 'disjunction' }).format(absent);
-    return demoRowsHtml(rows) + (rows.length && names ? `<p class="note">No trial in this selection posted a count for ${escapeHtml(names)}.</p>` : '');
+    return `<p class="note">No trial in this selection posted a count for ${escapeHtml(names)}.</p>`;
 }
 const SG_SEX_SHADES = { female: DEMO_COLORS.sex.female, male: DEMO_COLORS.sex.male };
 const SG_GENDER_SHADES = {
@@ -9955,7 +9977,7 @@ function sgRenderSexDonut(agg) {
     const box = document.getElementById('sg-sex-donut');
     if (!box) return;
     if (charts.sgSexDonut) { charts.sgSexDonut.destroy(); charts.sgSexDonut = null; }
-    box.innerHTML = sgCompositionHtml(agg, SG_SEX_KEYS, SG_SEX_SHADES);
+    box.innerHTML = demoRowsHtml(sgBucketRows(agg, SG_SEX_TILE_KEYS, SG_SEX_SHADES));
 }
 
 // ── Gender tab ───────────────────────────────────────────────────────────
@@ -10033,7 +10055,8 @@ function sgRenderGenderTab(filtered) {
     const box = document.getElementById('sg-gender-donut');
     if (box) {
         if (charts.sgGenderDonut) { charts.sgGenderDonut.destroy(); charts.sgGenderDonut = null; }
-        box.innerHTML = sgCompositionHtml(agg, SG_BUCKETS.map(b => b.key), SG_GENDER_SHADES);
+        const buckets = SG_BUCKETS.map(b => b.key);
+        box.innerHTML = demoRowsHtml(sgBucketRows(agg, buckets, SG_GENDER_SHADES)) + sgAbsentNote(agg, buckets);
     }
     const years = sgDimensionsByYear(filtered);
     sgRenderGenderTrend(years);
