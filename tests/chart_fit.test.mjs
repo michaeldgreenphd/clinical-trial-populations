@@ -4,8 +4,7 @@
  * isMobileDevice is fixed when the page loads, so a desktop window narrowed
  * afterwards kept every chart's desktop text: axis titles longer than their
  * axis ran off the canvas, an event caption landed on the Overview's y title,
- * the FDA dot plot's rows collapsed until values sat on the row above, and the
- * Overview chart, once narrowed, never grew back. The functions here are
+ * and the Overview chart, once narrowed, never grew back. The functions here are
  * app.js's own, sliced out and run in a vm against stub charts whose text
  * width is 7px a character.
  *
@@ -244,21 +243,7 @@ test('the Overview chart takes its height from its box, records what it drew, an
     assert.match(css, /#overview \.overview-trends-canvas \{[^}]*min-height: 0;/);
 });
 
-// ── The FDA dot plot and the Industry trend ──
-
-test("the FDA dot plot's height has a floor, and its narrow treatment follows the chart's width", () => {
-    assert.match(html, /<div class="fda-reporting-canvas" id="fda-reporting-wrap"><canvas id="fda-reporting-chart"><\/canvas><\/div>/);
-    assert.match(css, /\.fda-reporting-canvas \{[^}]*aspect-ratio: 2\.6;[^}]*min-height: 360px;/);
-    const src = app.slice(app.indexOf('function renderFdaOversight(filtered)'), app.indexOf('plugins: [ChartDataLabels, fdaRowConnectorPlugin]'));
-    assert.match(src, /const narrow = \(chart\) => isMobileDevice \|\| chart\.width < 640;/);
-    assert.match(src, /maintainAspectRatio: false/);
-    assert.doesNotMatch(src, /aspectRatio: isMobileDevice \? 1 : 2\.6/);
-    assert.match(src, /if \(!narrow\(this\.chart\)\) return text;\s*text = text\.replace\(/, 'the row names keep their (n=…) on a narrow chart');
-    assert.match(src, /display: \(c\) => \(narrow\(c\.chart\) \? 'auto' : true\)/, 'colliding values on a narrow chart are drawn over each other');
-    assert.match(src, /align: \(c\) => \(narrow\(c\.chart\) && c\.datasetIndex === 1 \? 'bottom' : 'top'\)/);
-    // The archive without FDA data hides the box as well as the canvas.
-    assert.match(src, /const wrap = document\.getElementById\('fda-reporting-wrap'\);\s*if \(wrap\) wrap\.style\.display = 'none';/);
-});
+// ── The Industry trend ──
 
 test('the Industry legend goes under a narrow plot, and the trend box has a floor', () => {
     const { run, ctx } = context({ CHART_LEGEND_POSITION: 'right' });

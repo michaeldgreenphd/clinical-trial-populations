@@ -4,9 +4,7 @@
 //     are read here: each maps exactly 0-9, and all ten share one advance.
 //  2. The Overview's rate rows share one line box in rem, so the value, label
 //     and count keep one baseline and still grow with enlarged text.
-//  3. The FDA dot plot gets more height whenever race's value drops below its
-//     dot, which is when each row carries labels above and below.
-//  4. Charts draw in DM Sans even when it arrives after them: a canvas keeps
+//  3. Charts draw in DM Sans even when it arrives after them: a canvas keeps
 //     the face it was drawn in, so every chart redraws when DM Sans loads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,17 +114,6 @@ test('the Overview rate cells share one rem line box and rem baseline offsets', 
   const offsets = css.match(/#overview \.overview-rates \.rate-label,\s*#overview \.overview-rates \.rate-group,\s*#overview \.overview-rates \.rate-count \{([^}]*)\}/);
   assert.ok(offsets, 'label, group and count are set down together');
   assert.match(offsets[1], /padding-top:\s*[\d.]+rem/);
-});
-
-test('the FDA plot is taller whenever its labels split above and below the dots', () => {
-  assert.match(css, /\.fda-reporting-canvas\.fda-split-labels \{ min-height: 440px; \}/);
-  const fn = app.slice(app.indexOf('function renderFdaOversight('), app.indexOf('function renderGeographyDashboard('));
-  assert.match(fn, /const narrow = \(chart\) => isMobileDevice \|\| chart\.width < 640;/);
-  assert.match(fn, /classList\.toggle\('fda-split-labels', narrow\(\{ width \}\)\)/, 'the class follows the labels\' own test');
-  assert.match(fn, /splitLabels\(fdaWrap \? fdaWrap\.clientWidth : 0\);\s*\n\s*charts\.fdaReporting = new Chart/, 'set before the chart first sizes itself');
-  assert.match(fn, /onResize: \(chart, size\) => splitLabels\(size\.width\)/, 'and again on every resize');
-  // The label rule the height is sized for: race below its dot when narrow.
-  assert.match(fn, /align: \(c\) => \(narrow\(c\.chart\) && c\.datasetIndex === 1 \? 'bottom' : 'top'\)/);
 });
 
 test('charts lay out and draw again when a DM Sans face finishes loading', async () => {

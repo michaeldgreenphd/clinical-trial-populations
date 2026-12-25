@@ -20,6 +20,7 @@
     --rule-row: #e4e7e3;       /* between rows */
     --series-race: #0F7A4F;
     --series-ethnicity: #C77A0A;
+    --series-sex: #C2477E;
     --series-female: #C2477E;
     --series-male: #2E6DB4;
     --mark-count: #7f8a84;     /* bars that count trials */
@@ -1286,7 +1287,7 @@ main {
     color: var(--text-secondary);
 }
 
-/* Regulatory-pathway explainers on FDA Oversight and AI Devices. These are
+/* Regulatory-pathway explainers on the AI Devices and extraction tabs. These are
    definitions, not panels: at the full 1400px content width they ran to about
    140 characters a line, roughly twice a comfortable measure, and the AI
    Devices one became a nine-line wall. Capping the measure is the whole fix —
@@ -2185,20 +2186,6 @@ footer p {
 .demo-badge:active {
     transform: translateY(0);
 }
-
-/* The FDA dot plot's box: short and wide, with a floor so five rows of dots
-   and their values keep their room in a narrowed window (app.js
-   renderFdaOversight, maintainAspectRatio: false). */
-.fda-reporting-canvas {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 2.6;
-    min-height: 360px;
-}
-/* Narrow plots put race's value below its dot, so each row carries text above
-   and below; 440px keeps one row's lower value clear of the next row's upper
-   ones at the 14px label size (renderFdaOversight sets the class). */
-.fda-reporting-canvas.fda-split-labels { min-height: 440px; }
 
 /* Modal overlay */
 .modal-overlay {
@@ -4384,6 +4371,58 @@ footer p {
 @media (max-width: 768px) {
     .industry-mini-toggle { display: flex; width: 100%; }
     .industry-mini-toggle .view-btn { flex: 1 1 0; padding: 0.6rem 0.25rem; line-height: 1.25; text-align: center; white-space: normal; }
+}
+
+/* ══ FDA Oversight tab ══════════════════════════════════════════════════
+   One row per answer. Every bar runs from 0 to 100% of the row's trials. */
+#fda-headline { text-wrap: balance; }
+.fda-table { table-layout: fixed; margin-top: 1.625rem; }
+.fda-col-name { width: 12rem; }
+.fda-col-n { width: 4.25rem; }
+.fda-table tbody :is(th, td) { padding: 0.625rem 0; }
+.fda-table tbody th { padding-right: 1rem; }
+.fda-table .fda-share { padding-left: 2.5rem; }
+.fda-table thead .fda-over { padding-bottom: 0.25rem; border-bottom: 0; }
+.fda-rate { display: flex; align-items: center; gap: 0.75rem; }
+.fda-measure, .fda-value { flex: none; width: 3.875rem; }
+.fda-value { text-align: right; }
+.fda-scale { display: flex; flex: 1; font-weight: 400; }
+.fda-scale > span { flex: 1; text-align: center; }
+.fda-scale > :first-child { text-align: left; }
+.fda-scale > :last-child { text-align: right; }
+.fda-bar { position: relative; flex: 1; }
+.fda-bar::before { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--rule); }
+.fda-bar i { position: relative; display: block; width: calc(var(--w) * 100%); height: 0.75rem; }
+.fda-race i { background: var(--series-race); }
+.fda-ethnicity i { background: var(--series-ethnicity); }
+.fda-sex i { background: var(--series-sex); }
+.fda-absent { color: var(--ink-2); }
+.fda-name, .fda-narrow { display: none; }
+.fda-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3.5rem; }
+.fda-notes > div:first-child { padding-top: 0.5625rem; border-top: 1px solid var(--rule-row); }
+#fda-oversight a { color: var(--primary-color); text-decoration: underline; text-underline-offset: 2px; }
+#fda-oversight a:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+/* Too narrow for three bars side by side. The rows still have to be compared within a measure,
+   so the cells regroup: every row's race, then ethnicity, then sex, each under its own scale. */
+@media (max-width: 56.25em) {
+    .fda-notes { grid-template-columns: minmax(0, 1fr); }
+    .fda-notes > div:first-child { padding-top: 0; border-top: 0; }
+    .fda-table:not([hidden]) { display: flex; flex-direction: column; }
+    .fda-table :is(thead, tbody, tr) { display: contents; }
+    .fda-table :is(thead, tbody) .fda-share { display: block; padding: 0.3125rem 0; border: 0; }
+    .fda-race { order: 1; }
+    .fda-ethnicity { order: 2; }
+    .fda-sex { order: 3; }
+    .fda-table thead .fda-share:not(.fda-over) { margin-bottom: 0.25rem; padding: 0 0 0.25rem; border-bottom: 1px solid var(--ink); }
+    .fda-table thead :is(.fda-ethnicity, .fda-sex) { margin-top: 1rem; }
+    .fda-rate { display: grid; grid-template-columns: 8rem minmax(0, 1fr) 3.25rem; }
+    .fda-measure { width: auto; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+    .fda-narrow { display: inline; }
+    .fda-name { display: block; line-height: 1.3; }
+    .fda-value { order: 1; width: auto; }
+    .fda-absent { grid-column: 2 / -1; }
+    /* The row's name and trials stand in its cells; a screen reader keeps the table's own. */
+    .fda-table tbody th, .fda-table .num, .fda-table thead th:not(.fda-share) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
 }
 
 /* ══ Geography tab ══════════════════════════════════════════════════════

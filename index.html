@@ -830,41 +830,41 @@
             <p class="sr-only" id="geo-status" role="status"></p>
         </section>
 
-        <!-- FDA Oversight Tab -->
+        <!-- FDA Oversight tab. renderFdaOversight (app.js) fills the date, the headline and the
+             line under it, the rows, and the count of devices; the other text is here. -->
         <section id="fda-oversight" class="tab-content">
-            <div class="stats-grid" id="fda-stats-grid">
-                <div class="stat-card">
-                    <h3>Trials of FDA-Regulated Products</h3>
-                    <p class="stat-value" id="fda-regulated-count">-</p>
-                    <p class="stat-sub" id="fda-regulated-sub"></p>
-                </div>
-                <div class="stat-card">
-                    <h3>FDA-Regulated Drug Trials</h3>
-                    <p class="stat-value" id="fda-drug-count">-</p>
-                    <p class="stat-sub" id="fda-drug-sub"></p>
-                </div>
-                <div class="stat-card">
-                    <h3>FDA-Regulated Device Trials</h3>
-                    <p class="stat-value" id="fda-device-count">-</p>
-                    <p class="stat-sub" id="fda-device-sub"></p>
-                </div>
-                <div class="stat-card">
-                    <h3>No FDA-Regulated Product</h3>
-                    <p class="stat-value" id="fda-nonregulated-count">-</p>
-                    <p class="stat-sub" id="fda-nonregulated-sub"></p>
-                </div>
+            <div class="tab-title">
+                <h2>FDA oversight</h2>
+                <p id="fda-date"></p>
             </div>
-
-            <div class="fda-pathway-note">
-                <p class="note">A trial counts as <strong>FDA-regulated</strong> when its sponsor reports studying a drug or device product subject to U.S. FDA oversight &mdash; the product is on the regulatory pathway, typically under an IND (drugs) or IDE (devices). Trials with <strong>no FDA-regulated product</strong> are registered studies whose intervention sits outside FDA product jurisdiction: behavioral programs, procedures, products not bound for the U.S. market. Within device trials, the <strong>unapproved device</strong> flag marks pre-market evidence generation &mdash; the device has not yet been approved or cleared by the FDA. Comparing demographic reporting across these classes shows where the regulatory pathway is and isn't producing representative evidence.</p>
-            </div>
-
-            <div class="chart-container">
-                <h3>Sex, Race &amp; Ethnicity Reporting by Regulatory Status</h3>
-                <p class="note">Share of trials in each regulatory class that report each demographic. Classes are mutually exclusive; group sizes are in the axis labels.</p>
-                <div class="fda-reporting-canvas" id="fda-reporting-wrap"><canvas id="fda-reporting-chart"></canvas></div>
-                <p class="note" id="fda-chart-absent" hidden>This archive did not record FDA regulatory status, so there is no chart for it. The latest data and the other archives carry it.</p>
-            </div>
+            <h3 class="tab-headline" id="fda-headline"></h3>
+            <p class="tab-lead" id="fda-lead"></p>
+            <table class="plain-table fda-table" id="fda-table" role="table" aria-label="Trials that report race, ethnicity and sex, by whether FDA regulates what they study" hidden>
+                <colgroup><col class="fda-col-name"><col class="fda-col-n"><col span="3"></colgroup>
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader" rowspan="2">FDA-regulated product</th>
+                        <th scope="col" role="columnheader" rowspan="2" class="num">Trials</th>
+                        <th scope="colgroup" role="columnheader" colspan="3" class="fda-share fda-over">Share of the row&rsquo;s trials that report it<span class="fda-narrow">, by the FDA-regulated product they study</span></th>
+                    </tr>
+                    <tr role="row">
+                        <th scope="col" role="columnheader" class="fda-share fda-race"><span class="fda-rate"><span class="fda-measure">Race</span><span class="fda-scale" aria-hidden="true"><span>0</span><span>50</span><span>100%</span></span></span></th>
+                        <th scope="col" role="columnheader" class="fda-share fda-ethnicity"><span class="fda-rate"><span class="fda-measure">Ethnicity</span><span class="fda-scale" aria-hidden="true"><span>0</span><span>50</span><span>100%</span></span></span></th>
+                        <th scope="col" role="columnheader" class="fda-share fda-sex"><span class="fda-rate"><span class="fda-measure">Sex</span><span class="fda-scale" aria-hidden="true"><span>0</span><span>50</span><span>100%</span></span></span></th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup" id="fda-rows"></tbody>
+            </table>
+            <section class="tab-section" aria-labelledby="fda-notes-title">
+                <h3 id="fda-notes-title">Before you use these figures</h3>
+                <dl class="labeled-notes fda-notes">
+                    <div><dt>What a gap means</dt><dd>The rows differ in more than FDA&rsquo;s role. Their trials also started in different years and ran in different countries, so a gap between two rows is not the effect of FDA oversight.</dd></div>
+                    <div><dt>FDA-regulated</dt><dd>The sponsor answered yes: the trial studies a drug or device that falls under FDA&rsquo;s authority (<a href="https://www.ecfr.gov/current/title-42/chapter-I/subchapter-A/part-11/subpart-A/section-11.10" target="_blank" rel="noopener">42 CFR 11.10</a>). Vaccines and other biological products count as drugs. It does not mean that FDA has approved the product.</dd></div>
+                    <div><dt>None</dt><dd>The sponsor answered no. Behavioral programs and procedures are here. So is a trial with no US site, no FDA application to test its product and no product exported from the United States, <a href="https://support.nlm.nih.gov/knowledgebase/article/KA-03734/en-us" target="_blank" rel="noopener">even if FDA has approved that product</a>.</dd></div>
+                    <div><dt>No answer</dt><dd>An answer is required only for trials that started on or after 18 January 2017 (<a href="https://www.law.cornell.edu/cfr/text/42/11.28" target="_blank" rel="noopener">42 CFR 11.28</a>). Nearly all of these trials are older, and older trials report race and ethnicity less often in every row. That is part of why this row is low.</dd></div>
+                    <div id="fda-unapproved" hidden><dt>Devices not yet approved</dt><dd id="fda-unapproved-count"></dd></div>
+                </dl>
+            </section>
         </section>
 
         <!-- AI Devices Tab -->

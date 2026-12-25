@@ -8,8 +8,8 @@
  * failed load ("No data returned"), reverted, and left the archive
  * unreachable. An aggregate archive is loaded once its summary is. What the
  * summary lacks is shown as absent, never as zero: the Studies tab says the
- * archive keeps no study list, and the FDA tiles show a dash and say the
- * archive did not record it.
+ * archive keeps no study list, and the FDA Oversight tab says the archive
+ * did not record the answers.
  *
  * The real loadData, initHistorySelector (and its change handler),
  * loadDataAndRender, renderDashboard, the Studies tab and renderFdaOversight
@@ -29,7 +29,6 @@ import { gzipSync } from 'node:zlib';
 
 const root = new URL('../', import.meta.url);
 const app = readFileSync(new URL('app.js', root), 'utf8');
-const html = readFileSync(new URL('index.html', root), 'utf8');
 const history = JSON.parse(readFileSync(new URL('history.json', root), 'utf8'));
 const DATE = '2026-03-29';
 const SUMMARY_PATH = `snapshots/${DATE}/dashboard-summary.json`;
@@ -95,9 +94,9 @@ const SOURCES = [
     fnSource('function prepareStudiesTab()'),
     fnSource('function renderStudiesTable()'),
     fnSource('function summaryListsLocations(study)'),
-    // The FDA tab's constants, fdaClassOf and renderFdaOversight, which ends
-    // where the Geography tab's doc comment starts.
-    slice('const FDA_CLASS_ORDER', '\n}\n\n/**').slice(0, -3)
+    // The FDA Oversight tab, from its constants to the end of its renderer.
+    app.slice(app.indexOf('const FDA_CLASS_ORDER'), app.indexOf('function renderFdaOversight(')),
+    fnSource('function renderFdaOversight(')
 ].join('\n');
 
 // What the dashboard around these functions provides, reduced to what they
@@ -106,7 +105,7 @@ const SCAFFOLD = `
 let data = null; let datasetReader = null; let dashboardSummary = null; let studiesTabReady = false;
 let charts = {}; let currentPage = 0; let studiesPageSize = 15; let currentSort = { field: null, direction: 'asc' };
 const snapshotCache = new Map();
-const calls = { render: 0, syncYearWindow: 0, chartsBuilt: 0 };
+const calls = { render: 0, syncYearWindow: 0 };
 function getFilteredData() { return data ? [...data] : []; }
 async function keyedFetch(path, init) { return fetch(\`\${path}?v=test\`, init); }
 function describePartsProgress() { return { fraction: 0, text: '' }; }
@@ -132,8 +131,6 @@ function renderReportedCell() { return ''; } function renderDemographicCell() { 
 function renderGeographyCell() { return ''; } function renderFdaCell() { return ''; } function renderPublications() { return ''; }
 function escapeHtml(t) { return String(t); }
 const COLORS = { reporting: { both: '#111', race: '#222', ethnicity: '#333' } };
-const ChartDataLabels = {}; const fdaRowConnectorPlugin = {};
-class Chart { constructor(canvas) { calls.chartsBuilt++; this.canvas = canvas; } destroy() {} }
 `;
 
 // A stub element: what these functions read and write on one.
@@ -160,11 +157,10 @@ function element(id) {
     };
 }
 
-const FDA_COUNTS = ['fda-regulated-count', 'fda-drug-count', 'fda-device-count', 'fda-nonregulated-count'];
-const FDA_SUBS = ['fda-regulated-sub', 'fda-drug-sub', 'fda-device-sub', 'fda-nonregulated-sub'];
+const FDA_NOT_RECORDED = 'This archive did not record whether FDA regulates what a trial studies.';
 
 // The page on Latest (two records, cached, as after start-up), with the given
-// tab open and the FDA tiles showing Latest's numbers.
+// tab open and the FDA Oversight tab showing Latest's numbers.
 function harness({ activeTab = 'overview', served = {} } = {}) {
     const requests = [];
     const toasts = [];
@@ -212,9 +208,9 @@ function harness({ activeTab = 'overview', served = {} } = {}) {
         ];
         datasetReader = makeReader({ mode: 'inline', key: 'latest', base: 'data', rows: data });
         snapshotCache.set('latest', { data, dateLabel: 'Latest', summary: null, extractedAt: '2026-10-04', reader: datasetReader });`);
-    FDA_COUNTS.forEach((id) => { el(id).textContent = '1,234'; });
-    FDA_SUBS.forEach((id) => { el(id).textContent = 'from Latest'; });
-    el('fda-chart-absent').hidden = true;   // as index.html ships it
+    el('fda-headline').textContent = 'from Latest';
+    el('fda-rows').innerHTML = '<tr><td>from Latest</td></tr>';
+    el('fda-unapproved-count').textContent = 'from Latest';
     const select = el('history-date');
     select.value = 'latest';
     const choose = async (value) => { select.value = value; await select.listeners.change(); };
@@ -277,25 +273,25 @@ test('the Studies tab says the archive keeps no study list, not "No studies foun
     assert.equal(h.el('study-count').textContent, 'No studies found');
 });
 
-test('with the FDA tab open, the switch shows the tiles as absent, not zero and not Latest\'s', async () => {
+test("with the FDA tab open, the switch says the answers are absent: no zeros, and none of Latest's rows", async () => {
     const h = harness({ activeTab: 'fda-oversight' });
     await h.run('initHistorySelector()');
-    h.run("charts.fdaReporting = new Chart(document.getElementById('fda-reporting-chart'))");   // Latest's chart
     await h.choose(DATE);
-    for (const id of FDA_COUNTS) assert.equal(h.el(id).textContent, '—', `${id} shows ${h.el(id).textContent}`);
-    for (const id of FDA_SUBS) assert.equal(h.el(id).textContent, 'not recorded in this archive', id);
-    assert.equal(h.el('fda-reporting-chart').style.display, 'none', 'an empty chart is left on screen');
-    assert.equal(h.el('fda-chart-absent').hidden, false, 'the chart area does not say why it is empty');
-    assert.equal(h.run('charts.fdaReporting'), null, "Latest's chart is left in place");
+    const absent = () => {
+        assert.equal(h.el('fda-headline').textContent, FDA_NOT_RECORDED);
+        assert.equal(h.el('fda-table').hidden, true, 'an empty table is left on screen');
+        assert.equal(h.el('fda-rows').innerHTML, '', "Latest's rows are left in place");
+        assert.equal(h.el('fda-unapproved').hidden, true, "Latest's count of devices is left on screen");
+    };
+    absent();
     // Clicking the FDA tab calls renderFdaOversight(filtered), and filtered is
-    // [] while data is empty. That input gives the same dashes. (The click
-    // handler itself is not loaded here; the served check clicks the tab.)
-    FDA_COUNTS.forEach((id) => { h.el(id).textContent = '0'; });
+    // [] while data is empty. That input says the same. (The click handler
+    // itself is not loaded here; the served check clicks the tab.)
     h.run('renderFdaOversight([])');
-    for (const id of FDA_COUNTS) assert.equal(h.el(id).textContent, '—');
+    absent();
 });
 
-test('back on Latest, the FDA tiles and chart return', async () => {
+test('back on Latest, the FDA rows return', async () => {
     const h = harness({ activeTab: 'fda-oversight' });
     await h.run('initHistorySelector()');
     await h.choose(DATE);
@@ -303,21 +299,19 @@ test('back on Latest, the FDA tiles and chart return', async () => {
     assert.deepEqual(errors(h), []);
     assert.equal(h.select.value, 'latest');
     assert.equal(h.run('dashboardSummary'), null);
-    assert.equal(h.el('fda-regulated-count').textContent, '2');
-    assert.equal(h.el('fda-drug-count').textContent, '1');
-    assert.equal(h.el('fda-chart-absent').hidden, true, 'the archive note stays on Latest');
-    assert.equal(h.el('fda-reporting-chart').style.display, '', 'the chart stays hidden on Latest');
-    assert.ok(h.calls.chartsBuilt >= 1);
+    assert.equal(h.el('fda-lead').textContent, 'Sponsors say that all of these 2 trials study a drug or device that FDA regulates.');
+    assert.equal(h.el('fda-table').hidden, false, 'the table stays hidden on Latest');
+    assert.match(h.el('fda-rows').innerHTML, />Drug only<\/th><td role="cell" class="num">1</);
     assert.match(h.toasts.at(-1).msg, /^Loaded latest snapshot \(cached\) — 2 studies$/);
 });
 
-test('an archive with an FDA block still renders its numbers', async () => {
+test('an archive with an FDA block still renders its numbers', () => {
     const h = harness({ activeTab: 'fda-oversight' });
     const s = JSON.parse(readFileSync(new URL('snapshots/2026-04-26/dashboard-summary.json', root), 'utf8'));
     assert.ok(s.fda, '2026-04-26 is expected to carry an FDA block');
     h.run(`dashboardSummary = ${JSON.stringify({ totalStudies: s.totalStudies, fda: s.fda })}; data = []; renderFdaOversight([]);`);
-    for (const id of FDA_COUNTS) assert.match(h.el(id).textContent, /^\d[\d,]*$/, `${id} shows ${h.el(id).textContent}`);
-    assert.equal(h.el('fda-chart-absent').hidden, true);
+    assert.equal(h.el('fda-table').hidden, false);
+    for (const n of [s.fda.counts.drug, s.fda.counts.device]) assert.ok(h.el('fda-rows').innerHTML.includes(`>${n.toLocaleString()}<`), `${n} is not shown`);
 });
 
 test('the error-recovery reload opens 2026-03-29 too', async () => {
@@ -375,11 +369,4 @@ test('the Filters button is off on the archive and back on the latest data and o
     assert.equal(h.run('dashboardSummary'), null, `${COMPLETE} did not load from its parts`);
     assert.equal(h.run('data.length'), 8);
     on(`on the complete snapshot ${COMPLETE}`);
-});
-
-test('the chart note for an archive without an FDA block is in the page, hidden', () => {
-    const m = /<p class="note" id="fda-chart-absent" hidden>([^<]+)<\/p>/.exec(html);
-    assert.ok(m, 'index.html lost #fda-chart-absent');
-    const section = html.slice(html.indexOf('<section id="fda-oversight"'), html.indexOf('</section>', html.indexOf('<section id="fda-oversight"')));
-    assert.ok(section.includes('id="fda-chart-absent"'), 'the note is not in the FDA tab');
 });

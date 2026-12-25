@@ -908,40 +908,6 @@ const civicAxisTitleFitPlugin = {
     }
 };
 
-// A hairline between the lowest and highest value on each row of the FDA
-// dot plot. The length of that connector IS the finding — short where a
-// regulator is watching, long where nobody is — so it is drawn as data,
-// behind the points, rather than left for the reader to measure by eye.
-const fdaRowConnectorPlugin = {
-    id: 'fdaRowConnector',
-    beforeDatasetsDraw(chart) {
-        const { ctx, scales } = chart;
-        if (!scales || !scales.y || chart.canvas.id !== 'fda-reporting-chart') return;
-        const points = {};
-        chart.data.datasets.forEach((ds, di) => {
-            const meta = chart.getDatasetMeta(di);
-            if (meta.hidden) return;
-            meta.data.forEach((pt, pi) => {
-                const key = ds.data[pi] && ds.data[pi].y;
-                if (key == null) return;
-                (points[key] = points[key] || []).push(pt);
-            });
-        });
-        ctx.save();
-        ctx.strokeStyle = 'rgba(27, 67, 50, 0.22)';
-        ctx.lineWidth = 2;
-        Object.values(points).forEach(pts => {
-            if (pts.length < 2) return;
-            const xs = pts.map(p => p.x);
-            ctx.beginPath();
-            ctx.moveTo(Math.min(...xs), pts[0].y);
-            ctx.lineTo(Math.max(...xs), pts[0].y);
-            ctx.stroke();
-        });
-        ctx.restore();
-    }
-};
-
 // ── Composition donuts: the number goes on the chart ──────────────────────
 // Every donut used to hide its headline behind a hover tooltip and identify
 // its categories with a colour key alone. These two pieces put the value on
@@ -9181,21 +9147,24 @@ function ensureD3() {
 }
 
 
-// ── FDA Oversight Tab ──
-// Regulatory classes are mutually exclusive: a trial studies an FDA-regulated
-// drug, an FDA-regulated device, both, neither (the sponsor's explicit "No"),
-// or never reported its oversight status. The unapproved-device flag is the
-// pre-market layer within that: a device trial whose device has not yet been
-// approved or cleared. Extractions before mid-2026 coerced unreported
-// oversight to "No", so the unreported class fills in with fresh data.
+// ── FDA Oversight tab ──
+// Sponsors answer two registry questions: does the trial study a drug (or a
+// biological product) that FDA regulates, and a device that it does. Each
+// trial is in one group. A trial with no answer is a group of its own, never
+// a no. Extractions before mid-2026 did not keep the two apart, so archives
+// of that time have one row for both.
 const FDA_CLASS_ORDER = ['drug', 'device', 'both', 'none', 'unreported'];
 const FDA_CLASS_LABELS = {
-    drug: 'Drug (FDA-regulated)',
-    device: 'Device (FDA-regulated)',
-    both: 'Drug & Device',
-    none: 'No FDA-regulated product',
-    unreported: 'Oversight not reported'
+    drug: 'Drug only',
+    device: 'Device only',
+    both: 'Drug and device',
+    none: 'None',
+    unreported: 'No answer'
 };
+const FDA_MEASURES = ['race', 'ethnicity', 'sex'];
+// The headline leaves out a group with fewer trials than this, where one trial
+// moves the percentage by more than two points.
+const FDA_COMPARED_TRIALS = 50;
 
 function fdaClassOf(s) {
     const dr = s.is_fda_regulated_drug, dv = s.is_fda_regulated_device;
@@ -9206,263 +9175,109 @@ function fdaClassOf(s) {
     return 'none';
 }
 
-// The FDA tab's four tiles (index.html: <id>-count and <id>-sub), and what
-// their sub-lines say when the dataset has no FDA block.
-const FDA_TILE_IDS = ['fda-regulated', 'fda-drug', 'fda-device', 'fda-nonregulated'];
-const FDA_NOT_RECORDED = 'not recorded in this archive';
+/** The groups counted from records, in the shape of the summary's fda.classes block. */
+function fdaClasses(trials) {
+    const groups = FDA_CLASS_ORDER.map(k => trials.filter(s => fdaClassOf(s) === k));
+    const share = (group, field) => (group.length
+        ? parseFloat(((group.filter(s => s[field]?.reported).length / group.length) * 100).toFixed(1))
+        : null);
+    return {
+        order: FDA_CLASS_ORDER,
+        counts: Object.fromEntries(FDA_CLASS_ORDER.map((k, i) => [k, groups[i].length])),
+        unapproved_in_device: [...groups[1], ...groups[2]].filter(s => s.is_unapproved_device === true).length,
+        reporting: Object.fromEntries(FDA_MEASURES.map(m => [m, groups.map(g => share(g, m))]))
+    };
+}
+
+/** What the tab shows: the trials in view, or the summary that stands in for
+ *  them (a phone, and an archive without its records). Null where the archive
+ *  did not record the answers. */
+function fdaView(trials) {
+    const f = dashboardSummary && dashboardSummary.fda;
+    if (dashboardSummary && !f) return null;
+    const row = (name, n, rates, i) => ({ name, n, ...Object.fromEntries(FDA_MEASURES.map(m => [m, rates[m][i]])) });
+    if (f && !f.classes) {
+        // An archive from before the five groups. The first one holds zeros
+        // where it has no answers at all.
+        const { drug, device, unapproved, nonRegulated } = f.counts;
+        if (!drug && !device) return null;
+        return {
+            total: dashboardSummary.totalStudies,
+            regulated: dashboardSummary.totalStudies - nonRegulated,
+            overlapping: true,
+            rows: [['Drug', drug], ['Device', device], ['Device not yet approved or cleared', unapproved], ['None, or no answer', nonRegulated]]
+                .map(([name, n], i) => row(name, n, f.reporting, i))
+        };
+    }
+    const { order, counts, reporting, unapproved_in_device: unapproved } = f ? f.classes : fdaClasses(trials);
+    return {
+        total: f ? dashboardSummary.totalStudies : trials.length,
+        regulated: counts.drug + counts.device + counts.both,
+        unanswered: counts.unreported,
+        devices: counts.device + counts.both,
+        unapproved,
+        rows: FDA_CLASS_ORDER.map(k => row(FDA_CLASS_LABELS[k], counts[k], reporting, order.indexOf(k)))
+    };
+}
+
+/** The headline, and the line under it. */
+function fdaText(v) {
+    if (!v) return ['This archive did not record whether FDA regulates what a trial studies.',
+        'The latest data has it, and so do the archives since April 2026.'];
+    if (!v.total) return ['No trials match these filters.', 'Change or clear a filter to compare the groups.'];
+    const [drug, device] = v.rows.map(r => (r.n >= FDA_COMPARED_TRIALS ? `${Math.round(r.race)}%` : null));
+    // A trial of both a drug and a device is in a row of its own, so neither
+    // share speaks for it. An older archive counts it in both rows.
+    const only = v.overlapping ? '' : '-only';
+    let headline = `Too few drug${only} or device${only} trials match these filters to compare them.`;
+    if (drug && device) headline = `${drug} of FDA-regulated drug${only} trials report race, and ${device} of device${only} trials do.`;
+    else if (drug || device) headline = `${drug || device} of FDA-regulated ${drug ? 'drug' : 'device'}${only} trials report race.`;
+    const total = `these ${v.total.toLocaleString()} trials`;
+    const some = v.regulated > 0 && v.regulated < v.total;
+    const count = some ? v.regulated.toLocaleString() : v.regulated ? 'all' : 'none';
+    const lead = v.unanswered === v.total
+        ? [`None of ${total} has an answer.`]
+        : [`Sponsors say that ${count} of ${total}${some ? ` (${(100 * v.regulated / v.total).toFixed(1)}%)` : ''} study a drug or device that FDA regulates.`,
+            v.overlapping && 'A trial of both is in both rows.',
+            v.unanswered && `For ${v.unanswered.toLocaleString()} there is no answer.`];
+    return [headline, lead.filter(Boolean).join(' ')];
+}
+
+/** One row of the table. On a narrow screen the cells stand under one another by
+ *  measure, so each repeats the row's name, and the first its trials. */
+function fdaRowHTML(r) {
+    const count = r.n.toLocaleString();
+    const cell = (m, i) => {
+        const name = `<span class="fda-name" aria-hidden="true">${r.name}${i ? '' : `<small>${count} ${r.n === 1 ? 'trial' : 'trials'}</small>`}</span>`;
+        const open = `<td role="cell" class="fda-share fda-${m}"`;
+        if (!r.n) return i ? '' : `${open} colspan="3"><span class="fda-rate">${name}<span class="fda-absent">no trials to compare</span></span></td>`;
+        if (!Number.isFinite(r[m])) return `${open}><span class="fda-rate">${name}<span class="fda-absent">not recorded</span></span></td>`;
+        return `${open}><span class="fda-rate">${name}<span class="fda-value">${r[m].toFixed(1)}%</span>` +
+            `<span class="fda-bar" aria-hidden="true"><i style="--w:${r[m] / 100}"></i></span></span></td>`;
+    };
+    return `<tr role="row"><th scope="row" role="rowheader">${r.name}</th><td role="cell" class="num">${count}</td>${FDA_MEASURES.map(cell).join('')}</tr>`;
+}
 
 function renderFdaOversight(filtered) {
-    // Mobile/summary path: the compact recentStudies list is only ~500 trials,
-    // so computing FDA aggregates from `filtered` would be wildly
-    // unrepresentative. Use the pre-aggregated counts in dashboard-summary.json
-    // instead; archived snapshot summaries may predate the class schema and
-    // fall back to the legacy four-category block.
-    const f = dashboardSummary && dashboardSummary.fda;
-    const ctx = document.getElementById('fda-reporting-chart');
-    const absentNote = document.getElementById('fda-chart-absent');
-    // A summary without an FDA block (the 2026-03-29 archive predates it):
-    // absent, not zero, and not the previous dataset's numbers. Its tiles say
-    // so, and the chart is replaced by a note.
-    if (dashboardSummary && !f) {
-        FDA_TILE_IDS.forEach(id => {
-            const v = document.getElementById(`${id}-count`);
-            if (v) v.textContent = '\u2014';
-            const sub = document.getElementById(`${id}-sub`);
-            if (sub) sub.textContent = FDA_NOT_RECORDED;
-        });
-        if (charts.fdaReporting) { charts.fdaReporting.destroy(); charts.fdaReporting = null; }
-        if (ctx) ctx.style.display = 'none';
-        // The canvas's box keeps a minimum height (styles.css), so it goes too.
-        const wrap = document.getElementById('fda-reporting-wrap');
-        if (wrap) wrap.style.display = 'none';
-        if (absentNote) absentNote.hidden = false;
-        return;
+    const el = (id) => document.getElementById(id);
+    const v = fdaView(filtered);
+    const [headline, lead] = fdaText(v);
+    el('fda-headline').textContent = headline;
+    el('fda-lead').textContent = lead;
+    const day = window.__dataExtractedAt;
+    el('fda-date').textContent = day
+        ? `Data of ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`
+        : '';
+    // Nothing to compare: no rows of zeros, and none of the last dataset's.
+    const shown = Boolean(v && v.total);
+    el('fda-table').hidden = !shown;
+    el('fda-rows').innerHTML = shown ? v.rows.map(fdaRowHTML).join('') : '';
+    const devices = shown && Number.isFinite(v.unapproved) && v.devices > 0;
+    el('fda-unapproved').hidden = !devices;
+    if (devices) {
+        el('fda-unapproved-count').textContent = `${v.unapproved.toLocaleString()} of the ${v.devices.toLocaleString()} device trials ` +
+            `${v.unapproved === 1 ? 'studies' : 'study'} a device that FDA had not yet approved or cleared, by the sponsor’s answer.`;
     }
-    if (absentNote) absentNote.hidden = true;
-    if (ctx) ctx.style.display = '';
-    const fdaWrap = document.getElementById('fda-reporting-wrap');
-    if (fdaWrap) fdaWrap.style.display = '';
-    const hasClasses = !!(f && f.classes);
-    const legacy = !!(f && !f.classes);
-
-    let counts = null, reporting = null, orderRef = FDA_CLASS_ORDER, unapproved = 0, total = 0, both = 0;
-    if (hasClasses) {
-        counts = f.classes.counts;
-        reporting = f.classes.reporting;
-        orderRef = f.classes.order || FDA_CLASS_ORDER;
-        unapproved = f.classes.unapproved || 0;
-        both = counts.both || 0;
-        total = dashboardSummary.totalStudies || 0;
-    } else if (!legacy) {
-        const byClass = { drug: [], device: [], both: [], none: [], unreported: [] };
-        filtered.forEach(s => byClass[fdaClassOf(s)].push(s));
-        counts = {};
-        FDA_CLASS_ORDER.forEach(k => { counts[k] = byClass[k].length; });
-        both = counts.both;
-        unapproved = filtered.filter(s => s.is_unapproved_device === true).length;
-        total = filtered.length;
-        const pct = (subset, field) => subset.length
-            ? parseFloat(((subset.filter(s => s[field]?.reported).length / subset.length) * 100).toFixed(1))
-            : 0;
-        reporting = {};
-        ['sex', 'race', 'ethnicity'].forEach(field => {
-            reporting[field] = FDA_CLASS_ORDER.map(k => pct(byClass[k], field));
-        });
-    } else {
-        unapproved = f.counts.unapproved;
-        total = dashboardSummary.totalStudies || 0;
-    }
-
-    // Stat cards. Drug/device cards include the both-flagged trials (with the
-    // overlap called out); the headline card is deduplicated.
-    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    if (legacy) {
-        const regulated = Math.max(0, total - f.counts.nonRegulated);
-        setTxt('fda-regulated-count', regulated.toLocaleString());
-        setTxt('fda-drug-count', f.counts.drug.toLocaleString());
-        setTxt('fda-device-count', f.counts.device.toLocaleString());
-        setTxt('fda-nonregulated-count', f.counts.nonRegulated.toLocaleString());
-        setTxt('fda-regulated-sub', total ? `${(regulated / total * 100).toFixed(1)}% of ${total.toLocaleString()} trials` : '');
-        setTxt('fda-drug-sub', 'archived snapshot — overlap detail unavailable');
-        setTxt('fda-device-sub', `${unapproved.toLocaleString()} study a device not yet approved or cleared`);
-        setTxt('fda-nonregulated-sub', 'no FDA-regulated drug or device flag');
-    } else {
-        const regulated = counts.drug + counts.device + counts.both;
-        setTxt('fda-regulated-count', regulated.toLocaleString());
-        setTxt('fda-drug-count', (counts.drug + counts.both).toLocaleString());
-        setTxt('fda-device-count', (counts.device + counts.both).toLocaleString());
-        setTxt('fda-nonregulated-count', (counts.none + counts.unreported).toLocaleString());
-        setTxt('fda-regulated-sub', total ? `${(regulated / total * 100).toFixed(1)}% of ${total.toLocaleString()} trials` : '');
-        setTxt('fda-drug-sub', both > 0
-            ? `${both.toLocaleString()} of these also study a regulated device`
-            : 'product on the FDA drug pathway (IND)');
-        setTxt('fda-device-sub', `${unapproved.toLocaleString()} study a device not yet approved or cleared`);
-        setTxt('fda-nonregulated-sub', counts.unreported > 0
-            ? `${counts.none.toLocaleString()} explicit “No” · ${counts.unreported.toLocaleString()} never reported oversight status`
-            : 'sponsor answered “No”, or oversight was left unreported in older extractions');
-    }
-
-    // One grouped chart: % of trials reporting each demographic, per class.
-    if (!ctx) return;
-    if (charts.fdaReporting) charts.fdaReporting.destroy();
-
-    const demoColors = { sex: COLORS.reporting.sex, race: COLORS.reporting.race,
-        ethnicity: COLORS.reporting.ethnicity };
-    let labels, keyCounts, datasets;
-    if (legacy) {
-        keyCounts = [f.counts.drug, f.counts.device, f.counts.unapproved, f.counts.nonRegulated];
-        labels = ['Regulated Drug', 'Regulated Device', 'Unapproved Device', 'Non-Regulated']
-            .map((l, i) => `${l} (n=${keyCounts[i].toLocaleString()})`);
-        datasets = ['sex', 'race', 'ethnicity'].map(field => ({
-            label: field.charAt(0).toUpperCase() + field.slice(1),
-            data: f.reporting[field],
-            backgroundColor: demoColors[field]
-        }));
-    } else {
-        const keys = FDA_CLASS_ORDER.filter(k => counts[k] > 0);
-        keyCounts = keys.map(k => counts[k]);
-        labels = keys.map(k => `${FDA_CLASS_LABELS[k]} (n=${counts[k].toLocaleString()})`);
-        datasets = ['sex', 'race', 'ethnicity'].map(field => ({
-            label: field.charAt(0).toUpperCase() + field.slice(1),
-            data: keys.map(k => reporting[field][orderRef.indexOf(k)]),
-            backgroundColor: demoColors[field]
-        }));
-    }
-
-    // A dot plot, not grouped bars. The finding here is that sex is reported
-    // almost universally in every class (96-99%) while race and ethnicity
-    // fall away — and where oversight is never reported they collapse. Three
-    // dots on a shared row show that spread directly; fifteen bars made you
-    // hunt for it, in 643px of canvas with a y-axis running to 100 when
-    // nothing falls below 24.
-    const FIELDS = ['sex', 'race', 'ethnicity'];
-    const rows = labels.map((label, i) => ({
-        label,
-        n: keyCounts[i],
-        values: Object.fromEntries(FIELDS.map(f => [f, datasets[FIELDS.indexOf(f)].data[i]]))
-    }));
-    // Ordered by race reporting, so the axis reads as a gradient rather than
-    // an arbitrary sequence. Every row is named, so the order carries no
-    // meaning the labels do not already give.
-    rows.sort((a, b) => b.values.race - a.values.race);
-    // The "(n=…)" suffix is useful on a wide axis and simply truncates on a
-    // phone, so it drops there and lives in the tooltip instead. A desktop
-    // window narrowed after load gets the same treatment from the chart's
-    // own width (narrow, below), since isMobileDevice is fixed at load.
-    const narrow = (chart) => isMobileDevice || chart.width < 640;
-    const rowLabels = rows.map(r => isMobileDevice
-        ? r.label.replace(/\s*\(n=[^)]*\)\s*$/, '')
-        : r.label);
-    rows.forEach((r, i) => { r.axisLabel = rowLabels[i]; });
-
-    const allValues = rows.flatMap(r => FIELDS.map(f => r.values[f])).filter(v => Number.isFinite(v));
-    // Start the axis a little below the lowest value instead of at zero: no
-    // class reports below ~24%, and 0-24 is empty space that squeezes the
-    // range that actually exists.
-    const axMin = Math.max(0, Math.floor((Math.min(...allValues) - 8) / 5) * 5);
-    // Where race's value drops below its dot (narrow, below), each row carries
-    // a value above and one below, and the box needs more height than when
-    // all three sit above: at 360px the race value below one row printed
-    // level with the values above the next. The class follows the same test
-    // as the labels, at creation and on every resize (styles.css).
-    const splitLabels = (width) => {
-        if (fdaWrap) fdaWrap.classList.toggle('fda-split-labels', narrow({ width }));
-    };
-    splitLabels(fdaWrap ? fdaWrap.clientWidth : 0);
-
-    charts.fdaReporting = new Chart(ctx, {
-        type: 'scatter',
-        data: {
-            datasets: FIELDS.map(field => ({
-                label: field.charAt(0).toUpperCase() + field.slice(1),
-                data: rows.map(r => ({ x: r.values[field], y: r.axisLabel })),
-                backgroundColor: demoColors[field],
-                borderColor: '#ffffff',
-                borderWidth: 1.5,
-                pointRadius: 6,
-                pointHoverRadius: 8
-            }))
-        },
-        options: {
-            responsive: true,
-            // Short and wide, but never shorter than five rows of dots with a
-            // value above each need: the box's aspect-ratio and min-height
-            // (styles.css .fda-reporting-canvas) set the height. A fixed
-            // aspect ratio squeezed the rows together as the window narrowed,
-            // until each row's values sat on the row above.
-            maintainAspectRatio: false,
-            onResize: (chart, size) => splitLabels(size.width),
-            layout: { padding: { top: 18, right: 34, bottom: 18, left: 4 } },
-            scales: {
-                x: {
-                    min: axMin,
-                    max: 100,
-                    title: { display: true, text: '% of Trials Reporting' },
-                    ticks: { callback: v => v + '%' }
-                },
-                y: {
-                    type: 'category',
-                    labels: rowLabels,
-                    offset: true,
-                    grid: { display: false },
-                    ticks: {
-                        autoSkip: false,
-                        crossAlign: 'far',
-                        // Returning an array renders one line per element, so a
-                        // long class name wraps instead of being clipped on a
-                        // narrow axis.
-                        callback(value) {
-                            let text = this.getLabelForValue(value);
-                            if (!narrow(this.chart)) return text;
-                            text = text.replace(/\s*\(n=[^)]*\)\s*$/, '');
-                            if (text.length <= 20) return text;
-                            const out = [];
-                            let line = '';
-                            for (const word of String(text).split(' ')) {
-                                if ((line + ' ' + word).trim().length > 20) { out.push(line.trim()); line = word; }
-                                else line += ' ' + word;
-                            }
-                            if (line.trim()) out.push(line.trim());
-                            return out;
-                        }
-                    }
-                }
-            },
-            plugins: {
-                legend: {
-                    position: 'top',
-                    align: 'start',
-                    labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 16 }
-                },
-                tooltip: {
-                    callbacks: {
-                        title: c => (c.length ? rows[c[0].dataIndex].label : ''),
-                        label: c => ` ${c.dataset.label}: ${c.parsed.x}% of ` +
-                            `${(rows[c.dataIndex].n || 0).toLocaleString()} trials`
-                    }
-                },
-                // Every dot carries its value, including the middle one.
-                // On a wide plot all three sit above their dot, so each
-                // number is unambiguously its row's. A narrow plot has ~36px
-                // between the race and sex dots — not enough for two labels
-                // side by side — so there race drops below its own marker
-                // rather than a value being dropped. Narrower still, a value
-                // that would still land on another is left out ('auto') and
-                // stays in the tooltip, rather than the two overprinting.
-                datalabels: {
-                    display: (c) => (narrow(c.chart) ? 'auto' : true),
-                    anchor: 'center',
-                    align: (c) => (narrow(c.chart) && c.datasetIndex === 1 ? 'bottom' : 'top'),
-                    offset: 7,
-                    clamp: true,
-                    color: '#212529',
-                    font: { size: 14, weight: '600' },
-                    formatter: v => (typeof v.x === 'number' ? v.x.toFixed(1) : '')
-                }
-            }
-        },
-        plugins: [ChartDataLabels, fdaRowConnectorPlugin]
-    });
 }
 
 /**
