@@ -52,7 +52,7 @@
         candidate_awaiting_review: 'Possible match, not checked',
         not_searched: 'Not searched',
         available_document_insufficient: 'Source can’t answer',
-        document_unavailable: 'No document',
+        document_unavailable: 'No document found',
     };
     const COVERAGE_MEANING = {
         verified_link: 'FDA’s document cites the study, or the study’s record cites the submission.',
@@ -61,7 +61,7 @@
         candidate_awaiting_review: 'A registered study may be about the device, usually because it names it. No person has decided.',
         not_searched: 'One of the searches could not be run, for example because the device’s name is too general.',
         available_document_insufficient: 'FDA’s document is of a kind that describes no study, such as a clearance letter.',
-        document_unavailable: 'FDA’s site holds no document for the submission.',
+        document_unavailable: 'FDA’s site had no document at the addresses we tried, so there was no text to search.',
     };
     const LINKED = 'verified_link';
     const NEGATIVE_FINDING = 'no_candidate_in_completed_scope';

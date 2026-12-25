@@ -46,7 +46,7 @@ const STATES = {
   candidate_awaiting_review: 'Possible match, not checked',
   not_searched: 'Not searched',
   available_document_insufficient: 'Source can’t answer',
-  document_unavailable: 'No document',
+  document_unavailable: 'No document found',
 };
 
 // ---------------------------------------------------------------- the consumer contract
@@ -146,6 +146,9 @@ test('each coverage state has one name and its meaning, and none but one says th
   assert.deepEqual(drawn.map((m) => [m[1], +m[2]]), Object.entries(STATES).map(([s, name]) => [name, f.summary.tables.coverage_overall[s] || 0]));
   assert.deepEqual(drawn.map((m) => m[3] !== ''), drawn.map((m) => +m[2] > 0));
   assert.deepEqual(drawn.map((m) => m[4]), Object.values(D.COVERAGE_MEANING));
+  // an empty search says where it looked, never that there is nothing to find
+  assert.match(D.COVERAGE_MEANING.no_candidate_in_completed_scope, /only the sources searched/);
+  assert.match(D.COVERAGE_MEANING.document_unavailable, /at the addresses we tried/);
   // the five states that are no answer stand apart, under a line that says so and carries no sum
   const apart = html.slice(html.indexOf('dl-no-answer'));
   assert.match(text(apart), /No answer yet None of these means that no study exists\. Search not finished/);
