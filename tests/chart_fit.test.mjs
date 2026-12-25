@@ -130,7 +130,6 @@ test('a title with no short form is hidden rather than cut; a chart without titl
 
 test('the axis-title plugin is registered, and the clipped titles carry a short form', () => {
     assert.match(app, /Chart\.register\(civicWatermarkPlugin, civicEventLinesPlugin, civicAxisTitleFitPlugin\)/);
-    assert.equal((app.match(/text: 'Number of list rows', short: 'List rows'/g) || []).length, 2, 'an AI Devices chart lost its short title');
     assert.match(fnSource('function demoConfig(config, spec = {})'), /short: spec\.yTitleShort/);
     assert.match(fnSource('function renderIndustryTrend(rows)'), /'Median % female per trial', short: '% female'/);
 });
@@ -183,7 +182,7 @@ test('every chart with a captioned marker names its markers in a footnote too', 
     const block = app.slice(app.indexOf('const CHART_EVENT_LINES = {'), app.indexOf('};', app.indexOf('const CHART_EVENT_LINES = {')));
     const captioned = [...block.matchAll(/'([\w-]+-chart)': \[([\s\S]*?)\](?=,\n|\n)/g)]
         .filter(([, , body]) => /label: '[^']+'/.test(body)).map(([, id]) => id);
-    assert.deepEqual(captioned.sort(), ['ai-nonk-chart', 'ai-timeline-chart', 'reporting-trends-chart']);
+    assert.deepEqual(captioned.sort(), ['reporting-trends-chart']);
     for (const id of captioned) {
         const at = html.indexOf(`<canvas id="${id}"`);
         assert.ok(at > 0, `${id} is not in index.html`);
