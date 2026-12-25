@@ -1142,28 +1142,6 @@ main {
     border-top: 4px solid var(--primary-dark);
 }
 
-.filter-search {
-    position: relative;
-}
-
-.clear-btn {
-    position: absolute;
-    right: 0.5rem;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: var(--fs-lead);
-    padding: 0.25rem;
-    line-height: 1;
-}
-
-.clear-btn:hover {
-    color: var(--primary-color);
-}
-
 .reset-btn {
     padding: 0.5rem 1rem;
     background: var(--card-background);
@@ -1288,24 +1266,6 @@ main {
     color: var(--text-secondary);
 }
 
-/* Regulatory-pathway explainers on the AI Devices and extraction tabs. These are
-   definitions, not panels: at the full 1400px content width they ran to about
-   140 characters a line, roughly twice a comfortable measure, and the AI
-   Devices one became a nine-line wall. Capping the measure is the whole fix —
-   the container stays, because the border is what separates the explainer
-   from the charts under it. */
-.fda-pathway-note {
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 0.9rem 1.15rem;
-    margin: 0 0 1.5rem;
-}
-
-.fda-pathway-note .note {
-    margin: 0;
-    max-width: 74ch;
-}
-
 /* Same reasoning for a panel's own framing paragraph, which sits at full
    width on the geography and AI Devices tabs. */
 .chart-container > .note,
@@ -1347,15 +1307,6 @@ main {
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     min-width: 0;
-}
-
-/* Tier 3 — chrome. Recessed rather than raised: controls are the frame,
-   not the content. */
-.panel-chrome {
-    background: var(--surface-sunk);
-    padding: var(--pad-chrome);
-    border: none;
-    border-radius: var(--radius-sm);
 }
 
 /* ===== Paper surfaces =====
@@ -1407,14 +1358,6 @@ main {
     border-bottom: none;
 }
 
-/* A definition set beside the argument, not boxed away from it. */
-.tab-content:not(#geography) .fda-pathway-note {
-    border: none;
-    border-left: 2px solid var(--border-color);
-    border-radius: 0;
-    padding: 0.15rem 0 0.15rem 1.15rem;
-}
-
 .tab-content:not(#geography) .stat-card {
     background: none;
     border: none;
@@ -1462,13 +1405,6 @@ main {
     grid-column: 1 / -1;
 }
 
-.subcategory-selector {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-    flex-wrap: wrap;
-}
-
 .subcat-btn {
     padding: 0.5rem 1rem;
     border: 1px solid var(--border-color);
@@ -1494,62 +1430,6 @@ main {
     font-size: var(--fs-body);
     line-height: 1.6;
     margin-bottom: 1rem;
-}
-
-/* Table Styles */
-.table-controls {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-/* Rows-per-page selector shared by the list tables: a short 15-row first
-   page, expandable to 25/50 before Prev/Next paging kicks in. */
-.rows-per-page {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    flex-shrink: 0;
-}
-
-.rows-per-page .rows-label {
-    font-family: var(--font-sans);
-    font-size: var(--fs-label);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    padding: 0 0.6rem;
-    white-space: nowrap;
-}
-
-.rows-per-page .rows-btn {
-    border: none;
-    border-left: 1px solid var(--border-color);
-    background: transparent;
-    padding: 0.35rem 0.7rem;
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.rows-per-page .rows-btn.active {
-    background: var(--primary-color);
-    color: #fff;
-}
-
-.pager-range {
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
-    padding: 0 0.4rem;
-    white-space: nowrap;
 }
 
 /* Approval queue (beta), approval_queue.js: a row per document with the model's answers, their quotes and the decision. */
@@ -1626,15 +1506,6 @@ main {
     font-family: var(--font-sans);
     font-size: var(--fs-body);
     opacity: 0.85;
-}
-
-.table-controls input[type="text"] {
-    flex: 1;
-    max-width: 400px;
-    padding: 0.5rem;
-    border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
-    font-size: var(--fs-title);
 }
 
 .study-count {
@@ -1812,16 +1683,6 @@ main {
     background: #f9fafb; /* Very subtle hover */
 }
 
-.studies-table th.sorted-asc::after {
-    content: " ▲";
-    color: var(--primary-color);
-}
-
-.studies-table th.sorted-desc::after {
-    content: " ▼";
-    color: var(--primary-color);
-}
-
 .studies-table td {
     padding: 0.75rem 1rem 0.75rem 0.5rem;
     border: none;
@@ -1893,12 +1754,6 @@ main {
     text-decoration: underline;
 }
 
-.studies-table .check-mark {
-    color: var(--accent-color);
-    font-size: var(--fs-lead);
-    font-weight: 600;
-}
-
 /* Methodology disclaimer banner */
 .methodology-disclaimer {
     background: #fff8e1;
@@ -1916,29 +1771,8 @@ main {
     margin: 0;
 }
 
-.studies-table .x-mark {
-    color: #95a5a6;
-    font-size: var(--fs-title);
-    opacity: 0.7;
-    font-weight: 300;
-}
-
 .studies-table .text-center {
     text-align: center;
-}
-
-.studies-table .text-right {
-    text-align: right;
-}
-
-.phase-badge {
-    display: inline-block;
-    padding: 0.25rem 0.5rem;
-    border-radius: 0.25rem;
-    font-size: var(--fs-small);
-    font-weight: 500;
-    background: var(--tint);
-    color: var(--text-primary);
 }
 
 footer {
@@ -1984,15 +1818,6 @@ footer p {
     .dual-range-track {
         width: 100%;
         max-width: calc(100vw - 6rem);
-    }
-
-    .table-controls {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .table-controls input[type="text"] {
-        max-width: 100%;
     }
 
     .studies-table {
@@ -2351,14 +2176,6 @@ footer p {
     color: #991b1b;
 }
 
-/* Status with tooltip */
-.status-stopped {
-    color: #dc2626;
-    font-weight: 600;
-    cursor: help;
-    border-bottom: 1px dashed #dc2626;
-}
-
 /* Responsive adjustments for study details */
 @media (max-width: 768px) {
     .study-details-modal {
@@ -2457,85 +2274,6 @@ footer p {
     }
 }
 
-/* Tooltip for raw/mapped demographic labels */
-.demographic-tooltip {
-    position: relative;
-    cursor: help;
-}
-
-.demographic-tooltip:hover::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    bottom: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 0.5rem 0.75rem;
-    background: rgba(0, 0, 0, 0.9);
-    color: white;
-    font-size: var(--fs-small);
-    white-space: nowrap;
-    border-radius: 0.25rem;
-    z-index: 1000;
-    margin-bottom: 0.25rem;
-    pointer-events: none;
-}
-
-.demographic-tooltip:hover::before {
-    content: '';
-    position: absolute;
-    bottom: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 5px solid transparent;
-    border-top-color: rgba(0, 0, 0, 0.9);
-    z-index: 1000;
-}
-
-/* Pagination */
-.pagination-controls {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 0.25rem;
-    margin-top: 1rem;
-    flex-wrap: wrap;
-}
-
-.page-btn {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border-color);
-    background: var(--card-background);
-    color: var(--text-primary);
-    cursor: pointer;
-    border-radius: 0.25rem;
-    font-size: var(--fs-body);
-    transition: all 0.15s;
-    min-width: 36px;
-}
-
-.page-btn:hover:not(:disabled) {
-    background: var(--primary-color);
-    color: white;
-    border-color: var(--primary-color);
-}
-
-.page-btn.active {
-    background: var(--primary-color);
-    color: white;
-    border-color: var(--primary-color);
-    font-weight: 600;
-}
-
-.page-btn:disabled {
-    opacity: 0.4;
-    cursor: default;
-}
-
-.page-ellipsis {
-    padding: 0.5rem 0.25rem;
-    color: var(--text-secondary);
-}
-
 /* FAQ: the groups at the left, their questions at the right. */
 .faq-columns { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: 3.5rem; margin-top: 2.125rem; }
 .faq-jump p { margin-bottom: 0.375rem; font-size: var(--fs-small); color: var(--ink-muted); }
@@ -2571,61 +2309,6 @@ footer p {
 @media (max-width: 45em) {
     .faq-groups > section + section { margin-top: 2rem; }
     .faq-rows > div { display: block; }
-}
-
-/* The questions at the foot of the Industry tab. */
-.faq-section {
-    margin-bottom: 0;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.faq-section summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    cursor: pointer;
-    padding: 1rem 0.5rem;
-    list-style: none;
-    user-select: none;
-    transition: background 0.15s ease;
-}
-
-.faq-section summary::-webkit-details-marker {
-    display: none;
-}
-
-.faq-section summary::after {
-    content: '\25B6';
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
-    transition: transform 0.2s ease;
-    flex-shrink: 0;
-    margin-left: 1rem;
-}
-
-.faq-section[open] summary::after {
-    transform: rotate(90deg);
-}
-
-.faq-section summary:hover {
-    background: #f9fafb;
-    border-radius: 4px;
-}
-
-.faq-section summary h4 {
-    color: var(--primary-color);
-    font-size: var(--fs-title);
-    margin: 0;
-    font-weight: 600;
-}
-
-.faq-answer {
-    padding: 0 0.5rem 1.25rem 0.5rem;
-}
-
-/* Simplified condition dropdown styling */
-#condition-simplified {
-    max-width: 250px;
 }
 
 /* ===== About tab ===== */
@@ -2761,279 +2444,6 @@ footer p {
     }
 }
 
-/* The extraction tabs' tables */
-.ai-devices-table-wrapper {
-    margin-top: 1.5rem;
-}
-
-.fda-link {
-    color: var(--primary-color);
-    font-weight: 600;
-    font-size: var(--fs-body);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.fda-link:hover {
-    text-decoration: underline;
-}
-
-/* ---------------------------------------------------------------------------
-   Extraction Pipeline Tabs (Beta)
---------------------------------------------------------------------------- */
-.extraction-cost-banner {
-    background: transparent;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-lg);
-    padding: 1.75rem 2rem;
-    margin: 1.5rem 0;
-}
-
-.extraction-cost-banner h3 {
-    margin: 0 0 1rem 0;
-    color: var(--primary-color);
-    font-size: var(--fs-title);
-}
-
-.cost-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 1rem;
-}
-
-.cost-card {
-    background: white;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 1.25rem 1.5rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-}
-
-.cost-card-highlight {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-}
-
-.cost-card-highlight .cost-label,
-.cost-card-highlight .cost-value,
-.cost-card-highlight .cost-unit {
-    color: white;
-}
-
-.cost-label {
-    font-size: var(--fs-small);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--text-secondary);
-    margin-bottom: 0.25rem;
-}
-
-.cost-value {
-    font-size: var(--fs-xl);
-    font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 0.15rem;
-}
-
-.cost-unit {
-    font-size: var(--fs-label);
-    color: var(--text-secondary);
-}
-
-/* 3-Way Model Comparison Grid */
-.model-comparison-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-}
-
-@media (max-width: 900px) {
-    .model-comparison-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.model-card {
-    background: white;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    overflow: hidden;
-}
-
-.model-card-header {
-    background: transparent;
-    border-bottom: 1px solid var(--border-color);
-    color: var(--primary-color);
-    padding: 0.75rem 1rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.model-card-label {
-    font-family: var(--font-sans);
-    font-weight: 600;
-    font-size: var(--fs-title);
-}
-
-.model-card-tier {
-    font-size: var(--fs-label);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    opacity: 0.85;
-}
-
-.model-card-body {
-    padding: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-}
-
-.model-metric {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    padding: 0.3rem 0;
-    border-bottom: 1px solid #f0f0f0;
-}
-
-.model-metric:last-child {
-    border-bottom: none;
-}
-
-.model-metric-value {
-    font-weight: 700;
-    font-size: var(--fs-title);
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-.model-metric-label {
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
-    text-align: right;
-}
-
-.model-metric-highlight {
-    background: #f0f8f0;
-    margin: 0 -1rem;
-    padding: 0.5rem 1rem;
-    border-bottom: none;
-}
-
-.model-metric-highlight .model-metric-value {
-    color: #155724;
-    font-size: var(--fs-lead);
-}
-
-/* Model Selector — pill-style toggle buttons */
-.model-selector {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 1rem 0;
-    font-size: var(--fs-body);
-    flex-wrap: wrap;
-}
-
-.model-selector-label {
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    font-size: var(--fs-small);
-    letter-spacing: 0.5px;
-    margin-right: 0.5rem;
-}
-
-.model-toggle-btn {
-    cursor: pointer;
-    padding: 0.4rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: white;
-    color: var(--text-primary, #1f2937);
-    font-size: var(--fs-body);
-    font-weight: 500;
-    transition: all 0.15s ease;
-    font-family: inherit;
-}
-
-.model-toggle-btn:hover {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-}
-
-.model-toggle-btn.is-active,
-.model-toggle-btn[aria-pressed="true"] {
-    background: var(--primary-color);
-    color: white;
-    border-color: var(--primary-color);
-}
-
-.model-toggle-btn:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
-}
-
-.not-reported-badge {
-    display: inline-block;
-    background: transparent;
-    border: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
-}
-
-/* "Missing in PDF" badge — surfaced when the new evidence-first extraction
-   schemas emit -1 for a numeric field. Distinct from .not-reported-badge so
-   reviewers can tell "model audited and said the value isn't in the PDF"
-   (orange) apart from "field never extracted" (yellow). */
-.missing-pdf-badge {
-    display: inline-block;
-    background: transparent;
-    border: 1px solid #cfc09a;
-    color: #8a6d3b;
-    border: 1px solid #fdba74;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
-}
-
-/* Horizontal-scroll container for wide extraction tables. The wrapper
-   makes the table scrollable when its columns overflow the viewport;
-   th/td keep nowrap so columns stay readable. */
-.table-scroll,
-.table-responsive {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    width: 100%;
-    max-width: 100%;
-}
-
-.table-scroll .studies-table th,
-.table-scroll .studies-table td,
-.table-responsive .studies-table th,
-.table-responsive .studies-table td {
-    white-space: nowrap;
-}
-
-/* `.chart-container` clips its overflow to keep its rounded corners
-   tidy. That clipping was preventing the inner table-scroll wrapper's
-   horizontal scrollbar from being visible on the FDA + Lit extraction
-   tabs. Allowing horizontal overflow on a `.table-responsive` child
-   surfaces the scrollbar without changing how the rest of the
-   chart-container's content is clipped. */
-.chart-container .table-responsive {
-    overflow-x: auto;
-}
-
 /* Explicit Unknown badge — the researchers stated "Unknown" with a count.
    Distinct from Not Reported (yellow) so reviewers can tell "measured and
    unknown" from "not measured". */
@@ -3046,109 +2456,6 @@ footer p {
     border-radius: 4px;
     font-size: var(--fs-small);
     font-weight: 500;
-}
-
-/* Evidence-grounded extraction: each leaf value is backed by an exact quote
-   plus page number. Curators see the final value inline, then a styled
-   blockquote below it so the provenance is one glance away. */
-.evidence-quote {
-    margin: 4px 0 2px;
-    padding: 4px 10px;
-    border-left: 3px solid #d1d5db;
-    background: #f9fafb;
-    color: #6b7280;
-    font-style: italic;
-    font-size: var(--fs-small);
-    line-height: 1.4;
-}
-
-.evidence-quote-text {
-    display: inline;
-}
-
-.evidence-quote-cite {
-    display: inline;
-    margin-left: 6px;
-    font-style: normal;
-    font-size: var(--fs-small);
-    color: #9ca3af;
-    letter-spacing: 0.02em;
-}
-
-.reported-badge {
-    display: inline-block;
-    background: transparent;
-    border: 1px solid #9dbfae;
-    color: #1b4332;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
-}
-
-.status-badge-extracted,
-.status-badge-closed,
-.status-badge-failed {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: var(--fs-small);
-    font-weight: 500;
-}
-
-.status-badge-extracted {
-    background: transparent;
-    border: 1px solid #9dbfae;
-    color: #1b4332;
-}
-
-.status-badge-closed {
-    background: transparent;
-    border: 1px solid #d9aebf;
-    color: #a34e70;
-}
-
-.status-badge-failed {
-    background: transparent;
-    border: 1px solid #cfc09a;
-    color: #8a6d3b;
-}
-
-.bool-yes {
-    color: #155724;
-    font-weight: 600;
-}
-
-.bool-no {
-    color: #999;
-}
-
-.study-details-cell {
-    max-width: 320px;
-    min-width: 220px;
-}
-
-.study-details-cell strong {
-    display: block;
-    font-size: var(--fs-body);
-    line-height: 1.3;
-    margin-bottom: 3px;
-}
-
-.study-details-study-name {
-    display: block;
-    font-size: var(--fs-small);
-    color: var(--text-primary);
-    line-height: 1.3;
-    margin-bottom: 2px;
-}
-
-.study-details-meta {
-    display: block;
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
-    line-height: 1.3;
-    word-break: break-all;
 }
 
 /* AI demographic extraction (beta), device_pilot.js: one row per device of the pilot. */
@@ -3416,78 +2723,6 @@ footer p {
     .paper-others td { margin-top: 0.5rem; }
     #lit-extraction a { display: inline-block; padding: 0.125rem 0; }
 }
-
-/* Discrepancy cell layout inside table */
-/* "View Details" button in extraction table row */
-.row-details-btn {
-    background: #f3f4f6;
-    color: #1f2937;
-    border: 1px solid #d1d5db;
-    padding: 3px 10px;
-    font-size: var(--fs-small);
-    border-radius: 4px;
-    cursor: pointer;
-    font-weight: 500;
-}
-
-.row-details-btn:hover {
-    background: #e5e7eb;
-}
-
-/* Detail modal — reuses .study-details-modal styling but needs scoped
-   extras for the extraction-specific list layout. */
-.extraction-meta-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 0.75rem 1.25rem;
-    margin-bottom: 1rem;
-    font-size: var(--fs-body);
-}
-
-.extraction-meta-grid > div strong {
-    display: block;
-    color: #374151;
-    font-size: var(--fs-small);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    margin-bottom: 2px;
-}
-
-.extraction-kv-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    font-size: var(--fs-body);
-}
-
-.extraction-kv-list li {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 4px 0;
-    border-bottom: 1px solid #f1f5f9;
-}
-
-.extraction-kv-list li:last-child {
-    border-bottom: none;
-}
-
-.extraction-kv-list .kv-label {
-    color: #475569;
-}
-
-.extraction-kv-list .kv-value {
-    color: #0f172a;
-    font-weight: 500;
-    text-align: right;
-}
-
-.extraction-inline-list {
-    display: inline;
-    color: #374151;
-    font-size: var(--fs-body);
-}
-
 
 /* ══ Industry sponsors tab (/#industry, gated) ══════════════════════════
    Rows, thin rules and direct labels, as on the other redesigned tabs. The
@@ -3783,17 +3018,6 @@ footer p {
 @media not all and (max-width: 45em) { #industry .ind-phone { display: none; } }
 @media (min-width: 75em) { #industry .ind-narrow { display: none; } }
 @media not all and (min-width: 75em) { #industry .ind-xwide { display: none; } }
-
-/* A row of small segments: the pathway filter on the AI Devices tab. */
-.industry-mini-toggle .view-btn {
-    padding: 0.45rem 0.9rem;
-    font-size: var(--fs-small);
-    border-radius: var(--radius-md);
-}
-@media (max-width: 768px) {
-    .industry-mini-toggle { display: flex; width: 100%; }
-    .industry-mini-toggle .view-btn { flex: 1 1 0; padding: 0.6rem 0.25rem; line-height: 1.25; text-align: center; white-space: normal; }
-}
 
 /* ══ FDA Oversight tab ══════════════════════════════════════════════════
    One row per answer. Every bar runs from 0 to 100% of the row's trials. */
@@ -4247,14 +3471,6 @@ footer p {
     color: var(--text-secondary);
 }
 
-.sg-provenance {
-    font-family: var(--font-sans);
-    font-size: var(--fs-small);
-    color: var(--text-secondary);
-    margin: 0 0 1rem;
-    overflow-wrap: anywhere;
-}
-
 .sg-swatch {
     display: inline-block;
     width: 0.65em;
@@ -4269,14 +3485,6 @@ footer p {
     /* Eight-digit participant counts still fit in the two-column tile row. */
     .sg-tile .stat-value { font-size: var(--fs-xl); }
 }
-.sg-tile-note { display: inline-block; margin-top: 0.35rem; color: var(--text-primary); }
-
-.sg-sub { margin-top: 0.75rem; }
-.sg-sub-title { margin-bottom: 0.25rem; }
-.sg-sub-list { list-style: none; padding: 0; margin: 0 0 0.5rem; font-size: var(--fs-small); }
-.sg-sub-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; border-bottom: 1px dotted var(--border-color); max-width: 40ch; }
-.sg-sub-n { font-variant-numeric: tabular-nums; }
-
 .sg-badge {
     display: inline-block;
     background: transparent;
@@ -4289,16 +3497,11 @@ footer p {
 }
 .sg-badge-uninformative { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
 .sg-badge-parse-error { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
-.sg-badge-declared { background: #f0fdf4; border-color: #86efac; color: #166534; }
 .sg-badge-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
 .sg-cell-muted { color: var(--text-secondary); font-size: var(--fs-small); }
 
-.sg-quality-table th[scope="row"] { text-align: left; font-weight: 500; }
-.sg-label-table td { font-variant-numeric: tabular-nums; }
 .sg-labels { margin: 0.5rem 0; }
 .sg-labels summary { cursor: pointer; font-weight: 500; }
-.sg-label-table { max-width: 60ch; }
-
 .sg-footer { margin-top: 0.5rem; }
 
 /* A bucket nothing in the selection published: an em dash, not a zero. */
@@ -4465,8 +3668,7 @@ footer p {
     color: var(--dm-ink);
 }
 .demo-ink .chart-container > .note,
-.demo-ink .chart-footnote,
-.demo-ink .sg-provenance {
+.demo-ink .chart-footnote {
     font-family: inherit;
     font-size: var(--fs-small);
     line-height: 1.4;
@@ -4605,8 +3807,6 @@ footer p {
 .demo-list-bar { position: relative; height: 10px; }
 .demo-list-bar > span { position: absolute; left: 0; top: 0; height: 10px; min-width: 2px; background: #7A4FCF; border-radius: 0 2px 2px 0; }
 .demo-list-n { text-align: right; color: var(--dm-muted); }
-.demo-ink details.demo-table { margin-top: 0.6rem; }
-.demo-ink details.demo-table > summary,
 .demo-ink #sg-gender-labels details > summary { font-size: var(--fs-small); color: var(--dm-ink-2); cursor: pointer; }
 .demo-ink #sg-gender-counts { font-size: var(--fs-body); font-style: normal; color: var(--dm-ink); max-width: none; }
 .demo-ink #sg-gender-counts .text-muted { color: var(--dm-muted); }
@@ -4642,7 +3842,6 @@ footer p {
 .industry-outcomes-pane { --oc-ink: #1f2a25; --oc-rule: #dfe7e3; --oc-measure: 44rem; --oc-bar: var(--primary-light); --oc-track: #e7eeea; }
 .industry-outcomes-pane { color: var(--oc-ink); }
 .oc-head h3 { margin: 0 0 0.35rem; font-size: var(--fs-xl); letter-spacing: -0.01em; }
-.oc-lede { font-size: var(--fs-lead); line-height: 1.45; max-width: var(--oc-measure); margin: 0 0 0.6rem; }
 .oc-dateline { font-size: var(--fs-small); color: var(--text-secondary); max-width: var(--oc-measure); margin: 0 0 0.4rem; padding-left: 0.6rem; border-left: 2px solid var(--primary-color); }
 .oc-dateline strong { color: var(--oc-ink); }
 .oc-scope, .oc-taxonomy, .oc-methods { margin: 0.4rem 0; }
