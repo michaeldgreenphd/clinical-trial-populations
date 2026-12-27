@@ -95,7 +95,9 @@ const SOURCES = [
     slice('// ── The Studies table: one row for each study', '// ── end Studies table'),
     slice('const REPORTED_DIMENSIONS = [', '];'),
     fnSource('function summaryListsLocations(study)'),
-    // The FDA Oversight tab, from its constants to the end of its renderer.
+    // The FDA Oversight tab, from its constants to the end of its renderer, and
+    // the shared rule that it counts by.
+    fnSource('function studyReportsDimension(study, field)'),
     app.slice(app.indexOf('const FDA_CLASS_ORDER'), app.indexOf('function renderFdaOversight(')),
     fnSource('function renderFdaOversight(')
 ].join('\n');
