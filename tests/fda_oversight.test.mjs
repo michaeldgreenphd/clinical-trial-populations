@@ -22,12 +22,18 @@ const summary = (path) => JSON.parse(read(`${path}/dashboard-summary.json`));
 
 const START = 'const FDA_CLASS_ORDER';
 const SOURCE = app.slice(app.indexOf(START), app.indexOf('\n}\n', app.indexOf('function renderFdaOversight(')) + 2);
+/** One function of app.js as it stands there. */
+const fn = (name) => app.slice(app.indexOf(`function ${name}(`), app.indexOf('\n}\n', app.indexOf(`function ${name}(`)) + 2);
+// The rule of the Studies table's check marks, and what it reads of a record.
+const RULE = ['studyReportsDimension', 'sgDimensionReported', 'sgRow'].map(fn).join('\n');
 const SECTION = html.slice(html.indexOf('<section id="fda-oversight"'), html.indexOf('<!-- AI Devices Tab -->'));
 
-/** The tab drawn from records of one study type, or from a summary. */
-function draw(trials, dashboardSummary = null, studyType = 'INTERVENTIONAL') {
+/** The tab drawn from records of one study type, or from a summary. `parser`:
+ *  whether the dataset carries the sex and gender parser's rows. */
+function draw(trials, dashboardSummary = null, studyType = 'INTERVENTIONAL', parser = false) {
     const els = {};
     const context = vm.createContext({
+        sgActive: () => parser, sgTable: null,
         dashboardSummary, trials, window: { __dataExtractedAt: '2026-12-20' },
         document: { getElementById: (id) => {
             if (id === 'study-type') return { value: studyType };
@@ -35,7 +41,7 @@ function draw(trials, dashboardSummary = null, studyType = 'INTERVENTIONAL') {
             return (els[id] ||= { textContent: 'before', innerHTML: 'before', hidden: false });
         } }
     });
-    vm.runInContext(`${SOURCE}\nrenderFdaOversight(trials);`, context);
+    vm.runInContext(`${RULE}\n${SOURCE}\nrenderFdaOversight(trials);`, context);
     // Each cell as the wide table shows it, without the name and trials it repeats on a narrow screen.
     const cellText = (cell) => cell.replace(/<span class="fda-name".*?<\/span>/, '').replace(/<[^>]+>/g, '');
     const rows = [...els['fda-rows'].innerHTML.matchAll(/<tr role="row">(.*?)<\/tr>/g)]
@@ -58,6 +64,19 @@ test('each trial is in one row, and a missing answer is never a no', () => {
     assert.deepEqual(rows[3].slice(2), ['50.0%', '0.0%', '100.0%'], 'race, ethnicity, sex: the order of the headings');
     assert.equal(text('fda-lead'), 'Sponsors say that 4 of these 8 trials (50.0%) study a drug or device that FDA regulates. For 2 there is no answer.');
     assert.equal(text('fda-date'), 'Data of 20 December 2026');
+});
+
+// The older sex record misses a trial whose table is titled "Gender" and lists
+// women and men. In the data of 27 December 2026 that put the trials without an
+// answer at 96.2%, while the Overview counted 99.1% of the same trials.
+test('sex is counted by the rule of the other tabs, and by the older record in an older archive', () => {
+    const older = (reported, flag) => trial(null, null, true, { sex: { reported }, sex_gender: { reported_sex: flag } });
+    const trials = [older(false, true), older(false, true), older(true, true), older(true, false), trial(true, false, false, { sex_gender: { reported_sex: true } })];
+    const sex = (parser) => draw(trials, null, 'INTERVENTIONAL', parser).rows.map((r) => r[4]);
+    assert.deepEqual(sex(true), ['100.0%', undefined, undefined, undefined, '75.0%']);
+    assert.deepEqual(sex(false), ['100.0%', undefined, undefined, undefined, '50.0%']);
+    const race = (parser) => draw(trials, null, 'INTERVENTIONAL', parser).rows.map((r) => r[2]);
+    assert.deepEqual(race(true), race(false), 'race has one record');
 });
 
 test('devices not yet approved are counted in device trials alone', () => {

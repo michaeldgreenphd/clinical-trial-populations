@@ -111,7 +111,7 @@ test('each group of columns names its denominator and the industry average', () 
     const d = file();
     assert.match(text(C.sponsorTable(d, { first: BLACK, second: 'hispanic_latino', role: 'lead' })),
         /4,700 trials report race\. Industry average 10\.4%\.4,700 trials report ethnicity\. Industry average 16\.4%\. Four lower, three higher\./);
-    assert.match(text(C.sponsorTablePhone(d, { first: 'female', role: 'any' })), /5,000 trials report sex\. Industry average 44\.4%\./);
+    assert.match(text(C.sponsorTablePhone(d, { first: 'female', role: 'any' })), /5,000 trials with both sexes\. Industry average 44\.4%\./);
     assert.match(C.sponsorNote(d, { first: BLACK, second: 'female', role: 'any' }), /^Average share across trials, of participants whose race or sex was reported\. Other sponsors are weighted to the same mix of therapeutic areas\./);
 });
 

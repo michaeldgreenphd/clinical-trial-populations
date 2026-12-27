@@ -8693,8 +8693,10 @@ function fdaClassOf(s) {
 /** The groups counted from records, in the shape of the summary's fda.classes block. */
 function fdaClasses(trials) {
     const groups = FDA_CLASS_ORDER.map(k => trials.filter(s => fdaClassOf(s) === k));
+    // By the rule of the Studies table's check marks, so sex means the same on
+    // every tab. The engine's fda block, which a phone reads, does the same.
     const share = (group, field) => (group.length
-        ? parseFloat(((group.filter(s => s[field]?.reported).length / group.length) * 100).toFixed(1))
+        ? parseFloat(((group.filter(s => studyReportsDimension(s, field)).length / group.length) * 100).toFixed(1))
         : null);
     return {
         order: FDA_CLASS_ORDER,

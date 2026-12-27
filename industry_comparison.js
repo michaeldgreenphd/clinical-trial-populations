@@ -18,12 +18,14 @@
     'use strict';
 
     // The measures the engine compares, in the order the switches offer them.
-    // `known` is what a trial has to report to count; `tone` is a class in
-    // styles.css that names the measure's color.
+    // `known` is what a trial has to report to count. `counted` says which
+    // trials the number of trials is of: a female share needs both sexes in the
+    // trial, so that number is not of every trial that reports sex. `tone` is a
+    // class in styles.css that names the measure's color.
     const MEASURES = {
-        black_african_american: { name: 'Black', people: 'Black participants', known: 'race', tone: 'ind-race' },
-        female: { name: 'Female', people: 'female participants', known: 'sex', tone: 'ind-female' },
-        hispanic_latino: { name: 'Hispanic or Latino', people: 'Hispanic or Latino participants', known: 'ethnicity', tone: 'ind-ethnicity' }
+        black_african_american: { name: 'Black', people: 'Black participants', known: 'race', counted: 'report race', tone: 'ind-race' },
+        female: { name: 'Female', people: 'female participants', known: 'sex', counted: 'with both sexes', tone: 'ind-female' },
+        hispanic_latino: { name: 'Hispanic or Latino', people: 'Hispanic or Latino participants', known: 'ethnicity', counted: 'report ethnicity', tone: 'ind-ethnicity' }
     };
     const ROLES = ['any', 'lead'];
     // The block's version this file has words for. Version 2 holds the trial's
@@ -182,7 +184,7 @@
     /** The two lines over a group of columns: how many trials, and their average. */
     function basis(d, measure, role, tally) {
         const m = block(d, measure, role), { lower, higher } = m.tally;
-        return `${count(m.n)} trials report ${MEASURES[measure].known}. Industry average ${percent(m.mean)}.` +
+        return `${count(m.n)} trials ${MEASURES[measure].counted}. Industry average ${percent(m.mean)}.` +
             (tally ? ` ${capital(word(lower))} lower, ${word(higher)} higher.` : '');
     }
 
