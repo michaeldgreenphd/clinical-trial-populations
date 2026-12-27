@@ -88,10 +88,14 @@ class Element {
     get id() { return this.attrs.id || ''; }
     get tagName() { return this.localName.toUpperCase(); }
     get children() { return this.childNodes.filter((n) => typeof n !== 'string'); }
+    get firstElementChild() { return this.children[0] ?? null; }
+    get isConnected() { return this.page.document.documentElement.contains(this); }
     get textContent() { return this.childNodes.map((n) => (typeof n === 'string' ? n : n.textContent)).join(''); }
-    set textContent(text) { this.childNodes = text === '' ? [] : [String(text)]; }
+    set textContent(text) { this.empty(); this.childNodes = text === '' ? [] : [String(text)]; }
     get innerHTML() { return this.childNodes.map(write).join(''); }
-    set innerHTML(html) { this.childNodes = parse(this.page, String(html), this); }
+    set innerHTML(html) { this.empty(); this.childNodes = parse(this.page, String(html), this); }
+    /** What was inside leaves the page. */
+    empty() { for (const child of this.children) child.parentElement = null; }
     get options() { return this.querySelectorAll('option'); }
     get selectedIndex() { return this.options.findIndex((o) => o.value === this.value); }
     get text() { return this.textContent.trim(); }
@@ -105,7 +109,10 @@ class Element {
     set value(v) { this.typed = this.localName !== 'select' || this.options.some((o) => o.value === String(v)) ? String(v) : ''; }
     get checked() { return this.ticked ?? 'checked' in this.attrs; }
     set checked(v) { this.ticked = !!v; }
+    get tabIndex() { return Number(this.attrs.tabindex ?? (this.matches('a[href], button, input, select, textarea, summary') ? 0 : -1)); }
     set tabIndex(v) { this.attrs.tabindex = String(v); }
+    /** One box, or none when the element or something around it is hidden. */
+    getClientRects() { return this.hidden || this.style.display === 'none' ? [] : this.parentElement?.getClientRects() ?? [{}]; }
     getAttribute(key) { return this.attrs[key] ?? null; }
     setAttribute(key, value) { this.attrs[key] = String(value); }
     removeAttribute(key) { delete this.attrs[key]; }
@@ -121,9 +128,10 @@ class Element {
     dispatchEvent(event) {
         event.target ||= this;
         event.preventDefault ||= () => { event.defaultPrevented = true; };
+        if (event.type !== 'toggle') for (const fn of [...this.page.capture[event.type] || []]) fn({ ...event, currentTarget: this.page.document });
         const path = [];
         for (let n = this; n; n = event.type === 'toggle' ? null : n.parentElement) path.push(n);
-        for (const node of path) for (const fn of node.listeners[event.type] || []) fn({ ...event, currentTarget: node });
+        for (const node of path) for (const fn of [...node.listeners[event.type] || [], node['on' + event.type]]) fn?.({ ...event, currentTarget: node });
         if (event.type !== 'toggle') for (const fn of this.page.listeners[event.type] || []) fn({ ...event, currentTarget: this.page.document });
         return true;
     }
@@ -138,7 +146,13 @@ class Element {
             this.parentElement.dispatchEvent({ type: 'toggle' });
         }
     }
-    focus() { this.page.focused = this; this.dispatchEvent({ type: 'focusin' }); }
+    /** As in a browser, only what is in the page takes focus. */
+    focus() {
+        if (!this.isConnected) return;
+        this.page.focused = this;
+        this.dispatchEvent({ type: 'focusin' });
+    }
+    select() {}
 }
 for (const key of ['hidden', 'disabled', 'open']) {
     Object.defineProperty(Element.prototype, key, {
@@ -156,7 +170,7 @@ for (const key of ['min', 'max', 'type', 'title']) {
 
 /** The page: `document` as app.js uses it, over the markup given. */
 export function pageStub(html) {
-    const page = { listeners: {}, focused: null };
+    const page = { listeners: {}, capture: {}, focused: null };   // the document's listeners, and those of its capture phase
     const root = new Element(page, 'html');
     root.innerHTML = html;
     page.document = {
@@ -165,7 +179,11 @@ export function pageStub(html) {
         getElementById: (id) => root.querySelector('#' + id),
         querySelector: (s) => root.querySelector(s),
         querySelectorAll: (s) => root.querySelectorAll(s),
-        addEventListener: (type, fn) => (page.listeners[type] ||= []).push(fn)
+        addEventListener: (type, fn, capture) => { (page[capture ? 'capture' : 'listeners'][type] ||= []).push(fn); },
+        removeEventListener(type, fn, capture) {
+            const at = page[capture ? 'capture' : 'listeners'];
+            at[type] = (at[type] || []).filter((f) => f !== fn);
+        }
     };
     /** Runs the listeners a document event has, such as DOMContentLoaded. */
     page.fire = (type) => (page.listeners[type] || []).forEach((fn) => fn({ type }));
